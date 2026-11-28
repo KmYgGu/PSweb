@@ -81,18 +81,17 @@
       if (!o.dead) { b.applyStatus(o, 'lzFlat', O.flat, R.src); b.text(o.x, o.y - 70, '납작!', '#e8f0c8', 11); } b.shake(1.5); b.stats.lzRollerHit = (b.stats.lzRollerHit || 0) + 1; }
   }
 
-  // 미니 도마뱀 (롤러 위, 원점 = 롤러 위쪽 가운데, 오른쪽을 봄): 도마뱀 삼촌을 줄인 모습
-  function drawMini(ctx, t) {
-    const fl = Math.floor(t * 12) % 2; // 불꽃 깜빡임
-    const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
-    R(-6, -33 - fl, 2, 3, '#e8401a'); R(5, -33 + fl, 2, 3, '#e8401a'); R(-1, -36 + fl, 2, 3, '#e8401a'); R(-7, -27, 2, 2, '#e8401a'); R(6, -27, 2, 2, '#e8401a'); // 뾰족 불꽃
-    R(-5, -34, 10, 9, '#ff9a1a'); R(-4, -33, 8, 7, '#ffe060');
-    R(-3, -32, 7, 10, '#46200e'); R(-2, -31, 5, 9, '#e8862a'); R(-2, -31, 1, 1, '#f6aa50'); // 긴 머리 (테두리 + 주황)
-    R(0, -30, 2, 1, '#fafaf6'); R(1, -29, 1, 1, '#fafaf6'); R(0, -28, 2, 1, '#fafaf6'); // 이마의 '3' (작게)
-    R(-1, -26, 1, 1, '#1a1412'); R(2, -26, 1, 1, '#1a1412'); R(-2, -25, 5, 1, '#281a10'); // 눈·콧수염
-    R(-2, -24, 5, 2, '#c82a1a'); R(-1, -23, 3, 1, '#821810'); R(3, -24, 3, 1, '#f4f4ee'); R(6, -24, 1, 1, '#e83a1a'); // 큰 입 + 담배
-    R(-2, -22, 5, 4, '#e8862a'); R(0, -22, 1, 4, '#2a5ad8'); R(0, -21, 1, 1, '#fafaf6'); // 몸통 + 파란 넥타이
-    R(-3, -18, 1, 2, '#e8862a'); R(3, -18, 1, 2, '#e8862a'); R(-4, -16, 1, 1, '#e8862a'); R(4, -16, 1, 1, '#e8862a'); // 벌린 다리 → 손잡이 위
+  // 롤러 도마뱀 (원점 = 롤러 바닥, 오른쪽을 봄). 좌우만 뒤집음. 98×122 · 삼촌과 같은 배율
+  const ROLL_SPR = { id: 'lizard@roller', name: '롤러 도마뱀', color: GRN, sprite: { src: 'assets/lizard/roller.png', scale: 0.46, foot: 2 } };
+  function drawRoller(ctx, R, V) {
+    const x = Math.round(R.x), y = Math.round(R.y), f = Math.cos(R.a) >= 0 ? 1 : -1, s = Sprites.get(ROLL_SPR);
+    const paint = (c, shadow) => {
+      c.save(); c.translate(x, y); c.scale(f, 1); c.imageSmoothingEnabled = false;
+      if (shadow) { c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(0, 0, s.dw * 0.38, 3, 0, 0, TAU); c.fill(); }
+      Sprites.draw(c, s, 0); c.restore();
+    };
+    if (V) { V.shadow(x, y, Math.max(8, s.dw * 0.38), 0.3); V.stand({ x, y, z: 0, w: s.dw + 8, h: s.dh + 8, draw: c => paint(c, false) }); }
+    else paint(ctx, true);
   }
 
   // ---------- 지나가는 길의 부서지는 오브젝트: 즉시 파괴, 튕기지 않고 그대로 직진 ----------
@@ -152,13 +151,8 @@
         ctx.save(); ctx.globalAlpha = 0.45; ctx.fillStyle = low ? '#e83a1a' : h > 0.7 ? '#ffe070' : '#ff9a3a'; ctx.beginPath(); ctx.arc(B.x, y, (R0 + 4) * k2, 0, TAU); ctx.fill();
         ctx.globalAlpha = 1; ctx.fillStyle = low ? '#ff7a3a' : h > 0.7 ? '#fff2a0' : '#ffc86a'; ctx.beginPath(); ctx.arc(B.x, y, R0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(B.x - R0 * 0.35), Math.round(y - R0 * 0.45), Math.max(1, Math.round(R0 * 0.4)), Math.max(1, Math.round(R0 * 0.4))); ctx.restore(); }
-      if (b.lzRollers) for (const R of b.lzRollers) { const x = Math.round(R.x), y = Math.round(R.y), f = Math.cos(R.a) >= 0 ? 1 : -1, sp = Math.floor(b.time * 14) % 2;
-        ctx.save(); ctx.translate(x, y); ctx.scale(f, 1);
-        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-12, -1, 24, 3);
-        ctx.fillStyle = '#5a5a62'; ctx.fillRect(-11, -9, 22, 9); ctx.fillStyle = '#9a9aa4'; ctx.fillRect(-11, -9, 22, 2); ctx.fillStyle = sp ? '#7a7a84' : '#6a6a74'; for (let i = -9; i < 11; i += 4) ctx.fillRect(i + (sp ? 2 : 0), -6, 1, 5); // 롤러
-        ctx.fillStyle = '#4a3a2a'; ctx.fillRect(-1, -16, 2, 7); ctx.fillRect(-8, -17, 9, 2); // 손잡이
-        drawMini(ctx, b.time + R.cx * 0.01);
-        ctx.restore(); }
+      if (b.lzRollers) { const V = b._v3d; // 직접 플레이: 롤러를 제자리에 세움 + 그림자
+        for (const R of b.lzRollers) drawRoller(ctx, R, V); }
     },
   });
 
@@ -174,6 +168,7 @@
     ],
     sprite: { src: 'assets/lizard/front.png', back: 'assets/lizard/back.png', scale: 0.46, foot: 2, faces: { front: 'right', back: 'right' } }, // 125×185 · 블레이드와 같은 배율 // 24x30 도트 (tools/gen_lizard_sprites.py): 뒤의 불꽃, 이마의 '3', 콧수염, 큰 입, 담배, 물방울 넥타이
     portrait: 'assets/lizard/portrait.png',
+    extraDefs: [ROLL_SPR],
     lines: {
       skill: {}, // 스킬 대사는 스킬 코드에서 직접
       event: {
