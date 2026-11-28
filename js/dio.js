@@ -203,7 +203,7 @@
       { id: 'dioExtract', name: '흡혈귀의 액기스', cd: 12 },
     ],
     passiveDesc: '재생: 받은 피해의 절반을 저장해 천천히(저장량의 6%/초, 최소 3/초) 회복. 해로운 상태이상 중엔 멈추고, 풀리면 다시 회복합니다. 빛(파문) 약점 ×1.5.',
-    sprite: { src: 'assets/dio/front.png', back: 'assets/dio/back.png', scale: 1, foot: 2 }, // 32x56 도트 (앞/뒤 PNG는 같은 크기로 둘 것 — 다르면 뒷면이 앞면 높이에 맞춰 늘어남)
+    sprite: { src: 'assets/dio/front.png', back: 'assets/dio/back.png', scale: 1, foot: 2 }, // 40x56 도트 (앞/뒤 PNG는 같은 크기로 둘 것 — 다르면 뒷면이 앞면 높이에 맞춰 늘어남)
     portrait: 'assets/dio/portrait.png',
     lines: {
       skill: {}, // 스킬 대사는 스킬 코드에서 직접

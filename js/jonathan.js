@@ -39,23 +39,12 @@
   const inWater = (b, u) => !!(u.zone && (u.zone.id === 'water' || u.zone.water) && !u.airborne && !u.air);
   const cdCount = u => u.skills.reduce((n, s, i) => n + (!s.hidden && u.skillT[i] > 0.05 ? 1 : 0), 0);
 
-  // ---------- 그림: 피스 (16x16 도트, 모자 쓴 / 벗은 두 장) ----------
-  const SW_BODY = ['....YYYYYYYY....', '....YSESSESY....', '....SSrSSSSS....', '.....SSmmSS.....', '...ccTTTTTTcc...', '..cccTTTTTTccc..', '..SccccTTccccS..', '..SccccTTccccS..', '...cccccccccc...',
-    '....LLL..LLL....', '....LLL..LLL....', '....DDD..DDD....', '................'];
-  const SW_HAT = ['.....kkkkkk.....', '....kkkkkkkk....', '..wgwgwgwgwgwg..'];
-  const SW_BARE = ['................', '....YYYYYYYY....', '...YYYYYYYYYY...'];
-  const SW_PAL = { k: '#3a2a22', g: '#9aa2ae', w: '#e8eef4', Y: '#f2d27a', S: '#f2c9a0', E: '#2a2230', r: '#b0504a', m: '#8a4038', c: SWC, T: '#e8e4d8', L: '#4a3a2e', D: '#2a2020' };
-  const swCv = {};
-  function swCanvas(hat) {
-    const key = hat ? 'h' : 'n'; if (swCv[key]) return swCv[key];
-    const rows = (hat ? SW_HAT : SW_BARE).concat(SW_BODY), c = document.createElement('canvas'); c.width = 18; c.height = 18; const g = c.getContext('2d');
-    g.fillStyle = 'rgba(20,12,8,0.55)'; for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) if (rows[j][i] !== '.') for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) g.fillRect(i + dx, j + dy, 1, 1);
-    for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const k = rows[j][i]; if (k === '.') continue; g.fillStyle = SW_PAL[k]; g.fillRect(i + 1, j + 1, 1, 1); }
-    return (swCv[key] = c);
-  }
-  function drawSW(ctx, x, y, facing, hat, rot, alpha) { // (x, y) = 발 위치
-    const c = swCanvas(hat), k = 2.4, w = 18 * k; ctx.save(); ctx.globalAlpha = alpha ?? 1; ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(x), Math.round(y - w / 2 + 2));
-    if (rot) ctx.rotate(rot); if (facing < 0) ctx.scale(-1, 1); ctx.drawImage(c, -w / 2, -w / 2, w, w); ctx.restore();
+  // ---------- 그림: 피스 (도트 PNG 두 장: 모자 쓴 / 벗은, 둘 다 같은 크기 — assets/speedwagon/) ----------
+  const SW_HAT_DEF = { id: 'jonathan@swhat', name: '스피드 왜건', color: SWC, sprite: { src: 'assets/speedwagon/hat.png', scale: 1, foot: 2 } };
+  const SW_BARE_DEF = { id: 'jonathan@swbare', name: '스피드 왜건', color: SWC, sprite: { src: 'assets/speedwagon/nohat.png', scale: 1, foot: 2 } };
+  function drawSW(ctx, x, y, facing, hat, rot, alpha) { // (x, y) = 발 위치. Sprites.get 크기(dw·dh·foot)대로 그리고, 날아갈 때는 몸 중심을 축으로 회전
+    const s = Sprites.get(hat ? SW_HAT_DEF : SW_BARE_DEF); ctx.save(); ctx.globalAlpha = alpha ?? 1; ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(x), Math.round(y - s.dh / 2 + s.foot));
+    if (rot) ctx.rotate(rot); if (facing < 0) ctx.scale(-1, 1); ctx.drawImage(s.img, 0, 0, s.fw, s.fh, -s.dw / 2, -s.dh / 2, s.dw, s.dh); ctx.restore();
   }
   function drawSaw(ctx, x, y, rot, k) { // 톱날 모자 (위에서 본 원판 + 톱니)
     const R = 7 * (k || 1); ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(rot);
@@ -270,6 +259,7 @@
     passiveDesc: '파문 전사. 은색의 초강력 파문법은 직접 쓰지 않고, 쿨타임이 차 있을 때 상대의 근접 공격을 받으면 자동으로 막고 마비시킵니다.',
     sprite: { src: 'assets/jonathan/front.png', back: 'assets/jonathan/back.png', scale: 1, foot: 2 }, // 42x55 도트 (앞/뒤 PNG는 같은 크기로 둘 것 — 다르면 뒷면이 앞면 높이에 맞춰 늘어남)
     portrait: 'assets/jonathan/portrait.png',
+    extraDefs: [SW_HAT_DEF, SW_BARE_DEF], // 피스 그림 미리 불러오기 (main.js)
     lines: {
       skill: {}, // 스킬 대사는 스킬 코드에서 직접 (끊어 말하기·피스 대사 등)
       event: {
