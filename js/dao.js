@@ -27,6 +27,8 @@
     bubble: { spd: 320, life: 1.2, mult: 0.5, o2: 1.0, base: 0.5, extra: 1.3 },
   };
   const owBoost = u => !!(u && u.daoBoost);
+  // 그림(PNG) 크기를 기준으로 한 화면상 몸 크기 — 부스터 오라·불꽃 위치가 PNG 크기가 바뀌어도 따라가도록 (기본 50x57)
+  const bodyBox = u => { let w = 50, h = 57; try { if (typeof Sprites !== 'undefined' && u && u.def) { const s = Sprites.get(u.def); if (s && s.dw > 0 && s.dh > 0) { w = s.dw; h = s.dh; } } } catch (e) { /* 크기를 못 읽으면 기본값 */ } return { w, h }; };
 
   STATUS_DEFS.daoSlow = { name: '우주선 광선', color: '#c8a0ff', tint: '#d8c0ff', tintA: 0.2, particle: '#e8d8ff', spdMul: 0.6 };
   STATUS_DEFS.daoBubble = { name: '물방울 감옥', color: '#8ad8ff', tint: '#a8e4ff', tintA: 0.35, particle: '#e0f6ff', blocksMove: true, blocksAct: true, onApply(u) { u.action = null; } };
@@ -166,10 +168,10 @@
     drawUnder(ctx, b) { // 스키드 마크 · 부스터 오라(뒤쪽 빛) · 지뢰
       if (b.daoSkids) for (const k of b.daoSkids) { const a = 1 - (b.time - k.t0) / 3; if (a <= 0) continue; ctx.globalAlpha = 0.55 * a; ctx.fillStyle = '#26262c'; ctx.fillRect(Math.round(k.x) - 1, Math.round(k.y) - 1, 3, 2); }
       ctx.globalAlpha = 1;
-      for (const u of b.u) { if (!isD(u) || u.dead || u.hidden || !u.daoBoost) continue; const z = b.airZ(u), p = 0.5 + 0.5 * Math.sin(b.time * 16);
-        ctx.save(); ctx.globalAlpha = 0.28 + 0.12 * p; ctx.fillStyle = CYAN; ctx.beginPath(); ctx.ellipse(u.x, u.y - 16 - z, 26 + 3 * p, 30 + 3 * p, 0, 0, TAU); ctx.fill();
-        ctx.globalAlpha = 0.35; ctx.fillStyle = '#e0f8ff'; ctx.beginPath(); ctx.ellipse(u.x, u.y - 14 - z, 17, 21, 0, 0, TAU); ctx.fill();
-        ctx.globalAlpha = 0.6; ctx.strokeStyle = CYAN; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(u.x, u.y + 1, 18 + 4 * p, 6 + 1.5 * p, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
+      for (const u of b.u) { if (!isD(u) || u.dead || u.hidden || !u.daoBoost) continue; const z = b.airZ(u), p = 0.5 + 0.5 * Math.sin(b.time * 16), bx = bodyBox(u), BW = bx.w, BH = bx.h;
+        ctx.save(); ctx.globalAlpha = 0.28 + 0.12 * p; ctx.fillStyle = CYAN; ctx.beginPath(); ctx.ellipse(u.x, u.y - BH * 0.42 - z, BW * 0.6 + 3 * p, BH * 0.63 + 3 * p, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 0.35; ctx.fillStyle = '#e0f8ff'; ctx.beginPath(); ctx.ellipse(u.x, u.y - BH * 0.386 - z, BW * 0.4, BH * 0.47, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 0.6; ctx.strokeStyle = CYAN; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(u.x, u.y + 1, BW * 0.44 + 4 * p, BH * 0.12 + 1.5 * p, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
       if (!b.daoMines) return;
       for (const M of b.daoMines) { const armed = b.time - M.t0 >= D.mine.arm, blink = armed && Math.floor(b.time * 6) % 2;
         ctx.fillStyle = '#2a2a30'; ctx.beginPath(); ctx.ellipse(Math.round(M.x), Math.round(M.y), 6, 3.2, 0, 0, TAU); ctx.fill();
@@ -184,14 +186,14 @@
         ctx.fillStyle = '#9aa2b2'; ctx.beginPath(); ctx.ellipse(x, y, 13, 4, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#c8d0dc'; ctx.beginPath(); ctx.ellipse(x, y - 1, 11, 2.5, 0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#8ad8ff'; ctx.beginPath(); ctx.ellipse(x, y - 4, 5, 4, 0, Math.PI, 0); ctx.fill();
         for (let i = -2; i <= 2; i++) { ctx.fillStyle = Math.floor(b.time * 6 + i) % 2 ? '#ffe070' : '#ff6a8a'; ctx.fillRect(x + i * 5 - 1, y, 2, 1); } }
-      for (const u of b.u) { if (u.dead || u.hidden) continue; const z = b.airZ(u);
+      for (const u of b.u) { if (u.dead || u.hidden) continue; const z = b.airZ(u), bx = isD(u) ? bodyBox(u) : null, BW = bx ? bx.w : 50, BH = bx ? bx.h : 57;
         if (u.status('daoBubble')) { ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#8ad8ff'; ctx.beginPath(); ctx.arc(u.x, u.y - 18 - z, 22 + u.pad, 0, TAU); ctx.fill(); ctx.globalAlpha = 0.8; ctx.strokeStyle = '#e0f6ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(u.x, u.y - 18 - z, 22 + u.pad, 0, TAU); ctx.stroke(); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(u.x - 10), Math.round(u.y - 32 - z), 3, 3); ctx.restore(); }
         if (isD(u) && u.daoBoost) for (let i = 0; i < 8; i++) { // 부스터 오라: 위로 솟는 푸른 불꽃 혀
-          const ph = (b.time * 2.4 + i / 8) % 1, ax = Math.sin(i * 2.4 + b.time * 3) * (14 + u.pad), h = 10 + 26 * ph;
-          ctx.globalAlpha = 0.75 * (1 - ph); ctx.fillStyle = i % 2 ? CYAN : '#e0f8ff'; ctx.fillRect(Math.round(u.x + ax) - 1, Math.round(u.y - 8 - z - h), 2, Math.round(6 - 4 * ph) + 2); }
+          const ph = (b.time * 2.4 + i / 8) % 1, ax = Math.sin(i * 2.4 + b.time * 3) * (BW * 0.36 + u.pad), h = BH * 0.21 + BH * 0.6 * ph;
+          ctx.globalAlpha = 0.75 * (1 - ph); ctx.fillStyle = i % 2 ? CYAN : '#e0f8ff'; ctx.fillRect(Math.round(u.x + ax) - 1, Math.round(u.y - BH * 0.175 - z - h), 2, Math.round(6 - 4 * ph) + 2); }
         ctx.globalAlpha = 1;
         if (isD(u) && u.daoBoost) { const f = u.facing, k = Math.floor(b.time * 20) % 2; // 배기구 불꽃
-          ctx.fillStyle = k ? '#ffe070' : CYAN; ctx.fillRect(Math.round(u.x - f * 18) - 3, Math.round(u.y - 6 - z), 6, 3); ctx.fillStyle = k ? CYAN : '#ffffff'; ctx.fillRect(Math.round(u.x - f * 22) - 2, Math.round(u.y - 5 - z), 4, 2); }
+          ctx.fillStyle = k ? '#ffe070' : CYAN; ctx.fillRect(Math.round(u.x - f * BW * 0.36) - 3, Math.round(u.y - BH * 0.16 - z), 6, 3); ctx.fillStyle = k ? CYAN : '#ffffff'; ctx.fillRect(Math.round(u.x - f * BW * 0.44) - 2, Math.round(u.y - BH * 0.14 - z), 4, 2); }
       }
     },
   });
@@ -210,7 +212,7 @@
       { id: 'daoDrift', name: '드리프트', cd: 5 },
     ],
     passiveDesc: '부스터: 달리면(1px당 0.03) 게이지 상승, 드리프트하면 크게 상승. 가득 차면 부스터 — 속도 ×1.6·가속, 해로운 상태이상 면역(피해는 받음). 900px를 달리거나 벽·장애물에 부딪히면 해제.',
-    sprite: { src: 'assets/dao/front.png', back: 'assets/dao/back.png', scale: 2, foot: 1 }, // 카트를 탄 24x21 도트 (tools/gen_dao_sprites.py)
+    sprite: { src: 'assets/dao/front.png', back: 'assets/dao/back.png', scale: 1, foot: 2 }, // 카트를 탄 50x57 도트 (앞/뒤 PNG는 같은 크기로 둘 것 — 다르면 뒷면이 앞면 높이에 맞춰 늘어남)
     portrait: 'assets/dao/portrait.png',
     lines: {
       skill: {}, // 스킬 대사는 스킬 코드에서 직접
