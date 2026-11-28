@@ -209,11 +209,8 @@
       { id: 'okBarrage', name: '연속 휘두르기', cd: 9, dur: 1.8, spd: 180, gap: 0.12, mult: 0.35, finMult: 1.0 },
       { id: 'okWarp', name: '공간 휘두르기', cd: 8, wind: 0.25, after: 0.2 },
     ],
-    sprite: { // 16x16 절차적 도트 (직접 그림): 검은 세운 머리·옆머리 짧게, 이마 흉터, 남색 학란(금단추)·흰 셔츠
-      pal: { H: '#1a1a22', h: '#55555e', S: '#f2c9a0', E: '#2a2230', r: '#c08070', m: '#8a4038', B: '#262c48', W: '#dcdce6', A: '#e8c050', L: '#202438', D: '#2a2020' },
-      rows: { 0: '.....H.HH.H.....', 1: '....HHHHHHHH....', 2: '....HHHHHHHH....', 3: '....hHSrSSHh....', 4: '....SSESSESS....', 5: '....SSSSSSSS....', 6: '.....SSmmSS.....', 7: '....BBBWWBBB....',
-        8: '...BBBAWWABBB...', 9: '...SBBBWWBBBS...', 10: '...SBBAWWABBS...', 11: '....BBBBBBBB....', 12: '....LLL..LLL....', 13: '....LLL..LLL....', 14: '....DDD..DDD....', 15: '................' },
-    },
+    sprite: { src: 'assets/okuyasu/front.png', back: 'assets/okuyasu/back.png', scale: 1, foot: 2 }, // 36x56 도트 (앞/뒤 PNG는 같은 크기로 둘 것 — 다르면 뒷면이 앞면 높이에 맞춰 늘어남)
+    portrait: 'assets/okuyasu/portrait.png',
     lines: { // 플레이스홀더 (사용자 대사 없음)
       skill: { '공간 휘두르기': ['더 핸드!'], '면상에 주먹': ['받아라!'], '가볍게 휘두르기': ['휙!'], '연속 휘두르기': ['간다아!'], '공간 삭제': ['공간 삭제!'] },
       event: { battleStart: ['덤벼!'], lowHp: ['아직이다…!'], stunned: ['으악!'], win: ['해냈다!'], lose: ['크윽…'] },
