@@ -81,10 +81,10 @@
       if (!o.dead) { b.applyStatus(o, 'lzFlat', O.flat, R.src); b.text(o.x, o.y - 70, '납작!', '#e8f0c8', 11); } b.shake(1.5); b.stats.lzRollerHit = (b.stats.lzRollerHit || 0) + 1; }
   }
 
-  // 롤러 도마뱀 (원점 = 롤러 바닥, 오른쪽을 봄). 좌우만 뒤집음. 98×122 · 삼촌과 같은 배율
-  const ROLL_SPR = { id: 'lizard@roller', name: '롤러 도마뱀', color: GRN, sprite: { src: 'assets/lizard/roller.png', scale: 0.46, foot: 2 } };
-  function drawRoller(ctx, R, V) {
-    const x = Math.round(R.x), y = Math.round(R.y), f = Math.cos(R.a) >= 0 ? 1 : -1, s = Sprites.get(ROLL_SPR);
+  // 롤러 도마뱀 (원점 = 롤러 바닥, 오른쪽을 봄). 좌우만 뒤집음. 98×122 · 삼촌과 같은 배율. 3장(1-2-3)을 0.15초마다 순환
+  const ROLL_SPR = [1, 2, 3].map(n => ({ id: 'lizard@roller' + n, name: '롤러 도마뱀', color: GRN, sprite: { src: 'assets/lizard/roller_' + n + '.png', scale: 0.46, foot: 2 } }));
+  function drawRoller(ctx, R, V, t) {
+    const x = Math.round(R.x), y = Math.round(R.y), f = Math.cos(R.a) >= 0 ? 1 : -1, s = Sprites.get(ROLL_SPR[Math.floor(t / 0.15) % 3]);
     const paint = (c, shadow) => {
       c.save(); c.translate(x, y); c.scale(f, 1); c.imageSmoothingEnabled = false;
       if (shadow) { c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(0, 0, s.dw * 0.38, 3, 0, 0, TAU); c.fill(); }
@@ -152,7 +152,7 @@
         ctx.globalAlpha = 1; ctx.fillStyle = low ? '#ff7a3a' : h > 0.7 ? '#fff2a0' : '#ffc86a'; ctx.beginPath(); ctx.arc(B.x, y, R0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(B.x - R0 * 0.35), Math.round(y - R0 * 0.45), Math.max(1, Math.round(R0 * 0.4)), Math.max(1, Math.round(R0 * 0.4))); ctx.restore(); }
       if (b.lzRollers) { const V = b._v3d; // 직접 플레이: 롤러를 제자리에 세움 + 그림자
-        for (const R of b.lzRollers) drawRoller(ctx, R, V); }
+        for (const R of b.lzRollers) drawRoller(ctx, R, V, b.time); }
     },
   });
 
@@ -168,7 +168,7 @@
     ],
     sprite: { src: 'assets/lizard/front.png', back: 'assets/lizard/back.png', scale: 0.46, foot: 2, faces: { front: 'right', back: 'right' } }, // 125×185 · 블레이드와 같은 배율 // 24x30 도트 (tools/gen_lizard_sprites.py): 뒤의 불꽃, 이마의 '3', 콧수염, 큰 입, 담배, 물방울 넥타이
     portrait: 'assets/lizard/portrait.png',
-    extraDefs: [ROLL_SPR],
+    extraDefs: ROLL_SPR,
     lines: {
       skill: {}, // 스킬 대사는 스킬 코드에서 직접
       event: {
