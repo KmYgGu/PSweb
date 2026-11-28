@@ -268,11 +268,8 @@
       { id: 'jjHate', name: '정말 미워!', cd: 14 },
     ],
     passiveDesc: '파문 전사. 은색의 초강력 파문법은 직접 쓰지 않고, 쿨타임이 차 있을 때 상대의 근접 공격을 받으면 자동으로 막고 마비시킵니다.',
-    sprite: { // 16x16 절차적 도트 (직접 그림): 남색 머리, 넓은 어깨, 파란 상의·흰 스카프·금색 벨트
-      pal: { H: '#22305a', h: '#4a5a8a', S: '#f2c9a0', E: '#2a2230', m: '#8a4038', B: '#3a4a8a', W: '#e8e4d8', A: '#e8c050', L: '#2a2a3a', D: '#3a2a20' },
-      rows: { 0: '.....HHHHHH.....', 1: '....HHHHHHHH....', 2: '...HHHhHHHHHH...', 3: '...HHSSSSSSHH...', 4: '....SSESSESS....', 5: '....SSSSSSSS....', 6: '.....SSmmSS.....', 7: '..BBBWWWWWWBBB..',
-        8: '.BBBBBWWWWBBBBB.', 9: '.SSBBBBBBBBBBSS.', 10: '.SSBBBBBBBBBBSS.', 11: '...BBAAAAAABB...', 12: '...LLLL..LLLL...', 13: '...LLLL..LLLL...', 14: '...DDDD..DDDD...', 15: '................' },
-    },
+    sprite: { src: 'assets/jonathan/front.png', back: 'assets/jonathan/back.png', scale: 1, foot: 2 }, // 42x55 도트 (앞/뒤 PNG는 같은 크기로 둘 것 — 다르면 뒷면이 앞면 높이에 맞춰 늘어남)
+    portrait: 'assets/jonathan/portrait.png',
     lines: {
       skill: {}, // 스킬 대사는 스킬 코드에서 직접 (끊어 말하기·피스 대사 등)
       event: {
