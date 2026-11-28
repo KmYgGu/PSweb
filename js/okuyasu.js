@@ -20,20 +20,11 @@
     barrage: { dur: 1.8, spd: 180, gap: 0.12, mult: 0.35, reach: 30, finMult: 1.0 },
     erase: { charge: 4.0, L: 230, W: 70, voidLife: 12, cell: 36 },
   };
-  // ---------- 더 핸드 그림 (16x16 도트, 코드로 그림) ----------
-  const HAND_ROWS = ['................', '.....dddddd.....', '....dccccccd....', '....dcYccYcd....', '....dccggccd....', '.....dccccd.....', '...ddddddddd.d.d', '..dccdgdgdcdPdPd',
-    '..dccdddddcdPPPd', '..dcdccccccdPPPd', '...ddcgccgcdPPPd', '....dccccccddPd.', '....dddddddd.d..', '....dcc..ccd....', '....dcc..ccd....', '....ddd..ddd....'];
-  const HAND_PAL = { d: '#1c3a70', c: BLUE, Y: '#fff07a', g: '#f0c040', P: '#a8e4ff' };
-  let handCv = null;
-  function handCanvas() {
-    if (handCv) return handCv; const c = document.createElement('canvas'); c.width = 18; c.height = 18; const g = c.getContext('2d');
-    g.fillStyle = 'rgba(10,20,40,0.55)'; for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) if (HAND_ROWS[j][i] !== '.') for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) g.fillRect(i + dx, j + dy, 1, 1);
-    for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const k = HAND_ROWS[j][i]; if (k === '.') continue; g.fillStyle = HAND_PAL[k]; g.fillRect(i + 1, j + 1, 1, 1); }
-    return (handCv = c);
-  }
-  function drawHand(ctx, x, y, facing, alpha, sc) { // (x, y) = 발 위치
-    const c = handCanvas(), k = sc || 2.6, w = 18 * k; ctx.save(); ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(x), Math.round(y));
-    if (facing < 0) ctx.scale(-1, 1); ctx.drawImage(c, -w / 2, -w + 2, w, w); ctx.restore();
+  // ---------- 더 핸드 그림 (도트 PNG, assets/okuyasu/hand.png — 캐릭터 extraDefs 로 미리 불러옴) ----------
+  const HAND_ART_DEF = { id: 'okuyasu@handart', name: '더 핸드', color: BLUE, sprite: { src: 'assets/okuyasu/hand.png', scale: 1, foot: 0 } };
+  function drawHand(ctx, x, y, facing, alpha, sc) { // (x, y) = 발 위치. sc: 예전 배율(기본 2.6) 대비 크기 비율로 반영
+    const s = Sprites.get(HAND_ART_DEF), f = (sc || 2.6) / 2.6, w = s.dw * f, h = s.dh * f; ctx.save(); ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(x), Math.round(y));
+    if (facing < 0) ctx.scale(-1, 1); ctx.drawImage(s.img, 0, 0, s.fw, s.fh, -w / 2, -h + 2, w, h); ctx.restore();
   }
   // ---------- 상태 ----------
   const O_ = u => u.ok || (u.ok = {});
@@ -211,6 +202,7 @@
     ],
     sprite: { src: 'assets/okuyasu/front.png', back: 'assets/okuyasu/back.png', scale: 1, foot: 2 }, // 36x56 도트 (앞/뒤 PNG는 같은 크기로 둘 것 — 다르면 뒷면이 앞면 높이에 맞춰 늘어남)
     portrait: 'assets/okuyasu/portrait.png',
+    extraDefs: [HAND_ART_DEF], // 더 핸드 그림 미리 불러오기 (main.js)
     lines: { // 플레이스홀더 (사용자 대사 없음)
       skill: { '공간 휘두르기': ['더 핸드!'], '면상에 주먹': ['받아라!'], '가볍게 휘두르기': ['휙!'], '연속 휘두르기': ['간다아!'], '공간 삭제': ['공간 삭제!'] },
       event: { battleStart: ['덤벼!'], lowHp: ['아직이다…!'], stunned: ['으악!'], win: ['해냈다!'], lose: ['크윽…'] },

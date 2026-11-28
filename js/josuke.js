@@ -37,25 +37,18 @@
   STATUS_DEFS.jsFixed = { name: '고쳐놓음', color: '#ff9ad8', tint: '#ffc0e8', tintA: 0.22, particle: LPINK, dmgTaken: 3 };
 
   // ---------- 그림: 크레이지 다이아몬드 (16x16 도트, 코드로 그림) ----------
-  const CD_ROWS = ['.....dddddd.....', '....dCCCCCCd....', '....dCgCCgCd....', '....dCCmmCCd....', '.....dCCCCd.....', '..ddddhhhhdddd..', '.dPPdCCCCCCdPPd.', '.dPPdCmCCmCdPPd.',
-    '.dCdCCCCCCCCdCd.', '.dCddCCbbCCddCd.', '..d.dCCCCCCd.d..', '....dCCddCCd....', '....dCCddCCd....', '....dCC..CCd....', '....dbb..bbd....', '....ddd..ddd....'];
-  const CD_PAL = { d: '#3a1a4a', C: '#f4a8d8', P: '#ff5aa8', b: '#4a7ad8', g: '#7af0c0', m: '#c04a8a', h: '#ffe0f2' };
-  let cdCv = null;
-  function cdCanvas() {
-    if (cdCv) return cdCv; const c = document.createElement('canvas'); c.width = 18; c.height = 18; const g = c.getContext('2d');
-    g.fillStyle = 'rgba(40,10,40,0.5)'; for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) if (CD_ROWS[j][i] !== '.') for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) g.fillRect(i + dx, j + dy, 1, 1);
-    for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const k = CD_ROWS[j][i]; if (k === '.') continue; g.fillStyle = CD_PAL[k]; g.fillRect(i + 1, j + 1, 1, 1); }
-    return (cdCv = c);
+  // ---------- 크레이지 다이아몬드·주먹 그림 (도트 PNG, assets/josuke/ — 캐릭터 extraDefs 로 미리 불러옴) ----------
+  const CD_DEF = { id: 'josuke@cd', name: '크레이지 다이아몬드', color: PINK, sprite: { src: 'assets/josuke/cd.png', scale: 1, foot: 0 } };
+  const CDF_DEF = { id: 'josuke@fist', name: '크레이지 다이아몬드 주먹', color: PINK, sprite: { src: 'assets/josuke/fist.png', scale: 1, foot: 0 } };
+  function drawCD(ctx, x, y, facing, alpha, sc) { // (x, y) = 발 위치. sc: 예전 배율(기본 2.4) 대비 크기 비율로 반영
+    const s = Sprites.get(CD_DEF), f = (sc || 2.4) / 2.4, w = s.dw * f, h = s.dh * f; ctx.save(); ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(x), Math.round(y));
+    if (facing < 0) ctx.scale(-1, 1); ctx.drawImage(s.img, 0, 0, s.fw, s.fh, -w / 2, -h + 2, w, h); ctx.restore();
   }
-  function drawCD(ctx, x, y, facing, alpha, sc) { // (x, y) = 발 위치
-    const c = cdCanvas(), k = sc || 2.6, w = 18 * k; ctx.save(); ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(x), Math.round(y));
-    if (facing < 0) ctx.scale(-1, 1); ctx.drawImage(c, -w / 2, -w + 2, w, w); ctx.restore();
+  function drawPng(ctx, def, x, y, a, alpha) { // 도트 PNG를 (x, y) 중심에 각도 a 로 그림 (오른쪽을 향한 그림, 왼쪽이면 위아래를 뒤집어 거꾸로 보이지 않게)
+    const s = Sprites.get(def); ctx.save(); if (alpha != null) ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(a); if (Math.cos(a) < 0) ctx.scale(1, -1);
+    ctx.drawImage(s.img, 0, 0, s.fw, s.fh, -s.dw / 2, -s.dh / 2, s.dw, s.dh); ctx.restore();
   }
-  function drawFist(ctx, x, y, a) { // 분홍 주먹 (4x4) + 흰 하이라이트
-    ctx.fillStyle = '#3a1a4a'; ctx.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
-    ctx.fillStyle = CD_PAL.C; ctx.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(x + Math.cos(a) * 1.5) - 1, Math.round(y + Math.sin(a) * 1.5) - 1, 2, 1);
-  }
+  function drawFist(ctx, x, y, a) { drawPng(ctx, CDF_DEF, x, y, a); } // 분홍 주먹
 
   // ---------- 파편 ----------
   const frags = b => b.jsFrags || (b.jsFrags = []);
@@ -336,6 +329,7 @@
     passiveDesc: '도라라라라!(평타): 한 번에 주먹 8연타 러쉬(한 대 ATK×0.32). 첫 주먹은 사거리가 짧고 한 대마다 7px씩 더 뻗음(최대 +60), 러쉬가 끝나면 초기화. 파편: 몸으로 벽·장애물에 부딪히면 그 자리에 파편(최대 6개, 10초)이 생기고, 내구도 있는 오브젝트(건물·철망·얼음벽)의 파편은 원상복구로 그 오브젝트를 되살립니다.',
     sprite: { src: 'assets/josuke/front.png', back: 'assets/josuke/back.png', scale: 1, foot: 2 }, // 36x55 도트 (앞/뒤 PNG는 같은 크기로 둘 것 — 다르면 뒷면이 앞면 높이에 맞춰 늘어남)
     portrait: 'assets/josuke/portrait.png',
+    extraDefs: [CD_DEF, CDF_DEF], // 크레이지 다이아몬드·주먹 그림 미리 불러오기 (main.js)
     lines: {
       cd: { hairInsult1: 0, hairInsult2: 0, hairInsult3: 0, combDone: 0 },
       skill: {

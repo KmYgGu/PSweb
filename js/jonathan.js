@@ -41,6 +41,7 @@
 
   // ---------- 그림: 피스 (도트 PNG 두 장: 모자 쓴 / 벗은, 둘 다 같은 크기 — assets/speedwagon/) ----------
   const SW_HAT_DEF = { id: 'jonathan@swhat', name: '스피드 왜건', color: SWC, sprite: { src: 'assets/speedwagon/hat.png', scale: 1, foot: 2 } };
+  const JF_DEF = { id: 'jonathan@fist', name: '파문 주먹', color: GOLD, sprite: { src: 'assets/jonathan/fist.png', scale: 1, foot: 0 } };
   const SW_BARE_DEF = { id: 'jonathan@swbare', name: '스피드 왜건', color: SWC, sprite: { src: 'assets/speedwagon/nohat.png', scale: 1, foot: 2 } };
   function drawSW(ctx, x, y, facing, hat, rot, alpha) { // (x, y) = 발 위치. Sprites.get 크기(dw·dh·foot)대로 그리고, 날아갈 때는 몸 중심을 축으로 회전
     const s = Sprites.get(hat ? SW_HAT_DEF : SW_BARE_DEF); ctx.save(); ctx.globalAlpha = alpha ?? 1; ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(x), Math.round(y - s.dh / 2 + s.foot));
@@ -237,8 +238,8 @@
 
   function JJ_U(ctx, b, u) { const A = u.action, z = b.airZ(u);
         if (A && A.type === 'jjCharge') { const k = 0.5 + 0.5 * Math.sin(b.time * 18); ctx.save(); ctx.globalAlpha = 0.25 + 0.25 * k; ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(u.x, u.y - 18 - z, 16 + 3 * k, 24 + 3 * k, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
-        if (A && A.type === 'jjRush') for (let i = 0; i < 5; i++) { const ph = b.time * 41 + i * 1.9, along = 12 + 18 * (0.5 + 0.5 * Math.sin(ph)), side = Math.sin(ph * 1.7 + i) * 9;
-          ctx.fillStyle = '#3a2a1a'; ctx.fillRect(Math.round(u.x + u.facing * along) - 3, Math.round(u.y - 22 - z + side) - 3, 6, 6); ctx.fillStyle = i % 2 ? GOLD : '#f2c9a0'; ctx.fillRect(Math.round(u.x + u.facing * along) - 2, Math.round(u.y - 22 - z + side) - 2, 4, 4); }
+        if (A && A.type === 'jjRush') for (let i = 0; i < 5; i++) { const ph = b.time * 41 + i * 1.9, along = 12 + 18 * (0.5 + 0.5 * Math.sin(ph)), side = Math.sin(ph * 1.7 + i) * 9; // 파문 주먹 (도트 PNG, 오른쪽 기준 → 방향에 맞춰 뒤집음)
+          const sp = Sprites.get(JF_DEF); ctx.save(); ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(u.x + u.facing * along), Math.round(u.y - 22 - z + side)); if (u.facing < 0) ctx.scale(-1, 1); ctx.drawImage(sp.img, 0, 0, sp.fw, sp.fh, -sp.dw / 2, -sp.dh / 2, sp.dw, sp.dh); ctx.restore(); }
         if (u.buff('jjScarlet')) { ctx.save(); ctx.globalAlpha = 0.3 + 0.15 * Math.sin(b.time * 10); ctx.strokeStyle = '#ff5a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(u.x, u.y - 18 - z, 20 + u.pad, 0, TAU); ctx.stroke(); ctx.restore(); }
   }
 
@@ -259,7 +260,7 @@
     passiveDesc: '파문 전사. 은색의 초강력 파문법은 직접 쓰지 않고, 쿨타임이 차 있을 때 상대의 근접 공격을 받으면 자동으로 막고 마비시킵니다.',
     sprite: { src: 'assets/jonathan/front.png', back: 'assets/jonathan/back.png', scale: 1, foot: 2 }, // 42x55 도트 (앞/뒤 PNG는 같은 크기로 둘 것 — 다르면 뒷면이 앞면 높이에 맞춰 늘어남)
     portrait: 'assets/jonathan/portrait.png',
-    extraDefs: [SW_HAT_DEF, SW_BARE_DEF], // 피스 그림 미리 불러오기 (main.js)
+    extraDefs: [SW_HAT_DEF, SW_BARE_DEF, JF_DEF], // 피스 그림 미리 불러오기 (main.js)
     lines: {
       skill: {}, // 스킬 대사는 스킬 코드에서 직접 (끊어 말하기·피스 대사 등)
       event: {
