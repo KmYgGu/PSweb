@@ -317,7 +317,7 @@
       fin: { hpAt: 0.3, lethalK: 2.5, spin: 0.7, spinSpd: 300, spinMult: 1.4, lift: 1.0, turn: 5, len: 190, half: 0.22, tick: 0.15, mult: 0.55, drain: 45 },
     },
     extraDefs: Object.values(FORMS),
-    sprite: { src: IMG + 'front.png', back: IMG + 'back.png', scale: 3, foot: 1 },
+    sprite: { src: IMG + 'front.png', back: IMG + 'back.png', scale: 0.46, foot: 2 }, // 73×118 · 블레이드와 같은 배율 (faces 생략: 변신 스프라이트가 u.def 의 faces 를 같이 써서)
     portrait: IMG + 'portrait.png',
     lines: {
       skill: {

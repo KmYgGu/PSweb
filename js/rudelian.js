@@ -255,7 +255,7 @@
     ],
     // 패시브 블러드 엣지: js/rudelian.js (근접 공격 방어 무시 + 무시한 만큼 자기 체력 차감)
     weapon: 'demonSword', // 블러드 엣지 마검 휘두르기 (game.js WEAPONS)
-    sprite: { src: IMG + 'front.png', back: IMG + 'back.png', scale: 3, foot: 1 },
+    sprite: { src: IMG + 'front.png', back: IMG + 'back.png', scale: 0.46, foot: 2, faces: { front: 'left', back: 'left' } }, // 99×137 · 블레이드와 같은 배율
     portrait: IMG + 'portrait.png',
     lines: {
       skill: {
