@@ -172,7 +172,7 @@
       { id: 'lzFireball', name: '화염볼', cd: 5.5 },
       { id: 'lzPad', name: 'X발판 소환', cd: 6 },
     ],
-    sprite: { src: 'assets/lizard/front.png', back: 'assets/lizard/back.png', scale: 2, foot: 1 }, // 24x30 도트 (tools/gen_lizard_sprites.py): 뒤의 불꽃, 이마의 '3', 콧수염, 큰 입, 담배, 물방울 넥타이
+    sprite: { src: 'assets/lizard/front.png', back: 'assets/lizard/back.png', scale: 0.46, foot: 2, faces: { front: 'right', back: 'right' } }, // 125×185 · 블레이드와 같은 배율 // 24x30 도트 (tools/gen_lizard_sprites.py): 뒤의 불꽃, 이마의 '3', 콧수염, 큰 입, 담배, 물방울 넥타이
     portrait: 'assets/lizard/portrait.png',
     lines: {
       skill: {}, // 스킬 대사는 스킬 코드에서 직접
