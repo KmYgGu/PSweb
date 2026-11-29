@@ -16,7 +16,7 @@
 | 카이바 트와이라이트존 드래곤 (K31) | `kaiba.js` K31.effect / keepTwilight / kfan(vfxTwilight) | 순간이동 Codixel Smoke, 3갈래 PixelFX double-slash 돌풍, 해당 적중. twilight 스프라이트/캐릭터 잔상 그대로. 다른 kfan 장식은 originalFan으로 명시적 원복 |
 
 공유 slashFx/crescent는 근접 스윙/피격 호출에 같이 쓰이므로 그 공유 경로는 유지합니다.
-일반 무기 스윙 자체(drawWeaponSwing), bladeRibbon, thrust trail은 원본입니다.
+일반 무기 스윙 자체(drawWeaponSwing), bladeRibbon, thrust trail은 원본입니다. (2026-11-29: drawWeaponSwing 에 스미어·무기 잔상, 피격 플래시 색 잔광, K.O. 띠·집중선을 직접 그리기로 추가 — 라이브러리 사용 없음, README 참고.)
 오시리스는 skills2.js가 아니라 duel.js의 thunderForce이며, 트와이라이트존은 백룡 광선이 아니라 K31의 순간이동/부채꼴 돌풍입니다.
 
 ## 원복 목록

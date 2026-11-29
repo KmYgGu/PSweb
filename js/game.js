@@ -1265,6 +1265,7 @@ class Battle {
     const big = o.big || dmg / lpK >= 45;
     const wk = em >= ELEMENT_FX.weak.min ? ELEMENT_FX.weak : em <= ELEMENT_FX.resist.max ? ELEMENT_FX.resist : null;
     const ncol = wk ? wk.color : crit ? '#ffe27a' : (o.color || '#ffffff');
+    tgt.flashCol = wk === ELEMENT_FX.weak ? '#ff9a5a' : wk ? '#9fc4e8' : crit ? '#ffe27a' : tgt.buff('shield') ? '#bfe3ff' : null; tgt.flashAt = this.time; // 피격 플래시 색 (화면 전용)
     this.text(tgt.x + rand(-6, 6), tgt.y - 40, String(dmg), ncol, (big ? 15 : 11) + (wk ? wk.sizeAdd : 0));
     let damageNumber = this.texts[this.texts.length - 1];
     if (wk) this.text(tgt.x + rand(-4, 4), tgt.y - 56, wk.label, wk.color, wk === ELEMENT_FX.weak ? 10 : 9);
@@ -1817,7 +1818,11 @@ const Render = (() => {
       if (d && d.tint) { ctx.globalAlpha = alpha * (d.tintA || 0.25) * (st.id === 'petrify' ? 1 : 0.8 + 0.2 * Math.sin(b.time * 5)); Sprites.drawTint(ctx, s, fr, d.tint); }
     }
     ctx.globalAlpha = alpha;
-    if (u.flash > 0) { ctx.globalAlpha = alpha * (u.flash / 0.12) * 0.85; Sprites.draw(ctx, s, fr, true); }
+    if (u.flash > 0) { // 피격 플래시: 처음 ~2프레임은 선명한 흰색, 그 뒤 짧게 색 잔광 (약점 주황·저항 하늘·치명타 노랑·보호막 연하늘·보통 빨강)
+      const k = Math.min(1, u.flash / 0.12);
+      if (k > 0.7) { ctx.globalAlpha = alpha; Sprites.draw(ctx, s, fr, true); }
+      else { ctx.globalAlpha = alpha * (k / 0.7) * 0.55; Sprites.drawTint(ctx, s, fr, (u.flashCol && b.time - (u.flashAt || 0) < 0.2) ? u.flashCol : '#ff5a5a'); }
+    }
     ctx.restore();
     ctx.globalAlpha = 1;
     if (!u.dead && u.buff('hexCurse')) drawHexagram(ctx, x, y - z, b.time);
@@ -2184,11 +2189,27 @@ const Render = (() => {
     const side = Math.cos(S.ang) >= 0 ? 1 : -1; // 위 → 아래로 내려치기 (보는 방향 기준)
     const fade = p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25;
     ctx.save(); ctx.translate(Math.round(x), Math.round(y));
+    const flipW = side < 0 && (W.style === 'swing' || W.flip);
+    const ghost = (gth, goff, ga) => { ctx.save(); ctx.globalAlpha = ga; ctx.rotate(gth); if (flipW) ctx.scale(1, -1); ctx.imageSmoothingEnabled = false; ctx.drawImage(img, goff, -img.height * sc / 2, img.width * sc, img.height * sc); ctx.restore(); };
     let th = S.ang, off = 6;
-    if (W.style === 'thrust') { off = 4 + Math.sin(Math.PI * Math.min(1, p * 1.4)) * reach * 0.35; }
+    if (W.style === 'thrust') {
+      const offAt = q => 4 + Math.sin(Math.PI * Math.min(1, Math.max(0, q) * 1.4)) * reach * 0.35;
+      off = offAt(p);
+      if (p > 0.04 && p < 0.5) { ghost(th, offAt(p - 0.16), 0.16 * fade); ghost(th, offAt(p - 0.08), 0.3 * fade); } // 찌르기 잔상: 뒤따라오는 무기 2장
+    }
     else {
-      const a0 = W.arc ? W.arc[0] : -1.35, a1 = W.arc ? W.arc[1] : 1.1, e = easeOut(Math.min(1, p * (W.fast ? 2.2 : W.heavy ? 1.3 : 1.7)));
+      const a0 = W.arc ? W.arc[0] : -1.35, a1 = W.arc ? W.arc[1] : 1.1, spd = W.fast ? 2.2 : W.heavy ? 1.3 : 1.7, e = easeOut(Math.min(1, p * spd));
       th = S.ang + side * (a0 + (a1 - a0) * e);
+      const thAt = q => S.ang + side * (a0 + (a1 - a0) * easeOut(Math.min(1, Math.max(0, q) * spd)));
+      if (p < 0.6) { // 스미어: 지나온 호를 초승달 면으로 채워 속도감 (빠를수록 넓게) + 뒤따르는 무기 잔상 2장
+        const k = 1 - p / 0.6, thP = thAt(p - 0.14), sa = Math.min(thP, th), ea = Math.max(thP, th);
+        if (ea - sa > 0.08) {
+          const rO = off + len, rI = off + len * (W.heavy ? 0.3 : 0.5);
+          ctx.globalAlpha = 0.32 * fade * k; ctx.fillStyle = W.trail;
+          ctx.beginPath(); ctx.arc(0, 0, rO, sa, ea); ctx.arc(0, 0, rI, ea, sa, true); ctx.closePath(); ctx.fill();
+        }
+        ghost(thAt(p - 0.12), off, 0.14 * fade * k); ghost(thAt(p - 0.06), off, 0.28 * fade * k);
+      }
       // 호 궤적 (무기 끝 반경)
       const r = off + len, aS = S.ang + side * a0, aE = th;
       ctx.globalAlpha = 0.55 * fade; ctx.strokeStyle = W.trail; ctx.lineWidth = W.heavy ? 6 : 4; ctx.lineCap = 'round';
@@ -2215,7 +2236,7 @@ const Render = (() => {
     }
     if (W.fist) glowAt(ctx, Math.cos(th) * (off + len * 0.85), Math.sin(th) * (off + len * 0.85), 10 * Math.max(sc, 0.8), W.fist, 0.6 * fade); // 기 오라
     ctx.globalAlpha = fade; ctx.rotate(th);
-    if (side < 0 && (W.style === 'swing' || W.flip)) ctx.scale(1, -1); // 왼쪽 향함: 날/머리 방향 유지
+    if (flipW) ctx.scale(1, -1); // 왼쪽 향함: 날/머리 방향 유지
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, off, -img.height * sc / 2, img.width * sc, img.height * sc);
     ctx.restore(); ctx.globalAlpha = 1;
@@ -2557,6 +2578,15 @@ const Render = (() => {
       ctx.save(); ctx.fillStyle = '#090b18'; ctx.globalAlpha = 0.45 * Math.sin(Math.PI * p) ** 0.5;
       ctx.fillRect(0, 0, W, H); ctx.restore();
       if (f.winner) glowAt(ctx, f.winner.x, f.winner.y - 20, 65, '#ffe3a0', 0.6 * Math.sin(Math.PI * p));
+      if (f.t < 0.5) { // 결정타 집중선: 쓰러진 자리로 모이는 선 (캐릭터 아래 층, 고정 각도라 난수 없음)
+        const q = f.t / 0.5; ctx.save(); ctx.translate(f.x, f.y); ctx.strokeStyle = '#ffe3a0'; ctx.lineCap = 'butt';
+        for (let i = 0; i < 28; i++) {
+          const a = i * 2.39996 + 0.3, r0 = 40 + (i % 4) * 9 + 30 * easeOut(q), r1 = r0 + 70 + (i % 3) * 40;
+          ctx.globalAlpha = (i % 2 ? 0.35 : 0.55) * (1 - q); ctx.lineWidth = i % 3 ? 1 : 2;
+          ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
     // 유닛과 건물을 y 순서로 그림
     if (V) for (const u of b.u) shadow3(ctx, u, b);
@@ -2626,13 +2656,19 @@ const Render = (() => {
   }
   function drawKO(ctx, b, ty) {
     if (b.finisher && b.finisher.t < b.finisher.dur) {
-      const f = b.finisher, p = f.t / f.dur;
-      ctx.save(); ctx.globalAlpha = Math.min(1, f.t / 0.09, (f.dur - f.t) / 0.22);
-      ctx.translate(W / 2, ty); ctx.scale(1 + 0.22 * (1 - easeOut(Math.min(1, p * 5))), 1);
+      const f = b.finisher, a = Math.min(1, (f.dur - f.t) / 0.22);
+      ctx.save();
+      if (f.t < 0.07) { ctx.globalAlpha = 0.45 * (1 - f.t / 0.07); ctx.fillStyle = '#fff6e0'; ctx.fillRect(0, 0, W, H); } // 결정타 순간 화면 번쩍 (약 4프레임)
+      const bw = W * easeOut(Math.min(1, f.t / 0.16)); // 글자 뒤 어두운 띠: 가운데서 양옆으로 펼쳐짐 (위아래 금색 선)
+      ctx.globalAlpha = 0.62 * a; ctx.fillStyle = '#0b0a14'; ctx.fillRect(W / 2 - bw / 2, ty - 23, bw, 46);
+      ctx.globalAlpha = 0.9 * a; ctx.fillStyle = '#ffe3a0'; ctx.fillRect(W / 2 - bw / 2, ty - 23, bw, 1); ctx.fillRect(W / 2 - bw / 2, ty + 22, bw, 1);
+      const sl = 1 - easeOut(Math.min(1, f.t / 0.13)); // 글자가 크게 찍혀 내려앉음 + 착지 순간 살짝 흔들림
+      const jx = f.t > 0.13 && f.t < 0.25 ? Math.round(Math.sin(f.t * 160) * 2 * (0.25 - f.t) / 0.12) : 0;
+      ctx.globalAlpha = Math.min(1, f.t / 0.05) * a; ctx.translate(W / 2 + jx, ty); ctx.scale(1 + 0.7 * sl, 1 + 0.7 * sl);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '900 italic 32px "Malgun Gothic", sans-serif';
+      ctx.fillStyle = '#7a3a12'; ctx.fillText('K.O.', 2, 3); // 아래 그림자
       ctx.strokeStyle = '#171321'; ctx.lineWidth = 6; ctx.strokeText('K.O.', 0, 0);
       ctx.fillStyle = '#ffe3a0'; ctx.fillText('K.O.', 0, 0);
-      ctx.fillStyle = '#ffe3a0'; ctx.fillRect(-56, 24, 112 * easeOut(Math.min(1, p * 4)), 2);
       ctx.restore();
     }
   }
