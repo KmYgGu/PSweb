@@ -316,6 +316,7 @@ class Battle {
     this.visualFx = this.visualFx.filter(f => f.t < f.dur);
     for (const u of this.u) if (u.recoil) { u.recoil.t += dt; if (u.recoil.t >= u.recoil.dur) u.recoil = null; }
     if (this.finisher) this.finisher.t += dt;
+    if (this.ultDim) this.ultDim.t += dt;
   }
   impact(x, y, ang, color, tier = 0, element = 'blunt', delivery = '') {
     // 짧은 간격의 다단 공격은 문양 수와 카메라 반응을 제한한다.
@@ -471,6 +472,7 @@ class Battle {
       this.pay(u, slot); charSfx(u, slot.id); // 스킬 시전 효과음
       const vl = sk.say ? sk.say(u, e, this, slot) : this.line(u, 'skill', slot.name); // sk.say: 동적 대사 (예: '기를 낮추거라 <상대>!')
       this.hooks.onSkill && this.hooks.onSkill(u, slot.name, vl);
+      if (slot.ult || (slot.cd >= 14 && slot.cd < 1000)) this.ultDim = { u, t: 0, dur: 0.75 }; // 필살기(쿨 14초 이상·ult, 듀얼리스트 카드 슬롯 제외): 화면 잠깐 어둡게 (화면 전용, updateVisual 에서 진행)
       if (vl) this.bubble(u, vl);
       if (this.emit('skill', u, slot, e)) { this.text(u.x, u.y - 60, '무효!', '#c8c0ff', 11); break; } // 함정 등으로 무효
       try { sk.use(u, e, this, slot); } catch (err) { console.warn('skill use error', slot.id, err); u.skillT[i] = 9999; u.action = null; }
@@ -2578,15 +2580,11 @@ const Render = (() => {
       ctx.save(); ctx.fillStyle = '#090b18'; ctx.globalAlpha = 0.45 * Math.sin(Math.PI * p) ** 0.5;
       ctx.fillRect(0, 0, W, H); ctx.restore();
       if (f.winner) glowAt(ctx, f.winner.x, f.winner.y - 20, 65, '#ffe3a0', 0.6 * Math.sin(Math.PI * p));
-      if (f.t < 0.5) { // 결정타 집중선: 쓰러진 자리로 모이는 선 (캐릭터 아래 층, 고정 각도라 난수 없음)
-        const q = f.t / 0.5; ctx.save(); ctx.translate(f.x, f.y); ctx.strokeStyle = '#ffe3a0'; ctx.lineCap = 'butt';
-        for (let i = 0; i < 28; i++) {
-          const a = i * 2.39996 + 0.3, r0 = 40 + (i % 4) * 9 + 30 * easeOut(q), r1 = r0 + 70 + (i % 3) * 40;
-          ctx.globalAlpha = (i % 2 ? 0.35 : 0.55) * (1 - q); ctx.lineWidth = i % 3 ? 1 : 2;
-          ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.stroke();
-        }
-        ctx.restore();
-      }
+    }
+    if (b.ultDim && b.ultDim.t < b.ultDim.dur && !V && !b.over) { // 필살기 시전: 바닥만 잠깐 어둡게 (캐릭터·이펙트는 이 위에 그려져 그대로 밝음) + 시전자 발밑 은은한 빛
+      const D = b.ultDim, k = Math.min(1, D.t / 0.08, (D.dur - D.t) / 0.3);
+      ctx.save(); ctx.fillStyle = '#070812'; ctx.globalAlpha = 0.5 * k; ctx.fillRect(0, 0, W, H); ctx.restore();
+      if (!D.u.dead) glowAt(ctx, D.u.x, D.u.y - 18 - b.airZ(D.u), 48, D.u.def.color || '#ffe3a0', 0.45 * k);
     }
     // 유닛과 건물을 y 순서로 그림
     if (V) for (const u of b.u) shadow3(ctx, u, b);
@@ -2656,19 +2654,13 @@ const Render = (() => {
   }
   function drawKO(ctx, b, ty) {
     if (b.finisher && b.finisher.t < b.finisher.dur) {
-      const f = b.finisher, a = Math.min(1, (f.dur - f.t) / 0.22);
-      ctx.save();
-      if (f.t < 0.07) { ctx.globalAlpha = 0.45 * (1 - f.t / 0.07); ctx.fillStyle = '#fff6e0'; ctx.fillRect(0, 0, W, H); } // 결정타 순간 화면 번쩍 (약 4프레임)
-      const bw = W * easeOut(Math.min(1, f.t / 0.16)); // 글자 뒤 어두운 띠: 가운데서 양옆으로 펼쳐짐 (위아래 금색 선)
-      ctx.globalAlpha = 0.62 * a; ctx.fillStyle = '#0b0a14'; ctx.fillRect(W / 2 - bw / 2, ty - 23, bw, 46);
-      ctx.globalAlpha = 0.9 * a; ctx.fillStyle = '#ffe3a0'; ctx.fillRect(W / 2 - bw / 2, ty - 23, bw, 1); ctx.fillRect(W / 2 - bw / 2, ty + 22, bw, 1);
-      const sl = 1 - easeOut(Math.min(1, f.t / 0.13)); // 글자가 크게 찍혀 내려앉음 + 착지 순간 살짝 흔들림
-      const jx = f.t > 0.13 && f.t < 0.25 ? Math.round(Math.sin(f.t * 160) * 2 * (0.25 - f.t) / 0.12) : 0;
-      ctx.globalAlpha = Math.min(1, f.t / 0.05) * a; ctx.translate(W / 2 + jx, ty); ctx.scale(1 + 0.7 * sl, 1 + 0.7 * sl);
+      const f = b.finisher, p = f.t / f.dur;
+      ctx.save(); ctx.globalAlpha = Math.min(1, f.t / 0.09, (f.dur - f.t) / 0.22);
+      ctx.translate(W / 2, ty); ctx.scale(1 + 0.22 * (1 - easeOut(Math.min(1, p * 5))), 1);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '900 italic 32px "Malgun Gothic", sans-serif';
-      ctx.fillStyle = '#7a3a12'; ctx.fillText('K.O.', 2, 3); // 아래 그림자
       ctx.strokeStyle = '#171321'; ctx.lineWidth = 6; ctx.strokeText('K.O.', 0, 0);
       ctx.fillStyle = '#ffe3a0'; ctx.fillText('K.O.', 0, 0);
+      ctx.fillStyle = '#ffe3a0'; ctx.fillRect(-56, 24, 112 * easeOut(Math.min(1, p * 4)), 2);
       ctx.restore();
     }
   }
