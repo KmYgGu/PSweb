@@ -1428,6 +1428,7 @@ const Render = (() => {
     const x = c.getContext('2d');
     x.fillStyle = '#1e2130'; x.fillRect(0, 0, W, H);
     const T = 24;
+    x.save(); x.beginPath(); x.rect(AR.x, AR.y, AR.w, AR.h); x.clip(); // 바닥(기본 타일·스테이지 바닥)은 경기장 안에만 그림: 24px 타일 18줄 = 432px 가 경기장 높이 410px 을 넘어 아래 벽 밖으로 삐져나와, 어느 스테이지든 아래쪽에 기본 바닥 띠가 보이던 문제
     for (let j = 0; j * T < AR.h; j++) for (let i = 0; i * T < AR.w; i++) {
       const px = AR.x + i * T, py = AR.y + j * T;
       x.fillStyle = (i + j) % 2 ? '#3f4c45' : '#44524a';
@@ -1443,6 +1444,7 @@ const Render = (() => {
     if (st.theme === 'pit') paintPit(x, st);
     if (st.theme === 'ice') paintIce(x, st);
     if (st.theme === 'tramp') paintTramp(x, st);
+    x.restore(); // 스테이지별 바닥 그림도 경기장 안까지만 (아래 벽 밖으로 삐져나오던 띠 제거)
     // 벽 테두리
     x.fillStyle = '#2b2f40'; x.fillRect(AR.x - 6, AR.y - 6, AR.w + 12, 6); x.fillRect(AR.x - 6, AR.y + AR.h, AR.w + 12, 6);
     x.fillRect(AR.x - 6, AR.y, 6, AR.h); x.fillRect(AR.x + AR.w, AR.y, 6, AR.h);
