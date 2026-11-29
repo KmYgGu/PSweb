@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>효과음 후보 비교</title>
+<style>
+  :root { --bg: #12131c; --panel: #1e2130; --line: #34394f; --text: #eef0f6; --sub: #8f95ad; --gold: #ffe27a; --blue: #6aa8ff; --red: #ff7b7b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Galmuri11", "Malgun Gothic", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: #181a26; border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; color: var(--gold); }
+  header .prog { color: var(--sub); font-size: 12px; }
+  header button { background: #34394f; color: var(--text); border: 0; border-radius: 5px; padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  header button.main { background: var(--gold); color: #3a2e10; font-weight: bold; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  nav a { color: var(--sub); text-decoration: none; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 10px; }
+  nav a.done { color: #6fd38a; border-color: #3e6b4c; }
+  main { max-width: 860px; margin: 0 auto; padding: 8px 16px 80px; }
+  h2 { font-size: 15px; margin: 22px 0 8px; color: var(--gold); }
+  .row { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 6px 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; }
+  .row.picked { border-color: #3e6b4c; }
+  .row.redo { border-color: #7a4040; }
+  .ko { font-weight: bold; }
+  .en { color: var(--sub); font-size: 11px; grid-column: 1 / -1; }
+  .opts { display: flex; gap: 6px; }
+  .opt { display: flex; align-items: center; gap: 4px; background: #262a3c; border: 2px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+  .opt.on { border-color: var(--gold); background: #3a3420; }
+  .opt button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--blue); color: #fff; cursor: pointer; font-size: 12px; }
+  .opt button.playing { background: var(--gold); color: #3a2e10; }
+  .opt button:disabled { background: #34394f; color: #6b7090; cursor: default; }
+  .opt label { cursor: pointer; font-size: 12px; color: var(--sub); }
+  .opt.redo label { color: var(--red); }
+  #out { width: 100%; height: 120px; background: #0e0f16; color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: 12px monospace; margin-top: 8px; }
+  @media (max-width: 600px) { .row { grid-template-columns: 1fr; } .opts { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>효과음 후보 비교</h1>
+  <span class="prog" id="prog"></span>
+  <button id="auto">▶ 이 줄 3개 연달아</button>
+  <button class="main" id="copy">선택 결과 복사</button>
+  <span class="prog">▶ 로 듣고, 마음에 드는 번호를 고르세요. 셋 다 별로면 "다시".</span>
+</header>
+<nav id="nav"></nav>
+<main id="main"><p class="prog">불러오는 중… (생성이 끝나지 않았으면 잠시 뒤 새로고침)</p></main>
+<script>
+const NAMES = { michuhen: '미츄헨', berzebut: '베르제브트', sans: '샌즈', genji: '겐지', army: '육군보병', okuyasu: '오쿠야스', josuke: '죠스케', jonathan: '죠나단', dio: '디오', trunks: '트랭크스', lizard: '도마뱀 삼촌', dao: '다오', aooni: '아오오니', jackO: '잭오랜턴' };
+const KEY = 'sfxPick';
+let pick = {}; try { pick = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(pick)); } catch (e) {} };
+let cur = null, lastRow = null, N = 3, LIST = [];
+function play(btn, src) {
+  if (cur) { cur.pause(); document.querySelectorAll('.playing').forEach(b => b.classList.remove('playing')); }
+  cur = new Audio(src); btn.classList.add('playing'); cur.onended = () => btn.classList.remove('playing'); cur.play();
+  return new Promise(r => { cur.onended = () => { btn.classList.remove('playing'); r(); }; cur.onerror = () => r(); });
+}
+function render(list, have) {
+  const main = document.getElementById('main'), nav = document.getElementById('nav'); main.innerHTML = ''; nav.innerHTML = '';
+  const groups = {}; list.forEach(s => (groups[s.id] = groups[s.id] || []).push(s));
+  for (const id in groups) {
+    const h = document.createElement('h2'); h.id = 'c_' + id; h.textContent = NAMES[id] || id; main.appendChild(h);
+    const a = document.createElement('a'); a.href = '#c_' + id; a.textContent = NAMES[id] || id; a.dataset.id = id; nav.appendChild(a);
+    for (const s of groups[id]) {
+      const k = s.id + '__' + s.ev, row = document.createElement('div'); row.className = 'row'; row.dataset.k = k;
+      row.innerHTML = `<div class="ko">${s.ko} <span class="prog">${s.dur}초</span></div><div class="opts"></div><div class="en">${s.text}</div>`;
+      const opts = row.querySelector('.opts');
+      for (let i = 1; i <= N; i++) {
+        const f = `sfx_review/${k}__${i}.mp3`, ok = have.has(`${k}__${i}.mp3`), o = document.createElement('div'); o.className = 'opt';
+        o.innerHTML = `<button ${ok ? '' : 'disabled'} title="${ok ? '듣기' : '아직 없음'}">▶${i}</button><label><input type="radio" name="${k}" value="${i}"> 선택</label>`;
+        o.querySelector('button').onclick = () => { lastRow = row; play(o.querySelector('button'), f); };
+        opts.appendChild(o);
+      }
+      const r = document.createElement('div'); r.className = 'opt redo'; r.innerHTML = `<label><input type="radio" name="${k}" value="redo"> 다시</label>`; opts.appendChild(r);
+      opts.querySelectorAll('input').forEach(inp => { if (pick[k] === inp.value) inp.checked = true; inp.onchange = () => { pick[k] = inp.value; save(); mark(); }; });
+      main.appendChild(row);
+    }
+  }
+  mark();
+}
+function mark() {
+  let n = 0;
+  document.querySelectorAll('.row').forEach(row => { const v = pick[row.dataset.k]; row.classList.toggle('picked', !!v && v !== 'redo'); row.classList.toggle('redo', v === 'redo'); if (v) n++;
+    row.querySelectorAll('.opt').forEach(o => { const inp = o.querySelector('input'); o.classList.toggle('on', !!inp && inp.checked); }); });
+  document.querySelectorAll('#nav a').forEach(a => { const rows = [...document.querySelectorAll(`.row[data-k^="${a.dataset.id}__"]`)]; a.classList.toggle('done', rows.length && rows.every(r => pick[r.dataset.k])); });
+  document.getElementById('prog').textContent = `선택 ${n} / ${document.querySelectorAll('.row').length}`;
+}
+document.getElementById('auto').onclick = async () => {
+  const row = lastRow || document.querySelector('.row'); if (!row) return; lastRow = row;
+  for (const b of row.querySelectorAll('.opt button')) { if (b.disabled) continue; await play(b, `sfx_review/${row.dataset.k}__${b.textContent.slice(1)}.mp3`); await new Promise(r => setTimeout(r, 250)); }
+};
+document.getElementById('copy').onclick = () => {
+  const t = Object.entries(pick).map(([k, v]) => `${k}=${v}`).join('\n');
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => alert('복사했어요. 채팅에 붙여넣거나 "다 골랐어"라고 말해 주세요.'), () => { const ta = document.createElement('textarea'); ta.id = 'out'; ta.value = t; document.querySelector('header').appendChild(ta); ta.select(); });
+};
+fetch('sfx_review/list.json', { cache: 'no-store' }).then(r => r.json()).then(async d => {
+  N = d.n || 3; LIST = d.list;
+  const have = new Set(); // 파일이 있는지 HEAD 로 확인
+  await Promise.all(LIST.flatMap(s => Array.from({ length: N }, (_, i) => `${s.id}__${s.ev}__${i + 1}.mp3`)).map(f => fetch('sfx_review/' + f, { method: 'HEAD' }).then(r => { if (r.ok) have.add(f); }).catch(() => {})));
+  render(LIST, have);
+}).catch(() => { document.getElementById('main').innerHTML = '<p class="prog">sfx_review/list.json 이 아직 없어요. 생성이 끝난 뒤 새로고침하세요.</p>'; });
+</script>
+</body>
+</html>
