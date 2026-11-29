@@ -1,6 +1,6 @@
 // ElevenLabs 효과음 후보 생성: tools/sfx_new_prompts.json 의 소리마다 N개(기본 3)를 만들어 sfx_review/ 에 저장 (git 제외).
 // 키: 프로젝트 .env 의 ELEVENLABS_API_KEY (출력하지 않음). 이미 있는 파일은 건너뜀 → 중간에 멈춰도 다시 실행하면 이어서 만듦.
-// 사용: node tools/gen_sfx_eleven.cjs [N=3] [동시=3]   (비교 페이지: sfx_review.html)
+// 사용: node tools/gen_sfx_eleven.cjs [N=3] [동시=3]   (비교 페이지: sfx_review.html — 파일로 바로 열어도 됨)
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..'), out = path.join(root, 'sfx_review');
 const N = +process.argv[2] || 3, CONC = +process.argv[3] || 3;
@@ -30,6 +30,7 @@ async function gen(j) {
   console.log(`전체 ${jobs.length}개, 새로 만들 것 ${todo.length}개`);
   let k = 0;
   await Promise.all(Array.from({ length: CONC }, async () => { while (k < todo.length && !stop) { const j = todo[k++]; await gen(j); if (++done % 15 === 0) console.log(`${done}/${todo.length}`); } }));
-  fs.writeFileSync(path.join(out, 'list.json'), JSON.stringify({ n: N, list }, null, 1));
+  const files = fs.readdirSync(out).filter(f => f.endsWith('.mp3'));
+  fs.writeFileSync(path.join(out, 'list.js'), 'window.SFX_REVIEW = ' + JSON.stringify({ n: N, list, files }) + ';\n'); // 비교 페이지가 script 로 읽음 (file:// 에서도 동작)
   console.log(`완료: 새로 ${made}개, 실패 ${fail}개${stop ? ' — ' + stop : ''}`);
 })();

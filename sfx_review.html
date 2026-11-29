@@ -94,12 +94,14 @@ document.getElementById('copy').onclick = () => {
   const t = Object.entries(pick).map(([k, v]) => `${k}=${v}`).join('\n');
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => alert('복사했어요. 채팅에 붙여넣거나 "다 골랐어"라고 말해 주세요.'), () => { const ta = document.createElement('textarea'); ta.id = 'out'; ta.value = t; document.querySelector('header').appendChild(ta); ta.select(); });
 };
-fetch('sfx_review/list.json', { cache: 'no-store' }).then(r => r.json()).then(async d => {
+function start() { // 목록은 sfx_review/list.js (script 로 읽음 → 파일로 바로 열어도 동작). http 로 열었을 때만 파일 유무 확인
+  const d = window.SFX_REVIEW; if (!d) { document.getElementById('main').innerHTML = '<p class="prog">sfx_review/list.js 가 없어요. node tools/gen_sfx_eleven.cjs 로 먼저 만드세요.</p>'; return; }
   N = d.n || 3; LIST = d.list;
-  const have = new Set(); // 파일이 있는지 HEAD 로 확인
-  await Promise.all(LIST.flatMap(s => Array.from({ length: N }, (_, i) => `${s.id}__${s.ev}__${i + 1}.mp3`)).map(f => fetch('sfx_review/' + f, { method: 'HEAD' }).then(r => { if (r.ok) have.add(f); }).catch(() => {})));
+  const all = LIST.flatMap(s => Array.from({ length: N }, (_, i) => `${s.id}__${s.ev}__${i + 1}.mp3`));
+  const have = new Set(d.files || all);
   render(LIST, have);
-}).catch(() => { document.getElementById('main').innerHTML = '<p class="prog">sfx_review/list.json 이 아직 없어요. 생성이 끝난 뒤 새로고침하세요.</p>'; });
+}
+const sc = document.createElement('script'); sc.src = 'sfx_review/list.js?' + Date.now(); sc.onload = start; sc.onerror = start; document.head.appendChild(sc);
 </script>
 </body>
 </html>
