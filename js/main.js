@@ -382,7 +382,26 @@
   window.startEscape = map => { if (!(pick[0] && pick[1])) return false; const m = ESCAPE.normalize(map); m.chars = [pick[0].id, pick[1].id]; m.rules.type = battleMode; if (escPrevStage == null) escPrevStage = stageId; stageId = 'arena'; startBattle({ escape: m }); return true; };
   window.leaveEscape = () => { escMap = null; if (escPrevStage != null) { stageId = escPrevStage; escPrevStage = null; } };
   let RS = { dmg: [0, 0], max: [0, 0], sk: [0, 0] };
-  function screenFade(dir = 1) { const el = $('#fadeOv'); if (!el) return; el.classList.remove('on', 'back'); void el.offsetWidth; el.classList.add('on'); if (dir < 0) el.classList.add('back'); } // 화면 전환: 어두운 막이 옆으로 밀려나며 새 화면이 드러남 (앞으로 = 왼쪽으로, 뒤로 = 오른쪽으로)
+  // 화면 전환(슬라이드): 바뀌기 직전 화면을 그대로 복제해 옆으로 밀어내고, 새로 보이는 화면은 반대쪽에서 밀려 들어옴 (앞으로 = 왼쪽으로, 뒤로 = 오른쪽으로).
+  // 화면을 바꾸는 코드보다 먼저 부름 → 같은 처리 안에서 바뀐 뒤 마이크로태스크에서 들어오는 화면을 움직임. 화면 전용 (복제본은 누를 수 없고 0.34초 뒤 사라짐)
+  const SLIDE_EL = ['#select', '#stageSel', '#hud', '#bottom', '#cv', '#cvTop', '#result'];
+  function screenFade(dir = 1) {
+    const st = $('#stage'); if (!st || !st.animate) return;
+    const vis = () => SLIDE_EL.map(q => $(q)).filter(e => e && !e.classList.contains('hidden') && getComputedStyle(e).display !== 'none')
+      .sort((x, y) => x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1); // 실제 쌓임 순서(문서 순서)대로 복제
+    const out = vis(), W = st.offsetWidth, dur = 340, ease = 'cubic-bezier(.65,0,.35,1)';
+    st.querySelectorAll('.slideGhost').forEach(g => g.remove());
+    const g = document.createElement('div'); g.className = 'slideGhost';
+    for (const e of out) {
+      const c = e.cloneNode(true);
+      const src = e.tagName === 'CANVAS' ? [e] : [...e.querySelectorAll('canvas')], dst = c.tagName === 'CANVAS' ? [c] : [...c.querySelectorAll('canvas')];
+      src.forEach((sc, k) => { try { dst[k].getContext('2d').drawImage(sc, 0, 0); } catch (err) {} }); // 캔버스는 그림을 옮겨 그림
+      g.appendChild(c);
+    }
+    st.appendChild(g);
+    g.animate([{ transform: 'none' }, { transform: `translateX(${-dir * W}px)` }], { duration: dur, easing: ease, fill: 'forwards' }).onfinish = () => g.remove();
+    queueMicrotask(() => { for (const e of vis()) e.animate([{ transform: `translateX(${dir * W}px)` }, { transform: 'none' }], { duration: dur, easing: ease }); });
+  }
   function startBattle(opt = {}) {
     if (!opt.replay) screenFade();
     Sfx.stopChar(); Sfx.bgmStop(); // 이전 판 캐릭터 소리·배경음 정지 (새 판·다시 하기·리플레이 시작/재시작·탈출맵 시작)
@@ -457,11 +476,27 @@
   $('#reselect').onclick = () => {
     Sfx.stopChar(); Sfx.bgmStop(); // 나가기(캐릭터 선택·탈출맵 화면으로)
     battle = null; if (escMap) { escMap = null; if (window.ESC_UI) { $('#result').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#bottom').classList.add('hidden'); ESC_UI.open(); return; } }
-    $('#result').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#bottom').classList.add('hidden');
-    $('#select').classList.remove('hidden'); screenFade(-1);
+    screenFade(-1); $('#result').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#bottom').classList.add('hidden');
+    $('#select').classList.remove('hidden');
     active = 0; refresh();
   };
 
+  // 스크롤 표시: 스크롤 바는 숨기고, 무엇이든 스크롤하는 동안에만 그 영역 오른쪽(가로면 아래쪽)에 위치 막대를 잠깐 띄움 (0.7초 뒤 사라짐)
+  (() => {
+    const bars = {}; let hideT = 0;
+    const bar = k => bars[k] || (bars[k] = Object.assign(document.createElement('div'), { className: 'scrollInd' }), document.body.appendChild(bars[k]), bars[k]);
+    document.addEventListener('scroll', ev => {
+      const el = ev.target === document ? document.scrollingElement : ev.target; if (!el || !el.getBoundingClientRect) return;
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
+      const show = (k, on, len, pos, size) => { const b = bar(k); if (!on) { b.classList.remove('on'); return; } Object.assign(b.style, size(len, pos)); b.classList.add('on'); };
+      const vy = el.scrollHeight > el.clientHeight + 1, vx = el.scrollWidth > el.clientWidth + 1;
+      const th = Math.max(18, r.height * el.clientHeight / el.scrollHeight), ty = r.top + (r.height - th) * (el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight));
+      show('y', vy, th, ty, (l, p) => ({ left: (r.right - 5) + 'px', top: p + 'px', width: '3px', height: l + 'px' }));
+      const tw = Math.max(18, r.width * el.clientWidth / el.scrollWidth), tx = r.left + (r.width - tw) * (el.scrollLeft / Math.max(1, el.scrollWidth - el.clientWidth));
+      show('x', vx && el.scrollLeft > 0, tw, tx, (l, p) => ({ left: p + 'px', top: (r.bottom - 5) + 'px', width: l + 'px', height: '3px' }));
+      clearTimeout(hideT); hideT = setTimeout(() => { for (const k in bars) bars[k].classList.remove('on'); }, 700);
+    }, true);
+  })();
   function hpTicks(H) { // 체력 바 눈금: 100·200·250·500·1000… 중 눈금이 12개 이하가 되는 가장 작은 단위. P2 는 오른쪽(차오른 쪽)부터 잼
     const bar = H.fill.parentElement, max = H.u.maxHp; bar.querySelectorAll('.tk').forEach(e => e.remove());
     if (!(max > 0) || !Number.isFinite(max)) return;
