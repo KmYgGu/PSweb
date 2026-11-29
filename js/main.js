@@ -246,7 +246,7 @@
       };
       g.appendChild(el);
     }
-    $('#sback').onclick = () => { screenFade(); $('#stageSel').classList.add('hidden'); $('#select').classList.remove('hidden'); };
+    $('#sback').onclick = () => { screenFade(-1); $('#stageSel').classList.add('hidden'); $('#select').classList.remove('hidden'); };
   })();
 
   function choose(c) {
@@ -382,7 +382,7 @@
   window.startEscape = map => { if (!(pick[0] && pick[1])) return false; const m = ESCAPE.normalize(map); m.chars = [pick[0].id, pick[1].id]; m.rules.type = battleMode; if (escPrevStage == null) escPrevStage = stageId; stageId = 'arena'; startBattle({ escape: m }); return true; };
   window.leaveEscape = () => { escMap = null; if (escPrevStage != null) { stageId = escPrevStage; escPrevStage = null; } };
   let RS = { dmg: [0, 0], max: [0, 0], sk: [0, 0] };
-  function screenFade() { const el = $('#fadeOv'); if (!el) return; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); } // 화면 전환: 어두운 막이 0.24초에 걸쳐 걷힘
+  function screenFade(dir = 1) { const el = $('#fadeOv'); if (!el) return; el.classList.remove('on', 'back'); void el.offsetWidth; el.classList.add('on'); if (dir < 0) el.classList.add('back'); } // 화면 전환: 어두운 막이 옆으로 밀려나며 새 화면이 드러남 (앞으로 = 왼쪽으로, 뒤로 = 오른쪽으로)
   function startBattle(opt = {}) {
     if (!opt.replay) screenFade();
     Sfx.stopChar(); Sfx.bgmStop(); // 이전 판 캐릭터 소리·배경음 정지 (새 판·다시 하기·리플레이 시작/재시작·탈출맵 시작)
@@ -458,7 +458,7 @@
     Sfx.stopChar(); Sfx.bgmStop(); // 나가기(캐릭터 선택·탈출맵 화면으로)
     battle = null; if (escMap) { escMap = null; if (window.ESC_UI) { $('#result').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#bottom').classList.add('hidden'); ESC_UI.open(); return; } }
     $('#result').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#bottom').classList.add('hidden');
-    $('#select').classList.remove('hidden'); screenFade();
+    $('#select').classList.remove('hidden'); screenFade(-1);
     active = 0; refresh();
   };
 
@@ -523,6 +523,10 @@
         tf = A.tf(best, battle.time); org = A.o || ''; fl = A.fl || '';
         tt.style.background = d.tint || d.color; tt.style.opacity = (d.tint ? Math.min(0.5, Math.max(0.22, (d.tintA || 0.2) * 1.5)) : 0.18) * blink;
       } else if (tt.style.opacity !== '0') tt.style.opacity = 0;
+      if (!best && !u.dead && !battle.over && u.hp <= u.maxHp * 0.2) { // 위기(체력 20% 이하): 거친 숨 — 들썩이며 눌렸다 펴지고, 휘청 기울고, 가끔 비틀 (상태이상이 있으면 그쪽이 우선)
+        const T = battle.visualTime, br = Math.sin(T * 5.5), wob = Math.sin(T * 1.3) * 5 + (Math.sin(T * 0.7) > 0.93 ? Math.sin(T * 40) * 4 : 0);
+        tf = `translateY(${(1.5 + br * 1.5).toFixed(1)}px) rotate(${wob.toFixed(1)}deg) scale(${(1 + br * 0.03).toFixed(3)}, ${(1 - br * 0.05).toFixed(3)})`; org = '50% 100%'; fl = 'saturate(.75) brightness(.88)';
+      }
       if (battle.over) { // 경기 종료: 상태이상은 더 진행되지 않으므로 초상화 애니메이션을 끝까지 마치고 멈춤 (회전은 남은 바퀴를 0.6초에 마저 돌고, 그 밖은 0.45초에 걸쳐 제자리로)
         if (f._endT == null) { const k0 = best ? P_KIND[best.id] || 'pulse' : null; f._endT = 0; f._endK = k0; f._endQ = best && (k0 === 'spinZ' || k0 === 'spinY') ? pTurn(best, battle.time) : 0; }
         f._endT += dt; const K = f._endK;
