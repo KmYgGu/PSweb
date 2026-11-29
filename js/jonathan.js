@@ -74,7 +74,7 @@
       const i = slotOf(tgt, 'jjSilver');
       if (i >= 0 && tgt.skillT[i] <= 0 && !tgt.blocked('blocksAct')) { // 은색의 초강력 파문법!
         tgt.skillT[i] = tgt.skills[i].cd; this.hooks.onSkill && this.hooks.onSkill(tgt, tgt.skills[i].name, null);
-        this.text(tgt.x, tgt.y - 62, '은색 파문!', '#e8f0ff', 11); this.ring(tgt.x, tgt.y - 18, 4, 30, 0.3, '#e8f0ff'); this.zap(src.x, src.y - 20);
+        charSfx(tgt, 'jjSilver'); this.text(tgt.x, tgt.y - 62, '은색 파문!', '#e8f0ff', 11); this.ring(tgt.x, tgt.y - 18, 4, 30, 0.3, '#e8f0ff'); this.zap(src.x, src.y - 20);
         if (!src.dead && !src.summon) this.applyStatus(src, 'paralysis', tgt.skills[i].para || D.silver.para, tgt); // 마비 (상태이상 '마비': 약 1초마다 0.4초씩 굳음)
         this.stats.jjSilver = (this.stats.jjSilver || 0) + 1; return 0;
       }

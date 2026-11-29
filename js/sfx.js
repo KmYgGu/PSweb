@@ -67,6 +67,21 @@ const Sfx = (() => {
     schurf: { absorb: ['c_sc_absorb'], dustTornado: ['c_sc_tornado'], schTransform: ['c_sc_trans'], dragonBreath: ['c_sc_dragon'] }, // 드래곤불뿜기: 최후의 변신 → 드래곤 불길 시작 순간 1회 (원본 12초)
     lamia: { lmArm: ['c_lm_plant'], lmSpreadFire: ['c_lm_calc'], lmCircleFire: ['c_lm_circle'], lmFreezeHit: ['c_lm_freeze'], lmSlap: ['c_lm_slap'], lmGrab: ['c_lm_laugh'] }, // 절대계산설치(팔 설치)·절대계산(산개 광선 발사)·광역광선(서클 발사)·얼어붙는 듯한 땅(빙결 착탄)·찰싹(뺨)·후훗..음 흐(스탠드가 붙잡아 '후후훗')
     mystic: { mysticBall: ['c_my_ball'], controlWall: ['c_my_ctlwall'], positioning: ['c_my_posset'], posReturn: ['c_my_posret'], accelerate: ['c_my_accel'], replace: ['c_my_replace'], seal: ['c_my_seal'] },
+    // 라미아 이후 캐릭터: ElevenLabs 생성 소리 (js/sfxchar2.js, tools/build_sfx_new.cjs). 미츄헨 난사·육군보병 난사·재식·죠나단 하트파워는 다시 고르는 중
+    michuhen: { basic: ['c_mc_basic'], mcQuick: ['c_mc_quick'], mcRicochet: ['c_mc_ricochet'], mcThrow: ['c_mc_throw'], mcRecall: ['c_mc_recall'], mcReload: ['c_mc_reload'] },
+    berzebut: { basic: ['c_bz_basic'], bzScythe: ['c_bz_scythe'], bzSlam: ['c_bz_slam'], bzHole: ['c_bz_hole'], bzSplit: ['c_bz_split'], bzRose: ['c_bz_rose'], bzThorns: ['c_bz_thorns'] },
+    sans: { basic: ['c_sn_basic'], snBones: ['c_sn_bones'], snBlue: ['c_sn_blue'], snGaster: ['c_sn_gaster'], snGravity: ['c_sn_gravity'], snTele: ['c_sn_tele'] },
+    genji: { basic: ['c_gj_basic'], gjFan: ['c_gj_fan'], gjTriple: ['c_gj_triple'], gjDeflect: ['c_gj_deflect'], gjDash: ['c_gj_dash'], gjClimb: ['c_gj_climb'], gjBlade: ['c_gj_blade'] },
+    army: { basic: ['c_ar_basic'], arFire: ['c_ar_fire'], arAim: ['c_ar_aim'], arGrenade: ['c_ar_grenade'], arRoll: ['c_ar_roll'], arGear: ['c_ar_gear'], arCollect: ['c_ar_collect'] },
+    okuyasu: { basic: ['c_ok_basic'], okSwat: ['c_ok_swat'], okFace: ['c_ok_face'], okBarrage: ['c_ok_barrage'], okWarp: ['c_ok_warp'], okErase: ['c_ok_erase'] },
+    josuke: { basic: ['c_js_basic'], jsFix: ['c_js_fix'], jsRestore: ['c_js_restore'], jsShard: ['c_js_shard'], jsComb: ['c_js_comb'] },
+    jonathan: { basic: ['c_jj_basic'], jjSilver: ['c_jj_silver'], jjScarlet: ['c_jj_scarlet'], jjWater: ['c_jj_water'], jjCoward: ['c_jj_coward'], jjSpeedwagon: ['c_jj_speedwagon'], jjHate: ['c_jj_hate'] },
+    dio: { basic: ['c_di_basic'], dioFreeze: ['c_di_freeze'], dioSplit: ['c_di_split'], dioMonkey: ['c_di_monkey'], dioWry: ['c_di_wry'], dioRipper: ['c_di_ripper'], dioExtract: ['c_di_extract'] },
+    trunks: { basic: ['c_tr_basic'], trTrough: ['c_tr_trough'], trIgnore: ['c_tr_ignore'], trFridge: ['c_tr_fridge'], trSword: ['c_tr_sword'], trMasenko: ['c_tr_masenko'] },
+    lizard: { basic: ['c_lz_basic'], lzRoller: ['c_lz_roller'], lzFireball: ['c_lz_fireball'], lzPad: ['c_lz_pad'] },
+    dao: { basic: ['c_da_basic'], daoBubble: ['c_da_bubble'], daoMissile: ['c_da_missile'], daoUfo: ['c_da_ufo'], daoMine: ['c_da_mine'], daoDrift: ['c_da_drift'] },
+    aooni: { basic: ['c_ao_basic'], aoChase: ['c_ao_chase'], aoSlam: ['c_ao_slam'], aoCloset: ['c_ao_closet'], aoDoor: ['c_ao_door'] },
+    jackO: { basic: ['c_jk_basic'], jackStep: ['c_jk_step'], jackTower: ['c_jk_tower'], jackHead: ['c_jk_head'], jackFlame: ['c_jk_flame'], jackLamp: ['c_jk_lamp'] },
   };
   const CSTAT = { poison: ['c_st_poison1', 'c_st_poison2'], paralysis: ['c_st_para'], petrify: ['c_st_petri1', 'c_st_petri2'], heal: ['c_st_heal'] }; // 상태이상 (캐릭터 공통)
   const C_VOL = 0.8, C_GAP = 90, C_MAX = 6; // 캐릭터 소리 전체 음량, 같은 소리 최소 간격(ms), 동시 재생 상한

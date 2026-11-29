@@ -65,7 +65,7 @@
         const i = slotOf(tgt, 'trTrough');
         if (i >= 0 && tgt.skillT[i] <= 0) { // 트랭크스루~: 그냥 지나감
           tgt.skillT[i] = tgt.skills[i].cd; this.hooks.onSkill && this.hooks.onSkill(tgt, tgt.skills[i].name, null);
-          voice(this, tgt, '트랭크스루~', LAV, 10); this.text(tgt.x + 10, tgt.y - 56, '아핫☆', '#ffd0f0', 9);
+          charSfx(tgt, 'trTrough'); voice(this, tgt, '트랭크스루~', LAV, 10); this.text(tgt.x + 10, tgt.y - 56, '아핫☆', '#ffd0f0', 9);
           const p = this.curProj; if (p && !p.pierce) { p.life = Math.max(p.life, D.trough.passLife); (p.hitSet || (p.hitSet = new Set())).add(tgt); } // 투사체는 계속 날아감
           this.stats.trThrough = (this.stats.trThrough || 0) + 1; return 0;
         }
