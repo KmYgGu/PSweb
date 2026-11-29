@@ -458,6 +458,29 @@
     const unit = [100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find(v => max / v <= 12) || 10000, side = H.f.classList.contains('right') ? 'right' : 'left';
     for (let v = unit; v < max - unit * 0.15; v += unit) { const t = document.createElement('div'); t.className = 'tk' + ((v / unit) % 5 === 0 ? ' big' : ''); t.style[side] = (v / max * 100) + '%'; bar.appendChild(t); }
   }
+  // 초상화 상태이상 애니메이션 종류 (상태 id → 종류). 없는 상태는 'pulse'(살짝 숨쉬기). P_PRI: 뒤일수록 우선
+  const P_KIND = { stun: 'spinZ', confusion: 'spinY', paralysis: 'shiver', mcShock: 'shiver', trSwinging: 'whirl', lzFlat: 'flat',
+    petrify: 'stone', gStop: 'stone', dioFrozen: 'frozen', gFrozen: 'frozen', lmFrozen: 'frozen', clsFreeze: 'frozen', snStill: 'frozen', arHalt: 'frozen',
+    gSleep: 'sleep', snSleep: 'sleep', poison: 'sway', control: 'sway', pin: 'squeeze', bind: 'squeeze', clawed: 'squeeze', trGrabbed: 'squeeze', clsCaught: 'squeeze',
+    daoBubble: 'float', flinch: 'flinch', weaken: 'droop', kiDown: 'droop', bzTired: 'droop', slow: 'droop', daoSlow: 'droop', resistDown: 'droop' };
+  const P_PRI = ['pulse', 'droop', 'sway', 'float', 'flinch', 'squeeze', 'sleep', 'spinY', 'shiver', 'frozen', 'stone', 'flat', 'spinZ', 'whirl'];
+  const pTurn = (s, T) => s.dur > 0 ? Math.min(1, Math.max(0, 1 - s.t / s.dur)) : (T * 0.8) % 1; // 지속 시간 동안 0→1 (지속 시간이 없으면 계속 돎)
+  const P_ANIM = { // tf(상태, 전투 시간) → CSS transform. o: 기준점, fl: 필터
+    spinZ: { tf: (s, T) => `rotate(${Math.round(360 * pTurn(s, T))}deg)` }, // 기절: 남은 시간에 맞춰 시계 방향 한 바퀴
+    spinY: { tf: (s, T) => `perspective(140px) rotateY(${Math.round(360 * pTurn(s, T))}deg)` }, // 혼란: 남은 시간에 맞춰 세로축 한 바퀴
+    whirl: { tf: (s, T) => `rotate(${(T * 1080) % 360}deg)` }, // 자이언트 스윙: 빙글빙글
+    shiver: { tf: (s, T) => { const a = s.freeze > 0 ? 3 : 1.4; return `translate(${Math.round(Math.sin(T * 173.3) * a)}px, ${Math.round(Math.sin(T * 131.9 + 1) * a * 0.6)}px)`; } }, // 마비·감전: 덜덜 (굳는 순간 더 크게)
+    flat: { tf: () => 'scale(1.18, .5)', o: '50% 100%' }, // 납작
+    stone: { tf: () => 'none', fl: 'grayscale(1) brightness(.9)' }, // 석화·시간 정지: 굳은 흑백
+    frozen: { tf: (s, T) => `translateX(${Math.floor(T * 1.2) % 2 && (T * 1.2) % 1 < 0.12 ? (Math.sin(T * 150) > 0 ? 1 : -1) : 0}px)`, fl: 'saturate(.55) brightness(1.08)' }, // 빙결·정지: 멈춘 채 가끔 바르르
+    sleep: { tf: (s, T) => `translateY(${(3 + Math.sin(T * 2.4) * 1.5).toFixed(1)}px) rotate(-14deg) scale(.95)`, o: '50% 100%', fl: 'brightness(.85)' }, // 수면: 고개 숙이고 천천히 숨
+    sway: { tf: (s, T) => `rotate(${(Math.sin(T * 3) * 9).toFixed(1)}deg)`, o: '50% 90%' }, // 독·조종: 어질어질 좌우로 흔들
+    squeeze: { tf: (s, T) => `translateX(${Math.round(Math.sin(T * 55))}px) scale(.82, 1.05)`, o: '50% 100%' }, // 제압·속박·붙잡힘: 옆에서 조여 버둥
+    float: { tf: (s, T) => `translateY(${(Math.sin(T * 3) * 3).toFixed(1)}px) scale(.9)` }, // 물방울 감옥: 둥둥
+    flinch: { tf: (s, T) => `scale(${(0.86 + 0.04 * Math.sin(T * 40)).toFixed(3)})` }, // 움찔
+    droop: { tf: (s, T) => `translateY(4px) scale(.93) rotate(${(Math.sin(T * 1.6) * 3).toFixed(1)}deg)`, o: '50% 100%', fl: 'brightness(.78)' }, // 쇠약·탈진·둔화: 축 처짐
+    pulse: { tf: (s, T) => `scale(${(0.95 + 0.04 * Math.sin(T * 6)).toFixed(3)})` },
+  };
   function updateHud(dt) {
     for (const H of hud) {
       const u = H.u, f = H.f;
@@ -483,16 +506,16 @@
       if (f._shT > 0) { f._shT -= dt; const k = Math.max(0, f._shT / 0.2) * f._shA, t = f._shT * 90; pf.style.transform = `translate(${Math.round(Math.sin(t) * k)}px, ${Math.round(Math.cos(t * 1.3) * k * 0.5)}px)`; }
       else if (pf.style.transform) pf.style.transform = '';
     }
-    for (const f of frames) { // 초상화 상태이상: 캐릭터에 걸린 해로운 상태의 덧칠 색 + 아래 이름 띠 (가장 최근 것, 여럿이면 +N). 석화는 흑백. 만료 직전 깜빡 (화면 전용)
-      const H = hud.find(h => h.f === f), pf = f.querySelector('.pf'); if (!H || !pf) continue;
-      const u = H.face, L = (u.statuses || []).filter(s => { const d = STATUS_DEFS[s.id]; return d && !d.positive; }), s = L[L.length - 1];
-      let tt = pf.querySelector('.stt'), tb = pf.querySelector('.stb');
-      if (!tt) { tt = document.createElement('i'); tt.className = 'stt'; tb = document.createElement('span'); tb.className = 'stb'; pf.append(tt, tb); }
-      if (!s || u.dead) { if (pf.dataset.st) { pf.dataset.st = ''; tt.style.opacity = 0; tb.style.display = 'none'; pf.classList.remove('stone'); } continue; }
-      const d = STATUS_DEFS[s.id], blink = s.t < 0.6 ? 0.55 + 0.45 * Math.cos(s.t * 10) ** 2 : 1, pulse = s.id === 'petrify' ? 1 : 0.8 + 0.2 * Math.sin(battle.time * 5);
-      tt.style.background = d.tint || d.color; tt.style.opacity = Math.min(0.6, Math.max(0.3, (d.tintA || 0.2) * 1.6)) * pulse * blink;
-      tb.textContent = d.name + (L.length > 1 ? ' +' + (L.length - 1) : ''); tb.style.color = d.color; tb.style.borderTopColor = d.color; tb.style.opacity = blink; tb.style.display = 'block';
-      pf.classList.toggle('stone', s.id === 'petrify'); pf.dataset.st = s.id;
+    for (const f of frames) { // 초상화 상태이상 애니메이션: 초상화 그림 자체가 상태에 맞게 움직임 + 상태 색 덧칠 (화면 전용, 전투 값은 읽기만)
+      const H = hud.find(h => h.f === f), pf = f.querySelector('.pf'), im = pf && pf.querySelector('img'); if (!H || !im) continue;
+      const u = H.face; let tt = pf.querySelector('.stt'); if (!tt) { tt = document.createElement('i'); tt.className = 'stt'; pf.appendChild(tt); }
+      let best = null, bp = -1; // 여럿이면 우선순위가 높은 것 하나
+      if (!u.dead) for (const st of u.statuses || []) { const d = STATUS_DEFS[st.id]; if (!d || d.positive) continue; const k = P_KIND[st.id] || 'pulse', pr = P_PRI.indexOf(k); if (pr > bp) { bp = pr; best = st; } }
+      if (!best) { if (pf.dataset.st) { pf.dataset.st = ''; tt.style.opacity = 0; im.style.transform = im.style.filter = im.style.transformOrigin = ''; } continue; }
+      const d = STATUS_DEFS[best.id], k = P_KIND[best.id] || 'pulse', A = P_ANIM[k], T = battle.time, blink = best.t < 0.6 ? 0.55 + 0.45 * Math.cos(best.t * 10) ** 2 : 1;
+      im.style.transformOrigin = A.o || '50% 50%'; im.style.transform = A.tf(best, T); im.style.filter = A.fl || '';
+      tt.style.background = d.tint || d.color; tt.style.opacity = (d.tint ? Math.min(0.5, Math.max(0.22, (d.tintA || 0.2) * 1.5)) : 0.18) * blink;
+      pf.dataset.st = best.id;
     }
     if (window.SkillHud) SkillHud.update(dt); // 스킬 아이콘 쿨타임·사용 표시 (읽기만)
     $('#timer').textContent = battle.time.toFixed(1) + 's';

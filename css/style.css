@@ -17,9 +17,7 @@ img { image-rendering: pixelated; }
 .right .pf { border-color: #ff7b7b; }
 .pf img { width: 100%; height: 100%; display: block; }
 .pf { position: relative; }
-.pf .stt { position: absolute; inset: 0; opacity: 0; pointer-events: none; } /* 초상화 상태이상 덧칠 (main.js updateHud) */
-.pf .stb { display: none; position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; line-height: 11px; font-weight: bold; text-align: center; white-space: nowrap; overflow: hidden; background: rgba(18,16,28,.86); border-top: 1px solid; pointer-events: none; }
-.pf.stone img { filter: grayscale(1) brightness(.9); }
+.pf .stt { position: absolute; inset: 0; opacity: 0; pointer-events: none; } /* 초상화 상태이상 덧칠 (main.js updateHud, 그림 애니메이션은 img transform) */
 .info { flex: 1; min-width: 0; }
 .nm { font-size: 14px; font-weight: bold; margin: 2px 0 5px; text-shadow: 0 1px 0 #000; }
 .hpbar { position: relative; height: 10px; background: #14151f; border: 2px solid #0b0c12; border-radius: 4px; overflow: hidden; }
