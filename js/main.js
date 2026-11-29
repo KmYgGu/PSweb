@@ -471,7 +471,7 @@
     whirl: { tf: (s, T) => `rotate(${(T * 1080) % 360}deg)` }, // 자이언트 스윙: 빙글빙글
     shiver: { tf: (s, T) => { const a = s.freeze > 0 ? 3 : 1.4; return `translate(${Math.round(Math.sin(T * 173.3) * a)}px, ${Math.round(Math.sin(T * 131.9 + 1) * a * 0.6)}px)`; } }, // 마비·감전: 덜덜 (굳는 순간 더 크게)
     flat: { tf: () => 'scale(1.18, .5)', o: '50% 100%' }, // 납작
-    stone: { tf: () => 'none', fl: 'grayscale(1) brightness(.9)' }, // 석화·시간 정지: 굳은 흑백
+    stone: { tf: () => '', fl: 'grayscale(1) brightness(.9)' }, // 석화·시간 정지: 굳은 흑백
     frozen: { tf: (s, T) => `translateX(${Math.floor(T * 1.2) % 2 && (T * 1.2) % 1 < 0.12 ? (Math.sin(T * 150) > 0 ? 1 : -1) : 0}px)`, fl: 'saturate(.55) brightness(1.08)' }, // 빙결·정지: 멈춘 채 가끔 바르르
     sleep: { tf: (s, T) => `translateY(${(3 + Math.sin(T * 2.4) * 1.5).toFixed(1)}px) rotate(-14deg) scale(.95)`, o: '50% 100%', fl: 'brightness(.85)' }, // 수면: 고개 숙이고 천천히 숨
     sway: { tf: (s, T) => `rotate(${(Math.sin(T * 3) * 9).toFixed(1)}deg)`, o: '50% 90%' }, // 독·조종: 어질어질 좌우로 흔들
@@ -501,21 +501,20 @@
       if (H.single) for (const X of (window.HUD_EXT || [])) X.update && X.update(u, f);
       if (H.single) f.querySelectorAll('.resb').forEach(el => { if (el.dataset.k === '__lap') { el.firstChild.style.width = ((u.lap ? u.lap.prog : 0) * 100) + '%'; return; } const R = u.def.resources[el.dataset.k], v = u.res[el.dataset.k] || 0; el.firstChild.style.width = (v / R.max * 100) + '%'; el.classList.toggle('full', v >= R.max); });
     }
-    for (const f of frames) { // 초상화 흔들림: 0.2초 동안 1~3px, 점점 작게 (화면 전용)
-      const pf = f.querySelector('.pf'); if (!pf) continue;
-      if (f._shT > 0) { f._shT -= dt; const k = Math.max(0, f._shT / 0.2) * f._shA, t = f._shT * 90; pf.style.transform = `translate(${Math.round(Math.sin(t) * k)}px, ${Math.round(Math.cos(t * 1.3) * k * 0.5)}px)`; }
-      else if (pf.style.transform) pf.style.transform = '';
-    }
-    for (const f of frames) { // 초상화 상태이상 애니메이션: 초상화 그림 자체가 상태에 맞게 움직임 + 상태 색 덧칠 (화면 전용, 전투 값은 읽기만)
-      const H = hud.find(h => h.f === f), pf = f.querySelector('.pf'), im = pf && pf.querySelector('img'); if (!H || !im) continue;
+    for (const f of frames) { // 초상화 틀(.pf) 째로 움직임: 상태이상 애니메이션 + 큰 피격 흔들림 (화면 전용, 전투 값은 읽기만)
+      const H = hud.find(h => h.f === f), pf = f.querySelector('.pf'); if (!H || !pf) continue;
       const u = H.face; let tt = pf.querySelector('.stt'); if (!tt) { tt = document.createElement('i'); tt.className = 'stt'; pf.appendChild(tt); }
       let best = null, bp = -1; // 여럿이면 우선순위가 높은 것 하나
       if (!u.dead) for (const st of u.statuses || []) { const d = STATUS_DEFS[st.id]; if (!d || d.positive) continue; const k = P_KIND[st.id] || 'pulse', pr = P_PRI.indexOf(k); if (pr > bp) { bp = pr; best = st; } }
-      if (!best) { if (pf.dataset.st) { pf.dataset.st = ''; tt.style.opacity = 0; im.style.transform = im.style.filter = im.style.transformOrigin = ''; } continue; }
-      const d = STATUS_DEFS[best.id], k = P_KIND[best.id] || 'pulse', A = P_ANIM[k], T = battle.time, blink = best.t < 0.6 ? 0.55 + 0.45 * Math.cos(best.t * 10) ** 2 : 1;
-      im.style.transformOrigin = A.o || '50% 50%'; im.style.transform = A.tf(best, T); im.style.filter = A.fl || '';
-      tt.style.background = d.tint || d.color; tt.style.opacity = (d.tint ? Math.min(0.5, Math.max(0.22, (d.tintA || 0.2) * 1.5)) : 0.18) * blink;
-      pf.dataset.st = best.id;
+      let tf = '', org = '', fl = '';
+      if (best) {
+        const d = STATUS_DEFS[best.id], A = P_ANIM[P_KIND[best.id] || 'pulse'], blink = best.t < 0.6 ? 0.55 + 0.45 * Math.cos(best.t * 10) ** 2 : 1;
+        tf = A.tf(best, battle.time); org = A.o || ''; fl = A.fl || '';
+        tt.style.background = d.tint || d.color; tt.style.opacity = (d.tint ? Math.min(0.5, Math.max(0.22, (d.tintA || 0.2) * 1.5)) : 0.18) * blink;
+      } else if (tt.style.opacity !== '0') tt.style.opacity = 0;
+      if (f._shT > 0) { f._shT -= dt; const k = Math.max(0, f._shT / 0.2) * f._shA, t = f._shT * 90; tf = `translate(${Math.round(Math.sin(t) * k)}px, ${Math.round(Math.cos(t * 1.3) * k * 0.5)}px) ` + tf; } // 큰 피격: 0.2초 동안 1~3px
+      tf = tf.trim(); if (tf === 'none') tf = '';
+      if (pf.style.transform !== tf) pf.style.transform = tf; if (pf.style.transformOrigin !== org) pf.style.transformOrigin = org; if (pf.style.filter !== fl) pf.style.filter = fl;
     }
     if (window.SkillHud) SkillHud.update(dt); // 스킬 아이콘 쿨타임·사용 표시 (읽기만)
     $('#timer').textContent = battle.time.toFixed(1) + 's';
