@@ -32,7 +32,7 @@
   function dodge(b, u, src, cost) {
     const Z = S_(u); Z.st -= cost; Z.lastDodge = b.time;
     const a = src ? angTo(src, u) + (rand(0, 1) < 0.5 ? 1 : -1) * Math.PI / 2 : rand(0, TAU), q = b.clampPos(u.x + Math.cos(a) * 16, u.y + Math.sin(a) * 16, u.pad, u);
-    if (!b.blockAt(q.x, q.y - 4, 6)) { b.fx.push({ type: 'after', x: u.x, y: u.y, def: u.fdef, back: !!u.lookUp, facing: u.facing, t: 0, dur: 0.25, a: 0.4 }); u.x = q.x; u.y = q.y; }
+    if (!b.blockAt(q.x, q.y - 4, 6)) { b.fx.push({ type: 'after', x: u.x, y: u.y, def: u.fdef, back: !!u.lookUp, facing: u.facing, t: 0, dur: 0.25, a: 0.4 }, { type: 'after', x: (u.x + q.x) / 2, y: (u.y + q.y) / 2, def: u.fdef, back: !!u.lookUp, facing: u.facing, t: 0, dur: 0.2, a: 0.25 }); u.x = q.x; u.y = q.y; } // 회피 잔상 2장 (원래 자리 + 중간)
     if (!Z.missT || b.time - Z.missT > 0.15) { Z.missT = b.time; b.text(u.x, u.y - 54, 'MISS', '#e8e8f0', 10); }
     if (Z.st <= 0) sleep(b, u, ST.sleep);
   }

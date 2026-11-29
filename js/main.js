@@ -54,7 +54,7 @@
     const el = document.createElement('div');
     el.className = 'card'; el.dataset.id = c.id;
     el.innerHTML = `<img src="${Sprites.get(c).portrait}" alt=""><div class="n">${c.name}</div>`;
-    el.onclick = () => choose(c);
+    el.onclick = () => { choose(c); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }; // 고르면 그림이 한 번 튀어 오름 (.card.pop)
     grid.appendChild(el);
   });
   document.querySelectorAll('.slot').forEach(s => s.onclick = () => { active = +s.dataset.slot; refresh(); });

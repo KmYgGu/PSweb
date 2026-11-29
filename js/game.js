@@ -773,7 +773,7 @@ class Battle {
     if (hit) {
       // 순수 반사: 법선 기준 반사각 + ±0.25rad 무작위 흔들림 (상대 방향 보정 없음 — 전투·탈출맵 공통)
       const ang = Math.atan2(vy, vx) + rand(-0.25, 0.25);
-      u.dir = fixAngle(ang); u.bnc = (u.bnc || 0) + 1; u.wbnc = (u.wbnc || 0) + 1; if (!u.sq || this.visualTime - u.sq.t > 0.24) u.sq = { t: this.visualTime, h: u.x <= L || u.x >= R, k: 0.3 }; /* 튕김 찌그러짐 (화면 전용, 벽에 계속 붙어 있으면 다시 걸지 않음) */ this.dust(u.x, u.y); this.ring(u.x, u.y, 2, 9, 0.18, '#cfd8c8'); playSfx('wall'); } // wbnc: 벽·장애물·건물에 튕긴 횟수 (농구장 덩크 판정용, 그 밖엔 안 씀)
+      u.dir = fixAngle(ang); u.bnc = (u.bnc || 0) + 1; u.wbnc = (u.wbnc || 0) + 1; if (!u.sq || this.visualTime - u.sq.t > 0.24) u.sq = { t: this.visualTime, h: u.x <= L || u.x >= R, k: 0.3 }; if (P === AR) { const W = this._wallHits || (this._wallHits = []); for (const sd of sides) W.push({ side: sd, x: u.x, y: u.y - 12, t: this.visualTime }); if (W.length > 10) W.splice(0, W.length - 10); } /* 벽 반응 (화면 전용) */ /* 튕김 찌그러짐 (화면 전용, 벽에 계속 붙어 있으면 다시 걸지 않음) */ this.dust(u.x, u.y); this.ring(u.x, u.y, 2, 9, 0.18, '#cfd8c8'); playSfx('wall'); } // wbnc: 벽·장애물·건물에 튕긴 횟수 (농구장 덩크 판정용, 그 밖엔 안 씀)
   }
 
   collide(a, b) {
@@ -1279,6 +1279,7 @@ class Battle {
       const color = crit ? '#ffe27a' : (ELEMENT_DEFS[o.element] || {}).color || o.color || '#ffd9c8';
       this.impact(tgt.x, tgt.y - 20 - this.airZ(tgt), a, color, tier, o.element, o.viaProj ? 'ranged' : o.delivery);
       tgt.recoil = { t: 0, dur: tier ? 0.23 : 0.16, strength: tier ? 0.16 : 0.08, dir: Math.cos(a) >= 0 ? 1 : -1 };
+      if (tier === 2 && !tgt.airborne && !this.airZ(tgt)) { const D = this._decals || (this._decals = []); D.push({ x: tgt.x, y: tgt.y + 1, t: this.visualTime, fire: o.element === 'fire', seed: (Math.round(tgt.x) * 73856093 ^ Math.round(tgt.y) * 19349663) >>> 0 }); if (D.length > 14) D.shift(); } // 바닥 흔적: 큰 타격 자리에 금·그을음 (화면 전용, 난수 없음)
       if (!damageNumber.hits) { damageNumber.impact = tier + 1; damageNumber.dx = Math.cos(a) * (tier ? 14 : 7); } else damageNumber.impact = Math.max(damageNumber.impact || 0, tier + 1);
     }
     playSfx(big ? 'big' : crit ? 'crit' : (o.viaProj || o.delivery === 'ranged') ? 'projHit' : 'melee', { element: o.element, dmg, crit });
@@ -1779,6 +1780,17 @@ const Render = (() => {
       const zs = u.size; ctx.beginPath(); ctx.ellipse(x, y + 2, 14 * sk * zs, 5 * sk * zs, 0, 0, 6.28); ctx.fill();
       ctx.globalAlpha = 0.75 * alpha * sk; ctx.strokeStyle = TEAM_COL[u.team]; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.ellipse(x, y + 2, 16 * sk * zs, 6 * sk * zs, 0, 0, 6.28); ctx.stroke();
+    }
+    if (!F && !u.dead && !b._topPass && !b._v3dStand) {
+      if (u.boost > 0.12 && u.moving) { // 충돌 가속 속도선: 가속(최대 +45%)이 남은 동안 진행 반대쪽으로 짧은 선 3줄 (화면 전용)
+        const c = Math.cos(u.dir), sn = Math.sin(u.dir), k = Math.min(1, u.boost / 0.45), len = 8 + 16 * k;
+        ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
+        for (let i = -1; i <= 1; i++) { const ox = -sn * i * 7, oy = c * i * 5, bx = x - c * (12 + Math.abs(i) * 3) + ox, by = y - 18 - z - sn * (12 + Math.abs(i) * 3) + oy;
+          ctx.globalAlpha = (i ? 0.3 : 0.5) * k * alpha; ctx.lineWidth = i ? 1 : 1.5; ctx.beginPath(); ctx.moveTo(Math.round(bx), Math.round(by)); ctx.lineTo(Math.round(bx - c * len), Math.round(by - sn * len)); ctx.stroke(); }
+        ctx.restore();
+      }
+      const dodging = (u.action && u.action.type === 'arRoll') || u.jkSpin != null || (u.def.id === 'dio' && u.air && u.air.fling); // 회피 동작: 구르기·스텝·몽키 점프
+      if (dodging && b.visualTime - (u._ghT ?? -9) >= 0.05) { u._ghT = b.visualTime; (b._ghosts || (b._ghosts = [])).push({ x, y: y - z, s, sx, zk, fr: 0, t: b.visualTime, col: u.team ? '#ffb0b0' : '#a8ccff' }); }
     }
     ctx.globalAlpha = alpha;
     ctx.save();
@@ -2535,6 +2547,36 @@ const Render = (() => {
   }
   // o.v3d: 직접 플레이 모드의 바닥 그림 (js/direct.js 가 원근으로 눕혀 그림). 캐릭터·기본 건물·글자·K.O.·줌/흔들림은 빼고 그림 (3D 쪽에서 따로)
   let vigC = null, tenseC = null;
+  function drawDecals(ctx, b) { // 큰 타격 자리의 바닥 흔적: 금(보통) / 그을음(화염). 2초 유지 후 1초에 걸쳐 사라짐. 모양은 좌표 해시로 고정 (난수 없음)
+    const D = b._decals; if (!D || !D.length) return;
+    for (let i = D.length - 1; i >= 0; i--) if (b.visualTime - D[i].t > 3) D.splice(i, 1);
+    ctx.save();
+    for (const d of D) {
+      const age = b.visualTime - d.t, a = age < 2 ? 1 : 1 - (age - 2), grow = Math.min(1, age / 0.08); let h = d.seed;
+      const R = () => { h = (Math.imul(h ^ (h >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return h / 4294967296; };
+      ctx.globalAlpha = a * (d.fire ? 0.5 : 0.3); ctx.fillStyle = d.fire ? '#1a0e08' : '#000';
+      ctx.beginPath(); ctx.ellipse(d.x, d.y, 18 * grow, 7 * grow, 0, 0, 6.28); ctx.fill();
+      ctx.globalAlpha = a * 0.8; ctx.strokeStyle = d.fire ? '#2a1408' : '#0e0c14'; ctx.lineWidth = 1.5;
+      for (let k = 0; k < 6; k++) { const ang = (k / 6) * 6.28 + R() * 0.8, len = (14 + R() * 12) * grow; let px = d.x, py = d.y; ctx.beginPath(); ctx.moveTo(px, py);
+        for (let j = 1; j <= 3; j++) { const r = len * j / 3, w = (R() - 0.5) * 0.6; px = d.x + Math.cos(ang + w) * r; py = d.y + Math.sin(ang + w) * r * 0.5; ctx.lineTo(Math.round(px), Math.round(py)); } ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+  function drawWallHits(ctx, b) { // 벽 반응: 부딪힌 벽 칸이 0.3초 번쩍 + 부스러기 3개가 떨어짐 (화면 전용)
+    const W = b._wallHits; if (!W || !W.length) return;
+    for (let i = W.length - 1; i >= 0; i--) if (b.visualTime - W[i].t > 0.3) W.splice(i, 1);
+    ctx.save();
+    for (const w of W) {
+      const p = (b.visualTime - w.t) / 0.3, hz = w.side === 'top' || w.side === 'bottom';
+      const cx = hz ? clamp(w.x, AR.x + 14, AR.x + AR.w - 14) : (w.side === 'left' ? AR.x - 3 : AR.x + AR.w + 3);
+      const cy = hz ? (w.side === 'top' ? AR.y - 3 : AR.y + AR.h + 3) : clamp(w.y, AR.y + 14, AR.y + AR.h - 14), L = 30 * (1 - p * 0.3);
+      ctx.globalAlpha = 0.85 * (1 - p); ctx.fillStyle = '#f4ecd8';
+      if (hz) ctx.fillRect(Math.round(cx - L / 2), Math.round(cy - 2), Math.round(L), 4); else ctx.fillRect(Math.round(cx - 2), Math.round(cy - L / 2), 4, Math.round(L));
+      ctx.fillStyle = '#b8b0a0'; const n = w.side === 'top' ? [0, 1] : w.side === 'bottom' ? [0, -1] : w.side === 'left' ? [1, 0] : [-1, 0];
+      for (let k = -1; k <= 1; k++) { const ox = hz ? k * 8 : n[0] * (4 + 10 * p), oy = hz ? n[1] * (4 + 10 * p) + 14 * p * p : k * 8 + 14 * p * p; ctx.fillRect(Math.round(cx + ox), Math.round(cy + oy), 2, 2); }
+    }
+    ctx.restore();
+  }
   function tenseVig() { // 접전 붉은 가장자리 (경기장 크기, 한 번 만들어 재사용)
     if (tenseC) return tenseC;
     const c = document.createElement('canvas'); c.width = AR.w; c.height = AR.h; const x = c.getContext('2d');
@@ -2581,6 +2623,8 @@ const Render = (() => {
     if (!b.cam && !fb) ctx.drawImage(floors[sid], 0, 0);
     for (const h of STAGE_HOOKS) h.drawUnder && h.drawUnder(ctx, b);
     if (!V && !b.cam) ctx.drawImage(vignette(), AR.x, AR.y); // 경기장 대비: 바닥 가장자리만 어둡게 (캐릭터·이펙트는 이 위에 그려짐)
+    if (!V) drawDecals(ctx, b); // 바닥 흔적
+    if (!V && !b.cam) drawWallHits(ctx, b); // 벽 반응
     for (const f of b.fx) drawFx(ctx, f, 0);
     for (const f of b.visualFx) drawFx(ctx, f, 0);
     drawWater(ctx, b);
@@ -2614,6 +2658,11 @@ const Render = (() => {
       ctx.save(); ctx.fillStyle = '#090b18'; ctx.globalAlpha = 0.45 * Math.sin(Math.PI * p) ** 0.5;
       ctx.fillRect(0, 0, W, H); ctx.restore();
       if (f.winner) glowAt(ctx, f.winner.x, f.winner.y - 20, 65, '#ffe3a0', 0.6 * Math.sin(Math.PI * p));
+    }
+    if (!V && b._ghosts) { // 회피 잔상: 팀 색 실루엣이 0.28초에 걸쳐 사라짐 (캐릭터 아래 층)
+      b._ghosts = b._ghosts.filter(g => b.visualTime - g.t < 0.28);
+      for (const g of b._ghosts) { ctx.save(); ctx.globalAlpha = 0.5 * (1 - (b.visualTime - g.t) / 0.28); ctx.translate(Math.round(g.x), Math.round(g.y)); ctx.scale(g.sx * g.zk, g.zk); Sprites.drawTint(ctx, g.s, g.fr, g.col); ctx.restore(); }
+      ctx.globalAlpha = 1;
     }
     // 유닛과 건물을 y 순서로 그림
     if (V) for (const u of b.u) shadow3(ctx, u, b);
