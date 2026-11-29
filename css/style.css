@@ -16,6 +16,10 @@ img { image-rendering: pixelated; }
 .pf { width: 52px; height: 52px; border: 3px solid #6aa8ff; border-radius: 6px; background: #14151f; overflow: hidden; flex: none; box-shadow: 0 2px 0 #0b0c12; }
 .right .pf { border-color: #ff7b7b; }
 .pf img { width: 100%; height: 100%; display: block; }
+.pf { position: relative; }
+.pf .stt { position: absolute; inset: 0; opacity: 0; pointer-events: none; } /* 초상화 상태이상 덧칠 (main.js updateHud) */
+.pf .stb { display: none; position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; line-height: 11px; font-weight: bold; text-align: center; white-space: nowrap; overflow: hidden; background: rgba(18,16,28,.86); border-top: 1px solid; pointer-events: none; }
+.pf.stone img { filter: grayscale(1) brightness(.9); }
 .info { flex: 1; min-width: 0; }
 .nm { font-size: 14px; font-weight: bold; margin: 2px 0 5px; text-shadow: 0 1px 0 #000; }
 .hpbar { position: relative; height: 10px; background: #14151f; border: 2px solid #0b0c12; border-radius: 4px; overflow: hidden; }
@@ -385,16 +389,3 @@ img { image-rendering: pixelated; }
 #dpGoal span { display: flex; align-items: center; padding: 0 7px; border-radius: 10px; font-size: 10px; font-weight: bold; color: #8e94aa; white-space: nowrap; }
 #dpGoal span.on { background: #ffe27a; color: #3a2e10; }
 body.wb #dpGoal { top: auto; bottom: 8px; }
-
-/* 전투 시작 VS 인트로 (main.js playIntro, 약 0.9초, 누르면 건너뜀) */
-#vsIntro { position: absolute; inset: 0; z-index: 12; display: flex; flex-direction: column; justify-content: center; gap: 6px; background: rgba(10,11,20,.55); overflow: hidden; animation: vsOut .9s linear forwards; }
-#vsIntro .vsb { display: flex; align-items: center; gap: 12px; height: 84px; padding: 0 18px; }
-#vsIntro .vsb.p0 { margin-right: 36px; background: linear-gradient(90deg, rgba(106,168,255,.9), rgba(106,168,255,.15)); border-top: 2px solid #b8d6ff; border-bottom: 2px solid #3a6fc0; animation: vsInL .26s cubic-bezier(.2,.9,.3,1) both; }
-#vsIntro .vsb.p1 { margin-left: 36px; justify-content: flex-end; background: linear-gradient(270deg, rgba(255,123,123,.9), rgba(255,123,123,.15)); border-top: 2px solid #ffc4c4; border-bottom: 2px solid #c04848; animation: vsInR .26s cubic-bezier(.2,.9,.3,1) .06s both; }
-#vsIntro img { width: 64px; height: 64px; border: 3px solid #14151f; border-radius: 6px; background: #14151f; image-rendering: pixelated; flex: none; }
-#vsIntro b { font-size: 20px; color: #fff; text-shadow: 0 2px 0 #0b0c12; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#vsIntro .vsx { align-self: center; font-size: 34px; font-weight: 900; font-style: italic; color: #ffe27a; text-shadow: 0 3px 0 #6a4b1a, 0 0 0 #000; -webkit-text-stroke: 1px #3a2a10; animation: vsPop .2s cubic-bezier(.3,1.6,.5,1) .2s both; }
-@keyframes vsInL { from { transform: translateX(-110%); } to { transform: none; } }
-@keyframes vsInR { from { transform: translateX(110%); } to { transform: none; } }
-@keyframes vsPop { from { transform: scale(2.2); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes vsOut { 0%, 72% { opacity: 1; } 100% { opacity: 0; } }

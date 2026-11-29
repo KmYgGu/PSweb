@@ -398,19 +398,7 @@
     $('#stageName').textContent = '🗺 ' + (STAGE_DEFS[stageId].short || STAGE_DEFS[stageId].name) + (battleMode === 'B' ? ' · B타입' : '') + (focusMode ? ' · 경기 집중' : '') + (directMode && DP && !em ? (DP.supported(battle) ? ' · 직접 플레이' : ' · 일반 시점') : ''); if (em) $('#stageName').textContent = '🚪 ' + em.name; // short: 하단 바용 짧은 이름. 탈출맵은 🚪 이름만 (교체 거부라 경기 집중 표기 불필요)
     seeded(buildHud);
     window.__battle = battle;
-    if (!opt.replay && !em && !dpGo) playIntro(); else stopIntro();
   }
-  // 전투 시작 VS 인트로 (화면 전용): 도는 동안 전투를 멈춰 둠 → 시작 위치·난수·결과는 그대로. 리플레이·탈출맵·직접 플레이는 없음. 누르면 건너뜀
-  let introT = 0;
-  function playIntro() {
-    const el = $('#vsIntro'); if (!el) return;
-    [0, 1].forEach(i => { const m = battle.u.filter(u => u.team === i && !u.summon), face = m[m.length - 1], bx = el.querySelector('.vsb.p' + i);
-      bx.querySelector('img').src = Sprites.get(face.def).portrait; bx.querySelector('b').textContent = m.map(label).join(' & '); });
-    el.classList.add('hidden'); void el.offsetWidth; el.classList.remove('hidden'); // 애니메이션 처음부터 다시
-    introT = 0.9;
-  }
-  function stopIntro() { introT = 0; const el = $('#vsIntro'); if (el) el.classList.add('hidden'); }
-  if ($('#vsIntro')) $('#vsIntro').addEventListener('pointerdown', e => { e.stopPropagation(); stopIntro(); });
   function buildHud() {
     hud = []; if (window.SkillHud) SkillHud.reset(); // 스킬 아이콘 줄 (js/skillicons.js, 화면 전용 — 전투 값은 읽기만)
     [0, 1].forEach(i => {
@@ -457,7 +445,7 @@
     try { if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => done(true), fallback); else fallback(); } catch (e) { fallback(); }
   };
   $('#reselect').onclick = () => {
-    stopIntro(); Sfx.stopChar(); Sfx.bgmStop(); // 나가기(캐릭터 선택·탈출맵 화면으로)
+    Sfx.stopChar(); Sfx.bgmStop(); // 나가기(캐릭터 선택·탈출맵 화면으로)
     battle = null; if (escMap) { escMap = null; if (window.ESC_UI) { $('#result').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#bottom').classList.add('hidden'); ESC_UI.open(); return; } }
     $('#result').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#bottom').classList.add('hidden');
     $('#select').classList.remove('hidden');
@@ -495,6 +483,17 @@
       if (f._shT > 0) { f._shT -= dt; const k = Math.max(0, f._shT / 0.2) * f._shA, t = f._shT * 90; pf.style.transform = `translate(${Math.round(Math.sin(t) * k)}px, ${Math.round(Math.cos(t * 1.3) * k * 0.5)}px)`; }
       else if (pf.style.transform) pf.style.transform = '';
     }
+    for (const f of frames) { // 초상화 상태이상: 캐릭터에 걸린 해로운 상태의 덧칠 색 + 아래 이름 띠 (가장 최근 것, 여럿이면 +N). 석화는 흑백. 만료 직전 깜빡 (화면 전용)
+      const H = hud.find(h => h.f === f), pf = f.querySelector('.pf'); if (!H || !pf) continue;
+      const u = H.face, L = (u.statuses || []).filter(s => { const d = STATUS_DEFS[s.id]; return d && !d.positive; }), s = L[L.length - 1];
+      let tt = pf.querySelector('.stt'), tb = pf.querySelector('.stb');
+      if (!tt) { tt = document.createElement('i'); tt.className = 'stt'; tb = document.createElement('span'); tb.className = 'stb'; pf.append(tt, tb); }
+      if (!s || u.dead) { if (pf.dataset.st) { pf.dataset.st = ''; tt.style.opacity = 0; tb.style.display = 'none'; pf.classList.remove('stone'); } continue; }
+      const d = STATUS_DEFS[s.id], blink = s.t < 0.6 ? 0.55 + 0.45 * Math.cos(s.t * 10) ** 2 : 1, pulse = s.id === 'petrify' ? 1 : 0.8 + 0.2 * Math.sin(battle.time * 5);
+      tt.style.background = d.tint || d.color; tt.style.opacity = Math.min(0.6, Math.max(0.3, (d.tintA || 0.2) * 1.6)) * pulse * blink;
+      tb.textContent = d.name + (L.length > 1 ? ' +' + (L.length - 1) : ''); tb.style.color = d.color; tb.style.borderTopColor = d.color; tb.style.opacity = blink; tb.style.display = 'block';
+      pf.classList.toggle('stone', s.id === 'petrify'); pf.dataset.st = s.id;
+    }
     if (window.SkillHud) SkillHud.update(dt); // 스킬 아이콘 쿨타임·사용 표시 (읽기만)
     $('#timer').textContent = battle.time.toFixed(1) + 's';
   }
@@ -529,7 +528,6 @@
         const tk = (window.BASEBALL && BASEBALL.timeK ? BASEBALL.timeK(battle) : 1) * (dpOn && DP.timeK ? DP.timeK(battle, dt) : 1); // 직접 플레이: 송구 조준 슬로모션 (진행 속도만) // 야구장 접전 슬로모션: 화면 진행만 느리게 (시뮬레이션 스텝은 그대로)
         battle.updateVisual(dt * tk);
         if (dpOn) { const A = DP.takeAct(battle); if (A) { const ok = seeded(() => A.kind ? battle.playerAct(A.u, A.kind, A.val) : battle.playerFlip(A.u)); /* 입력 처리 안의 난수(야구 판정·농구 슛)도 시뮬 난수로 → 리플레이 재현 */ DP.acted(battle, A, ok); if (ok) REC.input(battle.u.indexOf(A.u), A.kind, A.val); } } // 반전·스테이지 입력(야구 스윙 등)은 스텝 사이에만 (리플레이 재현)
-        if (introT > 0) { introT -= dt; if (introT <= 0) stopIntro(); } else
         acc += dt * speed * tk;
         let n = 0;
         seeded(() => { while (acc >= STEP && n < 60) { battle.update(STEP); acc -= STEP; n++; REC.step(battle); } });

@@ -773,7 +773,7 @@ class Battle {
     if (hit) {
       // 순수 반사: 법선 기준 반사각 + ±0.25rad 무작위 흔들림 (상대 방향 보정 없음 — 전투·탈출맵 공통)
       const ang = Math.atan2(vy, vx) + rand(-0.25, 0.25);
-      u.dir = fixAngle(ang); u.bnc = (u.bnc || 0) + 1; u.wbnc = (u.wbnc || 0) + 1; if (!u.sq || this.visualTime - u.sq.t > 0.2) u.sq = { t: this.visualTime, h: u.x <= L || u.x >= R, k: 0.14 }; /* 튕김 찌그러짐 (화면 전용, 벽에 계속 붙어 있으면 다시 걸지 않음) */ this.dust(u.x, u.y); this.ring(u.x, u.y, 2, 9, 0.18, '#cfd8c8'); playSfx('wall'); } // wbnc: 벽·장애물·건물에 튕긴 횟수 (농구장 덩크 판정용, 그 밖엔 안 씀)
+      u.dir = fixAngle(ang); u.bnc = (u.bnc || 0) + 1; u.wbnc = (u.wbnc || 0) + 1; if (!u.sq || this.visualTime - u.sq.t > 0.24) u.sq = { t: this.visualTime, h: u.x <= L || u.x >= R, k: 0.3 }; /* 튕김 찌그러짐 (화면 전용, 벽에 계속 붙어 있으면 다시 걸지 않음) */ this.dust(u.x, u.y); this.ring(u.x, u.y, 2, 9, 0.18, '#cfd8c8'); playSfx('wall'); } // wbnc: 벽·장애물·건물에 튕긴 횟수 (농구장 덩크 판정용, 그 밖엔 안 씀)
   }
 
   collide(a, b) {
@@ -799,7 +799,7 @@ class Battle {
     a.dir = fixAngle(Math.atan2(va[1], va[0]) + rand(-0.2, 0.2));
     if (a.v) a.v = [va[0], va[1]]; if (b.v) b.v = [vb[0], vb[1]]; // 빙판: 충돌은 즉시 반영
     b.dir = fixAngle(Math.atan2(vb[1], vb[0]) + rand(-0.2, 0.2));
-    { const sq = { t: this.visualTime, h: Math.abs(nx) > Math.abs(ny), k: Math.min(0.18, 0.08 + impact / 4000) }; for (const u of [a, b]) if (!u.sq || this.visualTime - u.sq.t > 0.2) u.sq = sq; } // 충돌 찌그러짐 (화면 전용, 충돌 방향으로 눌림)
+    { const sq = { t: this.visualTime, h: Math.abs(nx) > Math.abs(ny), k: Math.min(0.36, 0.18 + impact / 2000) }; for (const u of [a, b]) if (!u.sq || this.visualTime - u.sq.t > 0.24) u.sq = sq; } // 충돌 찌그러짐 (화면 전용, 충돌 방향으로 눌림)
     a.bnc = (a.bnc || 0) + 1; b.bnc = (b.bnc || 0) + 1; // 충돌 반사 표시 (직접 플레이 반전 유지 판정용, 그 밖엔 안 씀)
     a.kx -= nx * 5; a.ky -= ny * 5; b.kx += nx * 5; b.ky += ny * 5;
     for (const u of [a, b]) { const kk = Math.hypot(u.kx, u.ky); if (kk > 10) { u.kx *= 10 / kk; u.ky *= 10 / kk; } } // 연속 충돌 시 시각 반동 누적 상한
@@ -1792,9 +1792,9 @@ const Render = (() => {
       ctx.translate(0, -20); ctx.scale(1 + k, 1 - k * 0.7);
       ctx.rotate(-r.dir * k * 0.45); ctx.translate(0, 20);
     }
-    if (u.sq && !stone && !F && !u.dead) { // 튕김 스쿼시 & 스트레치: 부딪힌 방향으로 눌렸다가 살짝 반대로 늘어나며 복귀 (발 기준, 화면 시간 0.14초)
-      const p = (b.visualTime - u.sq.t) / 0.14;
-      if (p >= 0 && p < 1) { const k = Math.cos(p * Math.PI * 1.5) * (1 - p) * u.sq.k; if (u.sq.h) ctx.scale(1 - k, 1 + k * 0.8); else ctx.scale(1 + k, 1 - k * 0.8); }
+    if (u.sq && !stone && !F && !u.dead) { // 튕김 스쿼시 & 스트레치: 부딪힌 방향으로 크게 눌렸다가 반대로 늘어나고 한 번 더 출렁이며 복귀 (발 기준, 화면 시간 0.22초)
+      const p = (b.visualTime - u.sq.t) / 0.22;
+      if (p >= 0 && p < 1) { const k = Math.cos(p * Math.PI * 2.5) * (1 - p) ** 1.3 * u.sq.k; if (u.sq.h) ctx.scale(1 - k, 1 + k); else ctx.scale(1 + k, 1 - k); }
       else u.sq = null;
     }
     if (u.action && u.action.chargeTell) {
