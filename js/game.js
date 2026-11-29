@@ -59,6 +59,13 @@ function makeBuilding(def, i) {
   return b;
 }
 const easeOut = t => 1 - Math.pow(1 - t, 3);
+// 떠오르는 숫자 애니메이션 (일반·직접 플레이 공용). 0.9초짜리는 예전과 같고, 합친 숫자(mergeNum)는 dur 이 늘어나 위에 머물다 사라지며 더해질 때마다 한 번 튐.
+function numAnim(t) {
+  const q = Math.min(1, t.t / 0.9), left = t.dur - t.t;
+  let pop = q < 0.15 ? 0.7 + (t.impact ? 0.65 : 0.375) * easeOut(q / 0.15) : 1;
+  if (t.mt != null) { const k = (t.t - t.mt) / 0.12; if (k >= 0 && k < 1) pop = Math.max(pop, 1 + 0.35 * (1 - k)); }
+  return { pop, alpha: left < 0.315 ? Math.max(0, left / 0.315) : 1, rise: easeOut(q) };
+}
 const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 class Unit {
@@ -1259,15 +1266,16 @@ class Battle {
     const wk = em >= ELEMENT_FX.weak.min ? ELEMENT_FX.weak : em <= ELEMENT_FX.resist.max ? ELEMENT_FX.resist : null;
     const ncol = wk ? wk.color : crit ? '#ffe27a' : (o.color || '#ffffff');
     this.text(tgt.x + rand(-6, 6), tgt.y - 40, String(dmg), ncol, (big ? 15 : 11) + (wk ? wk.sizeAdd : 0));
-    const damageNumber = this.texts[this.texts.length - 1];
+    let damageNumber = this.texts[this.texts.length - 1];
     if (wk) this.text(tgt.x + rand(-4, 4), tgt.y - 56, wk.label, wk.color, wk === ELEMENT_FX.weak ? 10 : 9);
+    damageNumber = this.mergeNum(damageNumber, wk ? this.texts[this.texts.length - 1] : null, tgt, dmg, wk ? 2 : crit ? 1 : 0, lpK); // 연타 숫자 합치기 (화면 전용)
     this.burst(tgt.x, tgt.y - 18, crit ? '#ffe27a' : '#ffd9c8', big ? 10 : 5);
     if (dmg > 0 && src !== tgt && !o.reflected && !o.selfHit) {
       const tier = o.big || dmg / tgt.maxHp >= 0.08 ? 2 : crit ? 1 : 0;
       const color = crit ? '#ffe27a' : (ELEMENT_DEFS[o.element] || {}).color || o.color || '#ffd9c8';
       this.impact(tgt.x, tgt.y - 20 - this.airZ(tgt), a, color, tier, o.element, o.viaProj ? 'ranged' : o.delivery);
       tgt.recoil = { t: 0, dur: tier ? 0.23 : 0.16, strength: tier ? 0.16 : 0.08, dir: Math.cos(a) >= 0 ? 1 : -1 };
-      damageNumber.impact = tier + 1; damageNumber.dx = Math.cos(a) * (tier ? 14 : 7);
+      if (!damageNumber.hits) { damageNumber.impact = tier + 1; damageNumber.dx = Math.cos(a) * (tier ? 14 : 7); } else damageNumber.impact = Math.max(damageNumber.impact || 0, tier + 1);
     }
     playSfx(big ? 'big' : crit ? 'crit' : (o.viaProj || o.delivery === 'ranged') ? 'projHit' : 'melee', { element: o.element, dmg, crit });
     const sh = tgt.buff('shield');
@@ -1366,6 +1374,22 @@ class Battle {
   dash(u, tx, ty, dur, onTouch, trail) { u.action = { type: 'dash', sx: u.x, sy: u.y, tx, ty, dur, t: 0, onTouch, touched: false, trail }; playSfx('dash'); }
   shake(a) { this.shakeA = Math.min(4, Math.max(this.shakeT > 0 ? this.shakeA : 0, a)); this.shakeT = 0.18; }
   text(x, y, txt, color, size) { this.texts.push({ x, y, txt, color, size, t: 0, dur: 0.9 }); }
+  // 같은 대상이 0.2초 안에 또 맞으면 새 숫자 대신 떠 있는 숫자에 더함 (화면 전용: 난수·판정·해시 영향 없음).
+  // 합친 숫자는 커지며 한 번 튀고, 마지막 타격 뒤 0.75초 더 보임(최대 2.2초). 색은 약점 > 치명타 > 보통 순으로 올라감.
+  mergeNum(n, lbl, tgt, dmg, rank, lpK) {
+    const T = this.texts;
+    n.dmgU = tgt; n.sum = dmg; n.hitT = this.time; n.rank = rank; if (lbl) lbl.dmgL = tgt;
+    let e = null;
+    for (let i = T.length - 1; i >= 0; i--) { const c = T[i]; if (c !== n && c.dmgU === tgt && this.time - c.hitT <= 0.2 && c.t < c.dur - 0.3) { e = c; break; } }
+    if (!e) return n;
+    T.splice(T.indexOf(n), 1);
+    if (lbl && T.some(c => c !== lbl && c.dmgL === tgt && c.t < c.dur - 0.3)) T.splice(T.indexOf(lbl), 1); // 약점·저항 글자도 하나만
+    e.sum += dmg; e.txt = String(e.sum); e.hitT = this.time; e.hits = (e.hits || 1) + 1; e.mt = e.t;
+    if (rank > e.rank) { e.rank = rank; e.color = n.color; }
+    e.size = Math.min(19, Math.max(e.size, n.size, e.sum / lpK >= 45 ? 15 : 11) + (e.hits % 3 === 0 ? 1 : 0));
+    e.dur = Math.max(e.dur, Math.min(e.t + 0.75, 2.2));
+    return e;
+  }
   telegraphLine(x1, y1, x2, y2, w, dur, color) { this.tele.push({ type: 'line', x1, y1, x2, y2, w, dur, color, t: 0 }); }
   telegraphCircle(x, y, r, dur, color) { this.tele.push({ type: 'circle', x, y, r, dur, color, t: 0 }); }
   telegraphFan(x, y, a, spread, len, dur, color) { this.tele.push({ type: 'fan', x, y, a, spread, len, dur, color, t: 0 }); }
@@ -2588,11 +2612,10 @@ const Render = (() => {
     ctx.globalAlpha = 1;
     for (const t of b.texts) {
       if (t.bubble) continue;
-      const p = t.t / t.dur;
-      const pop = p < 0.15 ? 0.7 + (t.impact ? 0.65 : 0.375) * easeOut(p / 0.15) : 1;
-      ctx.globalAlpha = p > 0.65 ? 1 - (p - 0.65) / 0.35 : 1;
+      const { pop, alpha, rise } = numAnim(t);
+      ctx.globalAlpha = alpha;
       ctx.font = `bold ${Math.round(t.size * pop)}px "Galmuri11", "Malgun Gothic", sans-serif`;
-      const y = t.y - (t.impact ? 26 : 18) * easeOut(p), x = t.x + (t.dx || 0) * easeOut(p);
+      const y = t.y - (t.impact ? 26 : 18) * rise, x = t.x + (t.dx || 0) * rise;
       ctx.lineWidth = t.impact ? 4 : 3; ctx.strokeStyle = 'rgba(20,18,30,0.85)'; ctx.strokeText(t.txt, x, y);
       ctx.fillStyle = t.color; ctx.fillText(t.txt, x, y);
     }

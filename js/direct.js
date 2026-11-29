@@ -957,10 +957,10 @@ const DirectPlay = (() => {
       if (t.bubble) continue;
       let a = anchors.get(t); if (!a) anchors.set(t, a = textAnchor(b, t)); // 처음 본 위치에 고정 (화면 전용, 전투 객체는 안 건드림)
       const p = proj(a[0], a[1], a[2]); if (!p || p.x < -40 || p.x > W + 40) continue;
-      const q = t.t / t.dur, pop = q < 0.15 ? 0.7 + (t.impact ? 0.65 : 0.375) * easeOutQ(q / 0.15) : 1, k = clamp(p.s * 0.55, 0.75, 1.5);
-      ctx.globalAlpha = q > 0.65 ? 1 - (q - 0.65) / 0.35 : 1;
+      const { pop, alpha, rise } = numAnim(t), k = clamp(p.s * 0.55, 0.75, 1.5);
+      ctx.globalAlpha = alpha;
       ctx.font = `bold ${Math.round(t.size * pop * k)}px "Galmuri11", "Malgun Gothic", sans-serif`;
-      const y = p.y - (t.impact ? 26 : 18) * easeOutQ(q) * k, x = p.x + (t.dx || 0) * easeOutQ(q) * k;
+      const y = p.y - (t.impact ? 26 : 18) * rise * k, x = p.x + (t.dx || 0) * rise * k;
       ctx.lineWidth = t.impact ? 4 : 3; ctx.strokeStyle = 'rgba(20,18,30,0.85)'; ctx.strokeText(t.txt, x, y);
       ctx.fillStyle = t.color; ctx.fillText(t.txt, x, y);
     }
