@@ -230,7 +230,7 @@
   let stageId = 'arena';
   function openStages() {
     ModeTip.hide();
-    $('#select').classList.add('hidden'); $('#stageSel').classList.remove('hidden');
+    screenFade(); $('#select').classList.add('hidden'); $('#stageSel').classList.remove('hidden');
     $('#vsline').innerHTML = `<span style="color:#9cc4ff">${pick[0].name}</span> VS <span style="color:#ffb0b0">${pick[1].name}</span> <span style="color:#ffe08a">· ${battleMode}타입</span>`;
   }
   (function buildStages() {
@@ -246,7 +246,7 @@
       };
       g.appendChild(el);
     }
-    $('#sback').onclick = () => { $('#stageSel').classList.add('hidden'); $('#select').classList.remove('hidden'); };
+    $('#sback').onclick = () => { screenFade(); $('#stageSel').classList.add('hidden'); $('#select').classList.remove('hidden'); };
   })();
 
   function choose(c) {
@@ -381,15 +381,21 @@
   let escPrevStage = null;
   window.startEscape = map => { if (!(pick[0] && pick[1])) return false; const m = ESCAPE.normalize(map); m.chars = [pick[0].id, pick[1].id]; m.rules.type = battleMode; if (escPrevStage == null) escPrevStage = stageId; stageId = 'arena'; startBattle({ escape: m }); return true; };
   window.leaveEscape = () => { escMap = null; if (escPrevStage != null) { stageId = escPrevStage; escPrevStage = null; } };
+  let RS = { dmg: [0, 0], max: [0, 0], sk: [0, 0] };
+  function screenFade() { const el = $('#fadeOv'); if (!el) return; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); } // 화면 전환: 어두운 막이 0.24초에 걸쳐 걷힘
   function startBattle(opt = {}) {
+    if (!opt.replay) screenFade();
     Sfx.stopChar(); Sfx.bgmStop(); // 이전 판 캐릭터 소리·배경음 정지 (새 판·다시 하기·리플레이 시작/재시작·탈출맵 시작)
     $('#select').classList.add('hidden'); $('#result').classList.add('hidden');
     $('#hud').classList.remove('hidden'); $('#bottom').classList.remove('hidden');
     $('#log').innerHTML = ''; fullLog = []; $('#fullLog').classList.add('hidden');
     const em = opt.replay ? (RP.rec && RP.rec.escape) || null : opt.escape !== undefined ? opt.escape : escMap; if (!opt.replay) escMap = em; // 탈출맵 (js/escape.js)
     const seed = opt.seed != null ? opt.seed : em ? em.seed : (Math.random() * 4294967296) >>> 0; rng = mkRng(seed);
-    const hooks = opt.replay ? { onSkill: addLog, onVoice: addVoice, onEnd: () => {}, onSystem: addSys, onStatus: addStatus }
-      : { onSkill: (u, sk, l) => { REC.skill(u, sk); addLog(u, sk, l); }, onVoice: addVoice, onEnd: w => { REC.finish(); showResult(w); }, onSystem: t => { REC.sys(t); addSys(t); }, onStatus: addStatus };
+    RS = { dmg: [0, 0], max: [0, 0], sk: [0, 0] }; // 결과 요약 (화면 전용)
+    const onDmg = (src, tgt, d, dot) => { const t = src.team; if (t !== 0 && t !== 1 || src.team === tgt.team || !(d > 0)) return; RS.dmg[t] += d; if (!dot) RS.max[t] = Math.max(RS.max[t], d); };
+    const skCount = u => { if (u.team === 0 || u.team === 1) RS.sk[u.team]++; };
+    const hooks = opt.replay ? { onSkill: (u, sk, l) => { skCount(u); addLog(u, sk, l); }, onVoice: addVoice, onEnd: () => {}, onSystem: addSys, onStatus: addStatus, onDmg }
+      : { onSkill: (u, sk, l) => { skCount(u); REC.skill(u, sk); addLog(u, sk, l); }, onVoice: addVoice, onEnd: w => { REC.finish(); showResult(w); }, onSystem: t => { REC.sys(t); addSys(t); }, onStatus: addStatus, onDmg };
     hooks.mode = battleMode; hooks.focusMode = focusMode;
     seeded(() => { battle = new Battle(pick[0], pick[1], hooks, stageId); if (em) ESCAPE.apply(battle, em); });
     const dpGo = !opt.replay && directMode && DP && DP.supported(battle); // 직접 플레이 (실전만, 리플레이·동영상은 일반 시점)
@@ -427,6 +433,10 @@
     $('#winTxt').textContent = rt || (fl ? `${label(fl)} 크레바스에 추락! ${teamLabel(w.team)} 승리!` : `${teamLabel(w.team)} 승리!`);
     $('#winTxt').style.fontSize = (fl || rt || duo) ? '17px' : '';
     $('#winSub').textContent = battle.escape ? `${battle.escape.map.name} · ${(battle.escape.endTime ?? battle.time).toFixed(1)}초 · ${battle.escape.clear ? '클리어' : '실패'}` : `${(STAGE_DEFS[battle.stageId] || STAGE_DEFS[stageId]).name} · 전투 시간 ${battle.time.toFixed(1)}초 · 남은 체력 ${Math.ceil(w.hp)}/${w.maxHp}`; // 스테이지 이름: 처음 고른 stageId 가 아니라 전투가 끝난 스테이지 (battle.stageId: 아오오니 문·루인·아드라 등 스테이지 교체 반영)
+    const st = $('#winStats'); // 결과 요약: 팀별 총 피해 · 최대 한방 · 스킬 사용 (탈출맵 제외)
+    if (st) { if (battle.escape) st.innerHTML = ''; else {
+      const f = v => Math.round(v).toLocaleString('ko-KR'), row = (k, a) => `<div class="rsr"><b class="t0${a[0] > a[1] ? ' hi' : ''}">${f(a[0])}</b><span>${k}</span><b class="t1${a[1] > a[0] ? ' hi' : ''}">${f(a[1])}</b></div>`;
+      st.innerHTML = row('총 피해', RS.dmg) + row('최대 한방', RS.max) + row('스킬 사용', RS.sk); } }
     $('#result').classList.remove('hidden');
   }
   $('#again').onclick = () => startBattle();
@@ -448,7 +458,7 @@
     Sfx.stopChar(); Sfx.bgmStop(); // 나가기(캐릭터 선택·탈출맵 화면으로)
     battle = null; if (escMap) { escMap = null; if (window.ESC_UI) { $('#result').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#bottom').classList.add('hidden'); ESC_UI.open(); return; } }
     $('#result').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#bottom').classList.add('hidden');
-    $('#select').classList.remove('hidden');
+    $('#select').classList.remove('hidden'); screenFade();
     active = 0; refresh();
   };
 
@@ -491,6 +501,7 @@
       const r = H.disp / u.maxHp;
       H.fill.style.width = (r * 100) + '%';
       H.fill.style.backgroundColor = r > 0.5 ? '#6fd38a' : r > 0.2 ? '#f2c94c' : '#ef6b5b';
+      const dz = r <= 0.2 && !u.dead && !battle.over; if (H.dz !== dz) { H.dz = dz; H.fill.classList.toggle('danger', dz); } // 위기 표시: 체력 20% 이하면 바가 맥박치듯 밝아짐
       H.lagEl.style.width = (H.lag / u.maxHp * 100) + '%';
       if (H.tickMax !== u.maxHp) { H.tickMax = u.maxHp; hpTicks(H); } // 체력 눈금 (최대 체력이 바뀌면 다시)
       const drop = (H.prevHp ?? u.hp) - u.hp; H.prevHp = u.hp;

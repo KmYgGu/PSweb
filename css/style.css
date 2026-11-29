@@ -387,3 +387,22 @@ img { image-rendering: pixelated; }
 #dpGoal span { display: flex; align-items: center; padding: 0 7px; border-radius: 10px; font-size: 10px; font-weight: bold; color: #8e94aa; white-space: nowrap; }
 #dpGoal span.on { background: #ffe27a; color: #3a2e10; }
 body.wb #dpGoal { top: auto; bottom: 8px; }
+
+/* 위기 표시: 체력 20% 이하 HP 바 맥박 (main.js updateHud) */
+.hpbar .fill.danger { animation: hpPulse .9s ease-in-out infinite; }
+@keyframes hpPulse { 0%, 100% { filter: none; } 50% { filter: brightness(1.55); } }
+/* 결과 요약 (main.js showResult) */
+#winStats { width: 100%; display: flex; flex-direction: column; gap: 3px; }
+#winStats:empty { display: none; }
+#winStats .rsr { display: flex; align-items: center; font-size: 12px; padding: 3px 8px; border-radius: 5px; background: rgba(255,255,255,.05); font-variant-numeric: tabular-nums; }
+#winStats .rsr span { flex: 1; text-align: center; font-size: 10px; color: #8f95ad; }
+#winStats .rsr b { width: 64px; color: #aab0c8; font-weight: normal; }
+#winStats .rsr b.t0 { text-align: left; } #winStats .rsr b.t1 { text-align: right; }
+#winStats .rsr b.t0.hi { color: #6aa8ff; font-weight: bold; } #winStats .rsr b.t1.hi { color: #ff7b7b; font-weight: bold; }
+/* 화면 전환: 어두운 막이 걷힘 (main.js screenFade) */
+#fadeOv { position: absolute; inset: 0; z-index: 40; background: #0b0c14; opacity: 0; pointer-events: none; }
+#fadeOv.on { animation: fadeOv .24s ease-out; }
+@keyframes fadeOv { from { opacity: .9; } to { opacity: 0; } }
+/* 버튼 눌림: 그림자가 사라지며 살짝 내려가고 밝아짐 */
+button:not(:disabled):active { transform: translateY(1px); box-shadow: none !important; filter: brightness(1.12); }
+.main:not(:disabled):active, .sub:active { box-shadow: none !important; }

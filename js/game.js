@@ -1249,6 +1249,7 @@ class Battle {
     tgt.hp -= dmg; if (dmg > 0 && tgt.mCharge) tgt.mCharge = 0; // 피격: 마법 충전 초기화
     if (o.dot) { // 지속 피해: 조용히 표시
       this.text(tgt.x + rand(-8, 8), tgt.y - 36, String(dmg), o.color || '#b8f08a', 9);
+      if (src !== tgt && this.hooks.onDmg) this.hooks.onDmg(src, tgt, dmg, true); // 결과 요약용 (화면 전용)
       if (tgt.hp <= 0) this.kill(tgt, src);
       return dmg;
     }
@@ -1260,6 +1261,7 @@ class Battle {
       if (src.hp > 1) { src.hp = Math.max(1, src.hp - sd); this.text(src.x + rand(-6, 6), src.y - 44, String(sd), '#ff6a7a', 9); }
     }
     tgt.flash = 0.12;
+    if (src !== tgt && this.hooks.onDmg) this.hooks.onDmg(src, tgt, dmg, false); // 결과 요약용: 총 피해·최대 한방 (화면 전용, 난수 없음)
     if (this.modeB) this.bFlip(src, tgt, o);
     const a = Math.atan2(tgt.y - src.y, tgt.x - src.x), kb = o.big ? 7 : 3;
     tgt.kx += Math.cos(a) * kb; tgt.ky += Math.sin(a) * kb;
@@ -2530,7 +2532,19 @@ const Render = (() => {
     ctx.globalAlpha = 1;
   }
   // o.v3d: 직접 플레이 모드의 바닥 그림 (js/direct.js 가 원근으로 눕혀 그림). 캐릭터·기본 건물·글자·K.O.·줌/흔들림은 빼고 그림 (3D 쪽에서 따로)
-  let vigC = null;
+  let vigC = null, tenseC = null;
+  function tenseVig() { // 접전 붉은 가장자리 (경기장 크기, 한 번 만들어 재사용)
+    if (tenseC) return tenseC;
+    const c = document.createElement('canvas'); c.width = AR.w; c.height = AR.h; const x = c.getContext('2d');
+    if (x && x.createRadialGradient) {
+      const cx = AR.w / 2, cy = AR.h / 2, R = Math.hypot(cx, cy);
+      x.translate(cx, cy); x.scale(1, AR.h / AR.w); x.translate(-cx, -cy);
+      const g = x.createRadialGradient(cx, cy, R * 0.55, cx, cy, R * 0.95);
+      g.addColorStop(0, 'rgba(255,40,50,0)'); g.addColorStop(1, 'rgba(255,40,50,0.32)');
+      x.fillStyle = g; x.fillRect(-AR.w, -AR.h, AR.w * 3, AR.h * 3);
+    }
+    return (tenseC = c);
+  }
   function vignette() { // 경기장 크기 비네팅 (한 번 만들어 재사용): 가운데 55% 는 그대로, 가장자리로 갈수록 최대 38% 어둡게
     if (vigC) return vigC;
     const c = document.createElement('canvas'); c.width = AR.w; c.height = AR.h; const x = c.getContext('2d');
@@ -2662,6 +2676,12 @@ const Render = (() => {
     }
     ctx.globalAlpha = 1;
     ctx.restore();
+    // 접전 긴장감: 양 팀 체력이 모두 30% 이하면 경기장 가장자리가 옅게 붉어지며 천천히 맥박 (0.6초에 걸쳐 들어옴, 화면 전용)
+    if (!V && !b.cam && !b.over && !b.escape) {
+      const fr = [0, 1].map(t => { const m = b.u.filter(u => u.team === t && !u.summon); const mx = m.reduce((a, u) => a + u.maxHp, 0) || 1; return m.reduce((a, u) => a + Math.max(0, u.hp), 0) / mx; });
+      if (fr[0] <= 0.3 && fr[1] <= 0.3) { if (b._tenseAt == null) b._tenseAt = b.visualTime; const k = Math.min(1, (b.visualTime - b._tenseAt) / 0.6); ctx.save(); ctx.globalAlpha = k * (0.55 + 0.35 * Math.sin(b.visualTime * 4)); ctx.drawImage(tenseVig(), AR.x, AR.y); ctx.restore(); }
+      else b._tenseAt = null;
+    }
     // 카메라 흔들림에서 분리된 결정타 타이틀. HUD를 가리지 않는다.
     drawKO(ctx, b, AR.y + 48);
   }
