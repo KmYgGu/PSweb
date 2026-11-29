@@ -452,6 +452,12 @@
     active = 0; refresh();
   };
 
+  function hpTicks(H) { // 체력 바 눈금: 100·200·250·500·1000… 중 눈금이 12개 이하가 되는 가장 작은 단위. P2 는 오른쪽(차오른 쪽)부터 잼
+    const bar = H.fill.parentElement, max = H.u.maxHp; bar.querySelectorAll('.tk').forEach(e => e.remove());
+    if (!(max > 0) || !Number.isFinite(max)) return;
+    const unit = [100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find(v => max / v <= 12) || 10000, side = H.f.classList.contains('right') ? 'right' : 'left';
+    for (let v = unit; v < max - unit * 0.15; v += unit) { const t = document.createElement('div'); t.className = 'tk' + ((v / unit) % 5 === 0 ? ' big' : ''); t.style[side] = (v / max * 100) + '%'; bar.appendChild(t); }
+  }
   function updateHud(dt) {
     for (const H of hud) {
       const u = H.u, f = H.f;
@@ -463,11 +469,19 @@
       H.fill.style.width = (r * 100) + '%';
       H.fill.style.backgroundColor = r > 0.5 ? '#6fd38a' : r > 0.2 ? '#f2c94c' : '#ef6b5b';
       H.lagEl.style.width = (H.lag / u.maxHp * 100) + '%';
+      if (H.tickMax !== u.maxHp) { H.tickMax = u.maxHp; hpTicks(H); } // 체력 눈금 (최대 체력이 바뀌면 다시)
+      const drop = (H.prevHp ?? u.hp) - u.hp; H.prevHp = u.hp;
+      if (drop >= u.maxHp * 0.015 && !u.dead) { f._shA = Math.max(f._shT > 0 ? f._shA || 0 : 0, Math.min(3, 1 + drop / u.maxHp * 25)); f._shT = 0.2; } // 큰 피격: 초상화 흔들림 (작은 지속 피해는 무시)
       H.num.textContent = H.single ? `${Math.ceil(u.hp)} / ${u.maxHp}` : `${Math.ceil(u.hp)}`;
       if (H.row) H.row.classList.toggle('down', u.dead);
       if (u === H.face) { const fd = H.face.fdef; if (f.dataset.form !== fd.id) { f.dataset.form = fd.id; f.querySelector('img').src = Sprites.get(fd).portrait; } } // 오니화/변신 초상화
       if (H.single) for (const X of (window.HUD_EXT || [])) X.update && X.update(u, f);
       if (H.single) f.querySelectorAll('.resb').forEach(el => { if (el.dataset.k === '__lap') { el.firstChild.style.width = ((u.lap ? u.lap.prog : 0) * 100) + '%'; return; } const R = u.def.resources[el.dataset.k], v = u.res[el.dataset.k] || 0; el.firstChild.style.width = (v / R.max * 100) + '%'; el.classList.toggle('full', v >= R.max); });
+    }
+    for (const f of frames) { // 초상화 흔들림: 0.2초 동안 1~3px, 점점 작게 (화면 전용)
+      const pf = f.querySelector('.pf'); if (!pf) continue;
+      if (f._shT > 0) { f._shT -= dt; const k = Math.max(0, f._shT / 0.2) * f._shA, t = f._shT * 90; pf.style.transform = `translate(${Math.round(Math.sin(t) * k)}px, ${Math.round(Math.cos(t * 1.3) * k * 0.5)}px)`; }
+      else if (pf.style.transform) pf.style.transform = '';
     }
     if (window.SkillHud) SkillHud.update(dt); // 스킬 아이콘 쿨타임·사용 표시 (읽기만)
     $('#timer').textContent = battle.time.toFixed(1) + 's';

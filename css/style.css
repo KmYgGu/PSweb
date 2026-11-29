@@ -23,6 +23,9 @@ img { image-rendering: pixelated; }
 .right .hpbar .lag, .right .hpbar .fill { left: auto; right: 0; }
 .hpbar .lag { background: #f2d8b0; opacity: .75; }
 .hpbar .fill { background: #6fd38a; transition: background-color .4s; }
+.hpbar .tk { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -1px; background: rgba(12,13,20,.42); pointer-events: none; } /* 체력 눈금 (main.js hpTicks) */
+.right .hpbar .tk { margin-left: 0; margin-right: -1px; }
+.hpbar .tk.big { background: rgba(12,13,20,.7); }
 .hpnum { font-size: 11px; margin-top: 3px; color: #c9cee0; font-variant-numeric: tabular-nums; }
 .vs { width: 44px; text-align: center; padding-top: 10px; }
 .vs b { display: block; font-size: 16px; color: #ffe27a; text-shadow: 0 2px 0 #6a4b1a; }

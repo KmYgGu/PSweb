@@ -316,7 +316,6 @@ class Battle {
     this.visualFx = this.visualFx.filter(f => f.t < f.dur);
     for (const u of this.u) if (u.recoil) { u.recoil.t += dt; if (u.recoil.t >= u.recoil.dur) u.recoil = null; }
     if (this.finisher) this.finisher.t += dt;
-    if (this.ultDim) this.ultDim.t += dt;
   }
   impact(x, y, ang, color, tier = 0, element = 'blunt', delivery = '') {
     // 짧은 간격의 다단 공격은 문양 수와 카메라 반응을 제한한다.
@@ -472,7 +471,6 @@ class Battle {
       this.pay(u, slot); charSfx(u, slot.id); // 스킬 시전 효과음
       const vl = sk.say ? sk.say(u, e, this, slot) : this.line(u, 'skill', slot.name); // sk.say: 동적 대사 (예: '기를 낮추거라 <상대>!')
       this.hooks.onSkill && this.hooks.onSkill(u, slot.name, vl);
-      if (slot.ult || (slot.cd >= 14 && slot.cd < 1000)) this.ultDim = { u, t: 0, dur: 0.75 }; // 필살기(쿨 14초 이상·ult, 듀얼리스트 카드 슬롯 제외): 화면 잠깐 어둡게 (화면 전용, updateVisual 에서 진행)
       if (vl) this.bubble(u, vl);
       if (this.emit('skill', u, slot, e)) { this.text(u.x, u.y - 60, '무효!', '#c8c0ff', 11); break; } // 함정 등으로 무효
       try { sk.use(u, e, this, slot); } catch (err) { console.warn('skill use error', slot.id, err); u.skillT[i] = 9999; u.action = null; }
@@ -2526,6 +2524,19 @@ const Render = (() => {
     ctx.globalAlpha = 1;
   }
   // o.v3d: 직접 플레이 모드의 바닥 그림 (js/direct.js 가 원근으로 눕혀 그림). 캐릭터·기본 건물·글자·K.O.·줌/흔들림은 빼고 그림 (3D 쪽에서 따로)
+  let vigC = null;
+  function vignette() { // 경기장 크기 비네팅 (한 번 만들어 재사용): 가운데 55% 는 그대로, 가장자리로 갈수록 최대 38% 어둡게
+    if (vigC) return vigC;
+    const c = document.createElement('canvas'); c.width = AR.w; c.height = AR.h; const x = c.getContext('2d');
+    if (x && x.createRadialGradient) {
+      const cx = AR.w / 2, cy = AR.h / 2, R = Math.hypot(cx, cy);
+      x.translate(cx, cy); x.scale(1, AR.h / AR.w); x.translate(-cx, -cy); // 경기장 비율에 맞춘 타원
+      const g = x.createRadialGradient(cx, cy, R * 0.42, cx, cy, R * 0.92);
+      g.addColorStop(0, 'rgba(6,7,14,0)'); g.addColorStop(0.6, 'rgba(6,7,14,0.16)'); g.addColorStop(1, 'rgba(6,7,14,0.38)');
+      x.fillStyle = g; x.fillRect(-AR.w, -AR.h, AR.w * 3, AR.h * 3);
+    }
+    return (vigC = c);
+  }
   function draw(ctx, b, o) {
     const V = !!(o && o.v3d), LC = V && o.lift ? o.lift : ctx;
     // RT(k): 직접 플레이가 그림 단위(k = 이펙트·훅)마다 그릴 곳을 고름 (큰 이펙트 → 바닥에 눕힘, js/direct.js). b._v3dStand: 훅이 세울 물체를 넣는 목록 ({ x, y, w?, h?, draw })
@@ -2547,6 +2558,7 @@ const Render = (() => {
     if (b.cam) { ctx.scale(b.cam.k, b.cam.k); ctx.translate(-b.cam.x, -b.cam.y); } // 탈출맵 카메라 (js/escape.js, 일반 전투엔 없음)
     if (!b.cam && !fb) ctx.drawImage(floors[sid], 0, 0);
     for (const h of STAGE_HOOKS) h.drawUnder && h.drawUnder(ctx, b);
+    if (!V && !b.cam) ctx.drawImage(vignette(), AR.x, AR.y); // 경기장 대비: 바닥 가장자리만 어둡게 (캐릭터·이펙트는 이 위에 그려짐)
     for (const f of b.fx) drawFx(ctx, f, 0);
     for (const f of b.visualFx) drawFx(ctx, f, 0);
     drawWater(ctx, b);
@@ -2580,11 +2592,6 @@ const Render = (() => {
       ctx.save(); ctx.fillStyle = '#090b18'; ctx.globalAlpha = 0.45 * Math.sin(Math.PI * p) ** 0.5;
       ctx.fillRect(0, 0, W, H); ctx.restore();
       if (f.winner) glowAt(ctx, f.winner.x, f.winner.y - 20, 65, '#ffe3a0', 0.6 * Math.sin(Math.PI * p));
-    }
-    if (b.ultDim && b.ultDim.t < b.ultDim.dur && !V && !b.over) { // 필살기 시전: 바닥만 잠깐 어둡게 (캐릭터·이펙트는 이 위에 그려져 그대로 밝음) + 시전자 발밑 은은한 빛
-      const D = b.ultDim, k = Math.min(1, D.t / 0.08, (D.dur - D.t) / 0.3);
-      ctx.save(); ctx.fillStyle = '#070812'; ctx.globalAlpha = 0.5 * k; ctx.fillRect(0, 0, W, H); ctx.restore();
-      if (!D.u.dead) glowAt(ctx, D.u.x, D.u.y - 18 - b.airZ(D.u), 48, D.u.def.color || '#ffe3a0', 0.45 * k);
     }
     // 유닛과 건물을 y 순서로 그림
     if (V) for (const u of b.u) shadow3(ctx, u, b);
