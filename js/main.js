@@ -403,7 +403,7 @@
     hud = []; if (window.SkillHud) SkillHud.reset(); // 스킬 아이콘 줄 (js/skillicons.js, 화면 전용 — 전투 값은 읽기만)
     [0, 1].forEach(i => {
       const mem = battle.u.filter(u => u.team === i), f = frames[i], face = mem[mem.length - 1];
-      f.innerHTML = frameHTML[i]; f.classList.toggle('duo', mem.length > 1); f.dataset.form = '';
+      f.innerHTML = frameHTML[i]; f.classList.toggle('duo', mem.length > 1); f.dataset.form = ''; f._endT = null; f._shT = 0; // 초상화 종료 애니메이션·흔들림 초기화
       f.querySelector('img').src = Sprites.get(face.def).portrait;
       if (mem.length > 1) { // 2인 팀: 한 프레임 안에 작은 체력 바 2줄
         f.querySelector('.info').innerHTML = mem.map((u, k) => `<div class="drow" data-k="${k}"><div class="dl"><span class="dn">${label(u)}</span><span class="dh"></span></div><div class="hpbar sm"><div class="lag"></div><div class="fill"></div></div></div>`).join('');
@@ -512,12 +512,20 @@
         tf = A.tf(best, battle.time); org = A.o || ''; fl = A.fl || '';
         tt.style.background = d.tint || d.color; tt.style.opacity = (d.tint ? Math.min(0.5, Math.max(0.22, (d.tintA || 0.2) * 1.5)) : 0.18) * blink;
       } else if (tt.style.opacity !== '0') tt.style.opacity = 0;
+      if (battle.over) { // 경기 종료: 상태이상은 더 진행되지 않으므로 초상화 애니메이션을 끝까지 마치고 멈춤 (회전은 남은 바퀴를 0.6초에 마저 돌고, 그 밖은 0.45초에 걸쳐 제자리로)
+        if (f._endT == null) { const k0 = best ? P_KIND[best.id] || 'pulse' : null; f._endT = 0; f._endK = k0; f._endQ = best && (k0 === 'spinZ' || k0 === 'spinY') ? pTurn(best, battle.time) : 0; }
+        f._endT += dt; const K = f._endK;
+        if (K === 'spinZ' || K === 'spinY') { const p = Math.min(1, f._endT / 0.6), deg = Math.round(360 * (f._endQ + (1 - f._endQ) * easeOut(p))); tf = p >= 1 ? '' : K === 'spinZ' ? `rotate(${deg}deg)` : `perspective(140px) rotateY(${deg}deg)`; fl = ''; pf.style.transition = 'none'; }
+        else { tf = ''; fl = ''; pf.style.transition = 'transform .45s ease-out, filter .45s ease-out'; }
+        tt.style.transition = 'opacity .3s'; tt.style.opacity = 0;
+      }
       if (f._shT > 0) { f._shT -= dt; const k = Math.max(0, f._shT / 0.2) * f._shA, t = f._shT * 90; tf = `translate(${Math.round(Math.sin(t) * k)}px, ${Math.round(Math.cos(t * 1.3) * k * 0.5)}px) ` + tf; } // 큰 피격: 0.2초 동안 1~3px
       tf = tf.trim(); if (tf === 'none') tf = '';
       if (pf.style.transform !== tf) pf.style.transform = tf; if (pf.style.transformOrigin !== org) pf.style.transformOrigin = org; if (pf.style.filter !== fl) pf.style.filter = fl;
     }
     if (window.SkillHud) SkillHud.update(dt); // 스킬 아이콘 쿨타임·사용 표시 (읽기만)
-    $('#timer').textContent = battle.time.toFixed(1) + 's';
+    if (battle.over && battle._tEnd == null) battle._tEnd = battle.time; // 경기 종료 시각에서 타이머 멈춤 (전투는 종료 연출 동안 계속 돌아감)
+    $('#timer').textContent = (battle.over ? battle._tEnd : battle.time).toFixed(1) + 's';
   }
   if (window.SkillHud) hudEl.addEventListener('click', e => SkillHud.tip(e)); // 아이콘 누르면 스킬 이름
 
