@@ -6,8 +6,8 @@
  *  2. 보급 비행기 : 일정 시간마다 왼쪽 또는 오른쪽에서 비행기 → 아이템 투하 (누구나 주움)
  *                   물폭탄(퐁: 최대 개수 +1 / 다른 캐릭터: 무작위 스킬 하나 쿨타임 초기화) · 물약(퐁: 물줄기 +1칸 / 다른 캐릭터: 공격력 조금 증가) · 롤러스케이트(이동 속도 조금 증가)
  *  3. 밀어 차기 : (자동) 퐁이 가는 곳에 물폭탄이 있으면 상하좌우 중 가까운 방향으로 무언가에 부딪힐 때까지 참. 밀리는 중에도 터질 수 있음
- *  4. 글러브   : (자동) 밀어 차기를 못 쓸 때 스킬을 쓸 수 있는 상황이면 물폭탄을 가까운 방향으로 3칸 던짐. 날아가는 중엔 안 터지고 땅에 닿아야 터짐.
- *                벽까지 3칸이 안 되면 반대쪽 끝에서 남은 칸만큼 날아옴. 떨어질 칸이 막혀 있으면 한 칸씩 더 감
+ *  4. 글러브   : (자동) 밀어 차기를 못 쓸 때 스킬을 쓸 수 있는 상황이면 물폭탄을 가까운 방향으로 5칸 던짐. 날아가는 중엔 안 터지고 땅에 닿아야 터짐.
+ *                벽까지 5칸이 안 되면 반대쪽 끝에서 남은 칸만큼 날아옴. 떨어질 칸이 막혀 있으면 한 칸씩 더 감
  *  5. 보글보글 : 물폭탄으로 체력이 0이 된 캐릭터(퐁 자신 포함)는 물방울에 갇힘 — 느리게 이동만 가능, 피해 안 받음.
  *                일정 시간 상대에게 닿지 않으면 체력을 조금 회복하고 탈출(탈출할 때마다 갇히는 시간 증가). 갇힌 채 상대에게 닿으면 상대 승리
  *  난수는 전부 Math.random/rand (전투 중 시드 난수). 그리기 코드는 난수·전투 값을 바꾸지 않음 (b.time 기반)
@@ -15,11 +15,11 @@
  */
 (() => {
   const TAU = Math.PI * 2, ID = 'pong', COL = '#3d9be0', WATER = '#5ec8ff', WATER2 = '#d8f6ff';
-  const CS = 28; // 칸 크기 (px)
+  const CS = 40; // 칸 크기 (px) — 물폭탄 크기·물줄기 굵기·사거리(칸 수 × CS)가 모두 이 크기에 비례
   const D = {
     bomb: { fuse: 4, range: 3, maxCap: 6, rangeCap: 7, mult: 2.6 },
     slide: 300,
-    glove: { cells: 3, cellT: 0.11, base: 0.2, h: 42 },
+    glove: { cells: 5, cellT: 0.1, base: 0.2, h: 54 },
     plane: { spd: 150, items: 2, life: 16, maxItems: 6 },
     bubble: { base: 3, add: 1.5, heal: 0.12 },
   };
@@ -134,25 +134,7 @@
         if (dot < 0) { vx -= 2 * dot * nx; vy -= 2 * dot * ny; u.dir = fixAngle(Math.atan2(vy, vx) + rand(-0.2, 0.2)); u.bnc = (u.bnc || 0) + 1; if (u.v) { const sp = Math.hypot(u.v[0], u.v[1]); u.v = [Math.cos(u.dir) * sp, Math.sin(u.dir) * sp]; } }
         if (u.push) u.push = null; } }
   }
-  // 퐁 피하기: 곧 터질 물폭탄(2.4초 이내)·지금 뻗어 있는 물줄기가 덮는 칸을 '위험 칸'으로 보고,
-  //  지금 칸이나 가는 쪽 앞 칸이 위험하면 안전한 옆 칸 쪽으로 방향을 틈 (지금 방향에 가까운 쪽 우선)
-  function dangerCells(b) {
-    const L = P0(b), set = new Set(), add = (i, j) => set.add(i * 1000 + j);
-    for (const B of L.bombs) { if (B.dead || B.mode === 'fly' || B.fuse - B.t > 2.4) continue; const c = B.mode === 'slide' ? cellOf(b, B.x, B.y) : B; add(c.i, c.j);
-      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let s = 1; s <= B.range; s++) { const i = c.i + di * s, j = c.j + dj * s; if (cellBlocked(b, i, j)) break; add(i, j); if (bombAt(b, i, j, B)) break; } }
-    for (const S of L.streams) { if (S.t > 0.35) continue; const c = cellOf(b, S.x, S.y); add(c.i, c.j); for (const A of S.arms) for (let s = 1; s <= A.n; s++) add(c.i + A.di * s, c.j + A.dj * s); }
-    return set;
-  }
-  function dodge(b, u, DZ) {
-    if (u.action || u.manual || u.blocked('blocksMove') || b.time < (u.pgDodgeT || 0) || !DZ.size) return;
-    const G = grid(b), c = cellOf(b, u.x, u.y), vx = Math.cos(u.dir), vy = Math.sin(u.dir), ah = cellOf(b, u.x + vx * CS * 0.9, u.y + vy * CS * 0.9), bad = (i, j) => DZ.has(i * 1000 + j);
-    if (!bad(c.i, c.j) && !bad(ah.i, ah.j)) return;
-    const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([di, dj]) => !cellBlocked(b, c.i + di, c.j + dj) && !bombAt(b, c.i + di, c.j + dj));
-    const safe = opts.filter(([di, dj]) => !bad(c.i + di, c.j + dj));
-    const pool = safe.length ? safe : opts; if (!pool.length) return;
-    pool.sort((p, q) => (q[0] * vx + q[1] * vy) - (p[0] * vx + p[1] * vy)); const pick = pool[0];
-    u.dir = fixAngle(Math.atan2(pick[1], pick[0]) + rand(-0.1, 0.1)); u.pgDodgeT = b.time + 0.2; b.stats.pgDodge = (b.stats.pgDodge || 0) + 1; void G;
-  }
+
 
 
   // ---------- 보급 비행기 · 아이템 ----------
@@ -210,12 +192,12 @@
   SKILLS.pgPlane = { desc: '일정 시간마다 왼쪽 또는 오른쪽에서 보급 비행기가 날아와 아이템 2개를 떨어뜨립니다(누구나 주움). 물폭탄: 퐁은 최대 개수 +1, 다른 캐릭터는 무작위 스킬 하나 쿨타임 초기화. 물약: 퐁은 물줄기 +1칸, 다른 캐릭터는 공격력 ×1.06. 롤러스케이트: 이동 속도 +18.',
     canUse: (u, e, d, b) => b.time > 4 && P0(b).items.length < D.plane.maxItems, use(u, e, b) { spawnPlane(b); } };
   SKILLS.pgKick = { desc: '(자동) 퐁이 가는 곳에 물폭탄이 있으면, 상하좌우 중 가까운 방향으로 무언가(벽·건물·물폭탄·캐릭터)에 부딪힐 때까지 쭉 찹니다. 밀리는 중에도 터질 수 있습니다.', canUse: () => false, use() {} };
-  SKILLS.pgGlove = { desc: '(자동) 밀어 차기를 못 쓸 때 스킬을 쓸 수 있는 상황에서 물폭탄에 닿으면, 상하좌우 중 가까운 방향으로 3칸 던집니다. 날아가는 중엔 터지지 않고 땅에 닿아야 터집니다. 벽까지 3칸이 안 되면 반대쪽 끝에서 남은 칸만큼 날아옵니다.', canUse: () => false, use() {} };
+  SKILLS.pgGlove = { desc: '(자동) 밀어 차기를 못 쓸 때 스킬을 쓸 수 있는 상황에서 물폭탄에 닿으면, 상하좌우 중 가까운 방향으로 5칸 던집니다. 날아가는 중엔 터지지 않고 땅에 닿아야 터집니다. 벽까지 5칸이 안 되면 반대쪽 끝에서 남은 칸만큼 날아옵니다.', canUse: () => false, use() {} };
   SKILLS.pgBubble = { desc: '(패시브) 물폭탄으로 체력이 0이 된 캐릭터(퐁 자신 포함)는 물방울에 갇혀 느리게 이동만 할 수 있고 피해를 받지 않습니다. 3초(탈출할 때마다 +1.5초) 동안 상대에게 닿지 않으면 최대 체력 12%를 회복하고 탈출, 갇힌 채 상대에게 닿으면 상대의 승리입니다.', canUse: () => false, use() {} };
 
   // ---------- 그리기 ----------
   function drawBomb(ctx, x, y, B, T) { // 둥근 파란 물풍선 + 매듭 + 하이라이트. 터지기 직전엔 빠르게 부풀었다 줄었다
-    const left = B ? B.fuse - B.t : 9, k = left < 1 ? 1 + 0.12 * Math.abs(Math.sin(T * 22)) : 1 + 0.05 * Math.sin(T * 6), r = 9 * k;
+    const left = B ? B.fuse - B.t : 9, k = left < 1 ? 1 + 0.12 * Math.abs(Math.sin(T * 22)) : 1 + 0.05 * Math.sin(T * 6), r = 9 * k * CS / 28;
     ctx.save(); ctx.translate(Math.round(x), Math.round(y - r - 1));
     ctx.fillStyle = '#123a66'; ctx.beginPath(); ctx.arc(0, 0, r + 1.2, 0, TAU); ctx.fill();
     ctx.fillStyle = left < 1 && Math.floor(T * 12) % 2 ? '#6fd0ff' : '#2f8de0'; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
@@ -267,7 +249,6 @@
       const L = b.pong;
       for (const B of L.bombs.slice()) if (!B.dead) bombStep(b, B, dt);
       blockUnits(b);
-      if (b.u.some(u => isP(u) && !u.dead)) { const DZ = dangerCells(b); for (const u of b.u) if (isP(u) && !u.dead) dodge(b, u, DZ); }
       for (const u of b.u) if (!u.dead && u.status('pgBubble')) bubbleStep(b, u);
       for (const S of L.streams) { S.t += dt; if (S.t < 0.35 && !b.over) streamHits(b, S); }
       for (const Pl of L.planes) planeStep(b, Pl, dt);
@@ -278,7 +259,7 @@
     drawUnder(ctx, b) { const L = b.pong; if (!L || b._v3d) return; const T = b.time; // 바닥: 물줄기·아이템·놓인 물폭탄 (캐릭터 아래)
       for (const S of L.streams) drawStream(ctx, S, T);
       for (const it of L.items) if (it.t >= it.fall) drawItem(ctx, it, T);
-      for (const B of L.bombs) if (B.mode !== 'fly') { ctx.save(); ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(B.x, B.y, 9, 3, 0, 0, TAU); ctx.fill(); ctx.restore(); drawBomb(ctx, B.x, B.y, B, T); } },
+      for (const B of L.bombs) if (B.mode !== 'fly') { ctx.save(); ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(B.x, B.y, 9 * CS / 28, 3 * CS / 28, 0, 0, TAU); ctx.fill(); ctx.restore(); drawBomb(ctx, B.x, B.y, B, T); } },
     drawOver(ctx, b) { const L = b.pong, T = b.time, V = b._v3d;
       if (L) {
         if (V) { for (const S of L.streams) V.floor(c => drawStream(c, S, T)); for (const it of L.items) V.stand({ x: it.x, y: it.y, w: 30, h: 90, draw: c => drawItem(c, it, T) });
