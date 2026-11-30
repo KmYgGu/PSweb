@@ -58,26 +58,16 @@
     ctx.restore();
   }
   // 연속베기 마지막(4타): 크게 베어지는 연출 — 판정 반경(64)보다 크게 퍼지는 두꺼운 초승달 호 2겹 + 몸을 가로지르는 X자 큰 베기 자국 + 순간 섬광 (그림 전용, 판정은 그대로)
-  function drawBigSlash(ctx, f, T) {
+  function drawBigSlash(ctx, f, T) { // 연속베기 마지막(4타): 판정(반경 64)보다 크게 퍼지는 바깥 초승달 호 하나만 (그림 전용, 판정은 그대로)
     const p = Math.min(1, (T - f.t0) / f.dur); if (p < 0 || p >= 1) return;
-    const cx = f.x, cy = f.y - 16, fade = p < 0.55 ? 1 : 1 - (p - 0.55) / 0.45;
-    ctx.save();
-    if (p < 0.3) { const k = 1 - p / 0.3, g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 70); g.addColorStop(0, `rgba(255,240,235,${0.8 * k})`); g.addColorStop(0.35, `rgba(255,60,60,${0.45 * k})`); g.addColorStop(1, 'rgba(255,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, 70, 0, TAU); ctx.fill(); } // 섬광
-    for (let w = 0; w < 2; w++) { // 큰 호 2겹 (바깥 것은 조금 늦게, 더 크게)
-      const q = Math.max(0, Math.min(1, (p - w * 0.08) / 0.5)), sweep = TAU * 1.1 * (1 - (1 - q) ** 3), R = f.r * (1.15 + 0.35 * w) * (0.85 + 0.25 * q);
-      if (q <= 0) continue; ctx.save(); ctx.translate(cx, cy + 2); ctx.scale(1, 0.55);
-      const a0 = f.a0 + w * 1.7, a1 = a0 + sweep * f.dir;
-      for (let k = 0; k < 4; k++) { ctx.globalAlpha = fade * [0.3, 0.6, 0.9, 1][k] * (w ? 0.75 : 1); ctx.strokeStyle = [DARK, '#c0101e', RED, '#ffffff'][k]; ctx.lineWidth = [22, 15, 8, 3][k] * (w ? 0.7 : 1);
-        ctx.beginPath(); ctx.arc(0, 0, R - k * 2, Math.min(a0, a1), Math.max(a0, a1)); ctx.stroke(); }
-      ctx.restore(); }
-    for (let i = 0; i < 2; i++) { // X자 큰 베기 자국: 한쪽 끝에서 반대쪽으로 그어짐 → 굵어졌다 가늘어지며 사라짐
-      const q = Math.max(0, Math.min(1, (p - 0.1 - i * 0.07) / 0.22)); if (q <= 0) continue;
-      const ang = (i ? -0.6 : 0.6) + f.a0 * 0.1, L = 150, ux = Math.cos(ang), uy = Math.sin(ang) * 0.75, x0 = cx - ux * L / 2, y0 = cy - uy * L / 2, x1 = x0 + ux * L * q, y1 = y0 + uy * L * q;
-      const th = (p < 0.45 ? 1 : Math.max(0, 1 - (p - 0.45) / 0.4));
-      for (let k = 0; k < 3; k++) { ctx.globalAlpha = fade * [0.35, 0.75, 1][k]; ctx.strokeStyle = [RED, '#ff6a6a', '#ffffff'][k]; ctx.lineWidth = [12, 6, 2][k] * th + 0.5; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); } }
+    const fade = p < 0.55 ? 1 : 1 - (p - 0.55) / 0.45, q = Math.max(0, Math.min(1, (p - 0.08) / 0.5)); if (q <= 0) return;
+    const sweep = TAU * 1.1 * (1 - (1 - q) ** 3), R = f.r * 1.5 * (0.85 + 0.25 * q), a0 = f.a0 + 1.7, a1 = a0 + sweep * f.dir;
+    ctx.save(); ctx.translate(f.x, f.y - 14); ctx.scale(1, 0.55);
+    for (let k = 0; k < 4; k++) { ctx.globalAlpha = fade * [0.3, 0.6, 0.9, 1][k] * 0.75; ctx.strokeStyle = [DARK, '#c0101e', RED, '#ffffff'][k]; ctx.lineWidth = [22, 15, 8, 3][k] * 0.7;
+      ctx.beginPath(); ctx.arc(0, 0, R - k * 2, Math.min(a0, a1), Math.max(a0, a1)); ctx.stroke(); }
     ctx.restore();
   }
+
   // 전륜난격: 칼날 6개가 몸 둘레 구(반지름 36)의 서로 기운 궤도 3개를 따라 돎 (궤도마다 칼날 2개, 구 전체도 세로축으로 천천히 돎)
   //  part 'back' = 몸 뒤(깊이 < 0) 칼날만 — 캐릭터 drawUnder 로 몸보다 먼저, 'front' = 몸 앞 칼날 + 꼬리 (drawOver)
   const ORB = [{ tilt: 0.35, ph: 0, spd: 9 }, { tilt: 1.25, ph: 2.1, spd: -10 }, { tilt: 2.3, ph: 4.2, spd: 11 }];
