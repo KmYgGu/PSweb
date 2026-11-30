@@ -177,6 +177,12 @@
     aoSlam: '.nnnn......./.nNNn..nnnn./.nnnn..nNNn./.......nnnn./..k........./.......k..../...nnnn...../...nNNn...../...nnnn...../.g.......g../gggggggggggg/dddddddddddd',
     aoCloset: '.NNNNNNNNNN./.NnnnnNnnnN./.Nn..nNn..N./.Nn..nkn..N./.NnnnwkwnnnN/.Nn..nkn..N./.Nn..yky..N./.Nn..nkn..N./.NnnnnknnnnN/.NNNNNNNNNN./.N........N./............',
     aoDoor: '.....yy...../....yyyy..../...yy..yy.../..NNNNNNNN../..NnnnnnnN../..Nn.nn.nN../..Nn.nn.nN../..NnnnnnyN../..Nn.nn.nN../..Nn.nn.nN../..NnnnnnnN../dddddddddddd',
+    // 퐁 (js/pong.js)
+    pgBomb: '......yy..../.....y....../....BBBB..../...BbbbbB.../..BbwbbbbB../..BbwbbbbB../..BbbbbbbB../..BbbbbbbB../...BbbbbB.../....BBBB..../............/............',
+    pgPlane: '............/............/.....YY...../....YyyY..../YY.YyyyyYYl./YyyyyyyyyyYl/YYYYyyyyYYl./....YyyY..../.....YY...../.....c....../....cbc...../.....c......',
+    pgKick: '............/............/.......BBB../......BbbbB./...l..BbwbB./..ll..BbbbB./nnnl...BBB../nnnnn......./nnnnnn....../.kkkkk....../............/............',
+    pgGlove: '..........B./.........BbB/..........B./.......l..../....rrr..l../...rrrrr..../..rrwrrrr.../..rrrrrrr.../...rrrrr..../....rrr...../.....r....../............',
+    pgBubble: '....cccc..../..cc....cc../.c.w......c./.c........c./c....GG....c/c...GGGG...c/c...GkkG...c/c....GG....c/.c........c./.c........c./..cc....cc../....cccc....',
     // 슬래셔 (js/slasher.js)
     slDash: '............/.......RRR../......RxxxR./w.w..RxzzzxR/....Rxz..zxR/ww.wRxz..zxR/....Rxz..zxR/w.w..RxzzzxR/......RxxxR./.......RRR../............/............',
     slSpin: '...rrrrrr.../.rr......rr./r..........r/r....RR....r/r...RxxR...r/....RxxR...r/r....RR...../r..........r/.rr......rr./...rrrr.rr../.........r../........rRr.',

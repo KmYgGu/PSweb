@@ -639,7 +639,7 @@
   const P_KIND = { stun: 'spinZ', confusion: 'spinY', paralysis: 'shiver', mcShock: 'shiver', trSwinging: 'whirl', lzFlat: 'flat',
     petrify: 'stone', gStop: 'stone', dioFrozen: 'frozen', gFrozen: 'frozen', lmFrozen: 'frozen', clsFreeze: 'frozen', snStill: 'frozen', arHalt: 'frozen',
     gSleep: 'sleep', snSleep: 'sleep', poison: 'sway', control: 'sway', pin: 'squeeze', bind: 'squeeze', clawed: 'squeeze', trGrabbed: 'squeeze', clsCaught: 'squeeze',
-    daoBubble: 'float', flinch: 'flinch', slBleed: 'bleed', weaken: 'droop', kiDown: 'droop', bzTired: 'droop', slow: 'droop', daoSlow: 'droop', resistDown: 'droop' };
+    daoBubble: 'float', flinch: 'flinch', slBleed: 'bleed', pgBubble: 'float', weaken: 'droop', kiDown: 'droop', bzTired: 'droop', slow: 'droop', daoSlow: 'droop', resistDown: 'droop' };
   const P_PRI = ['pulse', 'droop', 'sway', 'bleed', 'float', 'flinch', 'squeeze', 'sleep', 'spinY', 'shiver', 'frozen', 'stone', 'flat', 'spinZ', 'whirl'];
   const pTurn = (s, T) => s.dur > 0 ? Math.min(1, Math.max(0, 1 - s.t / s.dur)) : (T * 0.8) % 1; // 지속 시간 동안 0→1 (지속 시간이 없으면 계속 돎)
   const P_ANIM = { // tf(상태, 전투 시간) → CSS transform. o: 기준점, fl: 필터
