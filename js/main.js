@@ -207,6 +207,15 @@
   const DIRECT_TIP = {
     on: '내 캐릭터(P1 · 블루)를 뒤에서 따라가는 3D 시점. 화면을 누르면(로그 제외) 진행 방향이 반대로 바뀌고, 스킬은 자동입니다. PC: 마우스로 시점 회전 (스페이스를 누르는 동안 마우스 잠금 해제). 모바일: 자이로로 시점 회전 (⚙ 설정).',
     off: '기존처럼 위에서 내려다보는 시점.', note: '농구장·야구장은 특수 규칙이라 일반 시점으로 진행합니다 (탈출맵도 일반 시점).' };
+  // 조작 방식 고르기 창 (직접 플레이를 처음 켤 때 한 번): 편한 조작(자동 이동 + 클릭·탭 반전) / 직접 조작(WASD·조이패드). 고른 값 = 설정 steerMode, 설정에서 언제든 변경
+  function ctrlAsk() {
+    const el = $('#ctrlAsk'); if (!el) return; const mob = isMobileUI();
+    el.querySelector('.caEasy .caHow').textContent = mob ? '캐릭터가 알아서 달려요. 화면을 탭하면 진행 방향이 반대로 바뀌어요.' : '캐릭터가 알아서 달려요. 클릭하면 진행 방향이 반대로 바뀌어요.';
+    el.querySelector('.caDirect .caHow').textContent = mob ? '화면 왼쪽 아래를 누르면 생기는 조이패드로 캐릭터를 직접 움직여요.' : 'WASD나 방향키로 캐릭터를 직접 움직여요.';
+    el.classList.remove('hidden');
+    const pick = v => { Settings.set('steerMode', v); el.classList.add('hidden'); };
+    el.querySelector('.caEasy').onclick = () => pick(false); el.querySelector('.caDirect').onclick = () => pick(true);
+  }
   function refreshDirect() {
     const sw = $('#directSw'); if (!sw) return;
     sw.classList.toggle('on', directMode); sw.setAttribute('aria-checked', directMode ? 'true' : 'false');
@@ -218,6 +227,7 @@
       directMode = !directMode;
       try { localStorage.setItem('psDirectMode', directMode ? '1' : '0'); } catch (err) {}
       refreshDirect();
+      if (directMode && typeof Settings !== 'undefined' && !Settings.has('steerMode')) ctrlAsk(); // 직접 플레이를 처음 켜면 조작 방식 고르기 (한 번)
     });
     ModeTip.bind($('#directSel'), () =>
       `<div class="tiprow${directMode ? ' cur' : ''}"><span class="k">켜면:</span> ${DIRECT_TIP.on}</div>` +

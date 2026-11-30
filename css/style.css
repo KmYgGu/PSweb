@@ -434,3 +434,15 @@ button:not(:disabled):active { transform: translateY(1px); box-shadow: none !imp
 #tut .tutBtns button { flex: 1; height: 34px; font-size: 13px; border-radius: 6px; }
 .setbtns { display: flex; gap: 6px; flex: none; }
 .setbtns button { height: 28px; padding: 0 10px; border-radius: 5px; background: #3a4058; color: #eef0f6; font-size: 12px; box-shadow: 0 2px 0 #14151f; }
+/* 조작 방식 고르기 (main.js ctrlAsk) */
+#ctrlAsk { position: absolute; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; background: rgba(10,11,20,.78); }
+#ctrlAsk .caBox { width: 300px; max-width: calc(100% - 24px); background: #262a3c; border: 3px solid #ffd75e; border-radius: 12px; padding: 16px 14px; text-align: center; display: flex; flex-direction: column; gap: 10px; animation: tutIn .25s ease-out; }
+#ctrlAsk .caTitle { font-size: 17px; color: #ffe27a; }
+#ctrlAsk .caSub { font-size: 12px; color: #c9cee0; margin-top: -4px; }
+#ctrlAsk .caOpt { position: relative; display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 12px 10px; border-radius: 8px; background: #34394f; color: #eef0f6; border: 2px solid #4a5070; box-shadow: 0 3px 0 #14151f; }
+#ctrlAsk .caOpt b { font-size: 15px; color: #ffe27a; }
+#ctrlAsk .caOpt .caHow { font-size: 12px; line-height: 1.5; color: #dfe3f0; }
+#ctrlAsk .caOpt .caTag { position: absolute; top: 10px; right: 10px; font-size: 10px; color: #3a2e10; background: #ffd75e; border-radius: 4px; padding: 1px 6px; }
+#ctrlAsk .caDirect .caTag { background: #6aa8ff; color: #0e1a30; }
+#ctrlAsk .caOpt:hover { border-color: #ffd75e; }
+#ctrlAsk .caNote { font-size: 11px; color: #9aa3c0; }

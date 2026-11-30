@@ -40,7 +40,7 @@ const DirectPlay = (() => {
       desc: (v, set) => set ? (v ? '휴대폰을 좌우로 돌리면 시점이 돌아가요.' : '시점은 자동으로 상대를 따라가요.') : '아직 고르지 않았어요. 처음 직접 플레이할 때 물어봐요.' },
     { key: 'gyroSens', label: '자이로 감도', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
     { key: 'dragSens', label: '화면 끌기 감도 (모바일 직접 플레이)', type: 'range', def: 1, min: 0.4, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
-    { key: 'steerMode', label: '직접 조종 (시험, 직접 플레이)', type: 'toggle', def: false, desc: v => v ? 'PC: WASD·방향키 / 모바일: 화면 왼쪽 아래를 누르면 생기는 조이패드로 캐릭터를 직접 움직여요. 손을 떼면 미끄러지듯 멈춰요. 모든 직접 플레이 맵.' : '끄면 예전처럼 자동으로 달리고, 클릭·탭 = 방향 반전.' },
+    { key: 'steerMode', label: '조작 방식: 직접 조작 (직접 플레이)', type: 'toggle', def: false, desc: v => v ? '직접 조작: PC는 WASD·방향키, 모바일은 화면 왼쪽 아래를 누르면 생기는 조이패드로 캐릭터를 직접 움직여요.' : '편한 조작: 캐릭터가 알아서 달리고, 클릭·탭으로 방향만 반대로 바꿔요. 켜면 직접 조작.' },
     { key: 'mouseSens', label: '마우스 감도 (PC 직접 플레이)', type: 'range', def: 1, min: 0.3, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
   ]);
 
