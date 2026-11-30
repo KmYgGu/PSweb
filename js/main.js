@@ -426,11 +426,13 @@
     const hooks = opt.replay ? { onSkill: (u, sk, l) => { skCount(u); addLog(u, sk, l); }, onVoice: addVoice, onEnd: () => {}, onSystem: addSys, onStatus: addStatus, onDmg }
       : { onSkill: (u, sk, l) => { skCount(u); REC.skill(u, sk); addLog(u, sk, l); }, onVoice: addVoice, onEnd: w => { REC.finish(); showResult(w); }, onSystem: t => { REC.sys(t); addSys(t); }, onStatus: addStatus, onDmg };
     hooks.mode = battleMode; hooks.focusMode = focusMode;
-    seeded(() => { battle = new Battle(pick[0], pick[1], hooks, stageId); if (em) ESCAPE.apply(battle, em); });
-    const dpGo = !opt.replay && directMode && DP && DP.supported(battle); // 직접 플레이 (실전만, 리플레이·동영상은 일반 시점)
-    if (!opt.replay) { REC.begin(battle, seed); if (em) REC.cur.escape = em; if (dpGo) REC.cur.direct = true; }
+    const PA = opt.practice ? [pick[0] || CHARACTERS[0], pick[1] && pick[1] !== pick[0] ? pick[1] : CHARACTERS.find(c => c !== (pick[0] || CHARACTERS[0]))] : pick, SID = opt.practice ? 'arena' : stageId; // 연습(자이로 시험장): 기본 아레나
+    seeded(() => { battle = new Battle(PA[0], PA[1], hooks, SID); if (em) ESCAPE.apply(battle, em); if (opt.practice) battle.noCombat = true; });
+    const dpGo = (opt.practice || (!opt.replay && directMode)) && DP && DP.supported(battle); // 직접 플레이 (실전만, 리플레이·동영상은 일반 시점)
+    labShow(!!opt.practice);
+    if (!opt.replay && !opt.practice) { REC.begin(battle, seed); if (em) REC.cur.escape = em; if (dpGo) REC.cur.direct = true; }
     if (dpGo) DP.begin(battle, undefined, !em && tutPending(stageId)); // 튜토리얼이 뜰 판이면 마우스 잠금은 창을 닫을 때
-    $('#stageName').textContent = '🗺 ' + (STAGE_DEFS[stageId].short || STAGE_DEFS[stageId].name) + (battleMode === 'B' ? ' · B타입' : '') + (focusMode ? ' · 경기 집중' : '') + (directMode && DP && !em ? (DP.supported(battle) ? ' · 직접 플레이' : ' · 일반 시점') : ''); if (em) $('#stageName').textContent = '🚪 ' + em.name; // short: 하단 바용 짧은 이름. 탈출맵은 🚪 이름만 (교체 거부라 경기 집중 표기 불필요)
+    if (opt.practice) $('#stageName').textContent = '🧭 자이로 시험장'; else $('#stageName').textContent = '🗺 ' + (STAGE_DEFS[stageId].short || STAGE_DEFS[stageId].name) + (battleMode === 'B' ? ' · B타입' : '') + (focusMode ? ' · 경기 집중' : '') + (directMode && DP && !em ? (DP.supported(battle) ? ' · 직접 플레이' : ' · 일반 시점') : ''); if (em) $('#stageName').textContent = '🚪 ' + em.name; // short: 하단 바용 짧은 이름. 탈출맵은 🚪 이름만 (교체 거부라 경기 집중 표기 불필요)
     seeded(buildHud);
     window.__battle = battle;
     tutClose(); if (dpGo && !em) tutStart(stageId);
@@ -475,6 +477,25 @@
     try { localStorage.setItem('psTut_' + sid, '1'); } catch (e) {}
   }
   function tutClose() { const was = tutInBattle && !!tutDef; tutDef = null; tutInBattle = false; $('#tut').classList.add('hidden'); if (was && DP && battle && !battle.over) DP.relock(); } // 닫는 클릭 안에서 잠금 (PC)
+  // 자이로 시험장: 설정에서 들어가는 전투 없는 기본 아레나(직접 플레이 3D). 상대는 가만히, 피해 없음, 리플레이 기록 없음. 위 패널에서 자이로·감도를 바로 바꿔 봄
+  function labShow(on) {
+    const el = $('#gyroLab'); if (!el) return; el.classList.toggle('hidden', !on); if (!on) return;
+    const G = DP && DP.gyro, has = !!(G && G.has()), mob = isMobileUI();
+    el.querySelector('.glNote').textContent = has ? '휴대폰을 돌려 보며 감도를 맞춰 보세요. 상대는 움직이지 않고 피해도 없어요.' : '이 기기에서는 자이로를 쓸 수 없어요 (휴대폰에서 시험해 보세요). 시점 감도는 여기서 맞출 수 있어요.';
+    const sw = el.querySelector('.glGyro'), on2 = Settings.get('gyro') === true; sw.classList.toggle('on', on2); sw.disabled = !has; sw.setAttribute('aria-checked', on2 ? 'true' : 'false');
+    const rows = [['gyroSens', '자이로 감도', 0.4, 2.5], [mob ? 'dragSens' : 'mouseSens', mob ? '화면 끌기 감도' : '마우스 감도', mob ? 0.4 : 0.3, 3]];
+    el.querySelector('.glRows').innerHTML = rows.map(([k, l, mn, mx]) => `<label class="glRow"><span>${l}</span><input type="range" min="${mn}" max="${mx}" step="0.1" value="${Settings.get(k) || 1}" data-k="${k}"><b>${(+(Settings.get(k) || 1)).toFixed(1)}×</b></label>`).join('');
+    el.querySelectorAll('input[type=range]').forEach(inp => { inp.oninput = () => { inp.nextElementSibling.textContent = (+inp.value).toFixed(1) + '×'; Settings.set(inp.dataset.k, +inp.value); }; });
+  }
+  if ($('#gyroLab')) {
+    $('#gyroLab').querySelector('.glGyro').onclick = () => { const G = DP && DP.gyro; if (!G || !G.has()) return; const want = Settings.get('gyro') !== true;
+      if (!want) { Settings.set('gyro', false); labShow(true); return; } const fail = () => { Settings.set('gyro', false); labShow(true); $('#gyroLab').querySelector('.glNote').textContent = '자이로 권한을 받지 못했어요. 브라우저(사이트) 설정에서 동작·방향 센서를 허용한 뒤 다시 켜 주세요.'; };
+      Promise.resolve(G.request()).then(ok => { if (!ok) return fail(); Settings.set('gyro', true); G.reset(); labShow(true); }, fail); };
+    $('#gyroLab').querySelector('.glReset').onclick = () => { if (DP && DP.gyro) DP.gyro.reset(); };
+    $('#gyroLab').querySelector('.glExit').onclick = () => { labShow(false); $('#reselect').onclick(); };
+  }
+  if (typeof Settings !== 'undefined') Settings.define([{ key: 'gyroLab', label: '자이로 시험장', desc: '전투 없는 기본 경기장(직접 플레이 시점)에서 자이로와 시점 감도를 맞춰 봐요.', type: 'buttons',
+    buttons: [{ label: '들어가기', onClick: () => { Settings.close(); startBattle({ practice: true }); } }] }]);
   if (typeof Settings !== 'undefined') Settings.define([{ key: 'tutReplay', label: '튜토리얼 다시 보기', desc: '직접 플레이 맵의 조작 설명을 다시 봅니다.', type: 'buttons',
     buttons: [{ label: '농구장', onClick: () => tutOpenFor('basket') }, { label: '야구장', onClick: () => tutOpenFor('baseball') }] }]);
   if ($('#tut')) {

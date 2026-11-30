@@ -478,13 +478,14 @@ class Battle {
     const e = this.enemy(u);
     if (this.over) { u.moving = false; return; }
     this.updateStatuses(u, dt);
+    if (this.noCombat && u.team !== 0) { u.moving = false; return; } // 연습: 상대는 가만히 (스킬·공격·이동 없음)
     if (u.dead) return;
     u.atkT -= dt; u.bumpT = (u.bumpT || 0) - dt; const cdr = dt * u.mult('cdRate'); for (let i = 0; i < u.skillT.length; i++) u.skillT[i] -= cdr; // cdRate: 쿨타임 감소 속도 (성직자 기도)
     const noAct = u.blocked('blocksAct'), noMove = u.blocked('blocksMove');
     if (noAct && noMove) { u.moving = false; return; }
     if (u.action) { if (!noAct) { try { this.updateAction(u, e, dt); } catch (err) { console.warn('action error', u.action && u.action.type, err); u.action = null; } } return; }
     const d = dist(u, e);
-    const noSkill = u.blocked('blocksSkill'); // 봉인: 스킬 사용 불가 (패시브는 동작)
+    const noSkill = u.blocked('blocksSkill') || this.noCombat; // 봉인: 스킬 사용 불가 (패시브는 동작)
     for (let i = 0; i < u.skills.length && !noAct && !noSkill; i++) {
       const slot = u.skills[i], sk = SKILLS[slot.id];
       if (!sk || u.skillT[i] > 0) continue;
@@ -520,8 +521,8 @@ class Battle {
     if (u.trailT <= 0) { u.trailT = 0.035; this.fx.push({ type: 'after', x: u.x, y: u.y, def: u.fdef, back: !!u.lookUp, facing: u.facing, t: 0, dur: 0.16, a: 0.16 + 0.12 * u.boost }); }
     }
     const r = u.reach;
-    if (!noAct && u.st.range < MELEE_RANGE && d <= r && u.atkT <= 0) { this.basicAttack(u, e); u.atkT = 1 / (u.atkRate * u.mult('meleeRateMul')); if (this.modeB) u.atkT *= bMeleeCdK(u); }
-    else if (!noAct && u.def.rangedBasic && d <= r && u.atkT <= 0) { this.basicAttack(u, e); u.atkT = u.def.rangedBasic.interval; } // 궁수만: 논타겟 화살 기본 공격 // 근접 공격(무기) (meleeRateMul: 육망성의 저주 등): 근접 캐릭터만. 원거리 자동 발사는 없음
+    if (!noAct && !this.noCombat && u.st.range < MELEE_RANGE && d <= r && u.atkT <= 0) { this.basicAttack(u, e); u.atkT = 1 / (u.atkRate * u.mult('meleeRateMul')); if (this.modeB) u.atkT *= bMeleeCdK(u); }
+    else if (!noAct && !this.noCombat && u.def.rangedBasic && d <= r && u.atkT <= 0) { this.basicAttack(u, e); u.atkT = u.def.rangedBasic.interval; } // 궁수만: 논타겟 화살 기본 공격 // 근접 공격(무기) (meleeRateMul: 육망성의 저주 등): 근접 캐릭터만. 원거리 자동 발사는 없음
   }
 
   // ---------- 상태이상 ----------
@@ -1239,6 +1240,7 @@ class Battle {
 
   // ---------- 전투 API (스킬에서 사용) ----------
   damage(src, tgt, amount, o = {}) {
+    if (this.noCombat) return 0; // 자이로 시험장 등 연습: 피해 없음
     if (tgt.dead || this.over || this.freeze) return 0;
     if ((tgt.counter || tgt.evadeT > this.time) && src !== tgt && !o.dot && !o.reflected) { // 반격 회피
       if (tgt.counter) this.counterTrigger(tgt, src); else { this.text(tgt.x, tgt.y - 52, '회피', '#ffe0a0', 10); playSfx('whiff'); }

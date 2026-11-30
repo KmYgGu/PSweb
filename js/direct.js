@@ -62,7 +62,7 @@ const DirectPlay = (() => {
   }
   const $ = s => document.querySelector(s);
   const stageEl = () => $('#stage');
-  const UI_SEL = '#bottom, button, a, input, label, #result, #fullLog, #settings, #tut, .dpPop, #rpCtl, #rpBar, #rpSave, #vidDlg, #vidRec';
+  const UI_SEL = '#bottom, button, a, input, label, #result, #fullLog, #settings, #tut, #gyroLab, .dpPop, #rpCtl, #rpBar, #rpSave, #vidDlg, #vidRec';
 
   function supported(b) { return !!(b && !b.escape && (!b.cam || b._bsbCam || b._dgCam) && !EXCLUDE.has(b.stageId)); } /* _dgCam: 피구 2D 카메라 (직접 플레이면 main.js 가 끔) */ // _bsbCam: 야구장 2D 카메라 (직접 플레이면 main.js 가 끔)
   function player(b) { const dg = b.dg && b.dg.on ? b.dg : null; if (dg) { const ms = b.u.filter(u => u.team === 0 && !u.summon && !u.dgProxy), m0 = dg.man || ms.find(u => !ms.some(o => o.def.partner && o.def.partner.id === u.def.id)) || ms[0]; if (m0) return m0; } /* 듀오: 파트너가 아닌 쪽 (브로리) */ /* 피구: 1P 주인공 고정 (아웃 → 외야 분신 위치) */ const m = b.u.filter(u => u.team === 0 && !u.summon); return m.filter(u => !u.dead).pop() || m[m.length - 1] || b.u[0]; }
@@ -1315,7 +1315,7 @@ const DirectPlay = (() => {
   }
   function fresh() { tex = lift = rest = base = null; tctx = lctx = rctx = bx = null; baseF = null; lo = lox = null; capC = capX = null; capK = ''; capR = null; for (const P of [bigPool, opool, ppool, pool, fpool, mpool]) P.length = 0; } // 녹화: 중간 캔버스 새로 만들기
   function relock() { setActive(true); if (S.mouseUser) lock(); } // 튜토리얼을 닫는 클릭 안에서 잠금 (main.js)
-  return { get mouseUser() { return !!S.mouseUser; }, supported, begin, relock, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
+  return { get mouseUser() { return !!S.mouseUser; }, gyro: { request: requestGyro, reset: () => gyroReset(), has: () => hasGyroApi() && phoneLike() }, /* gyro: 자이로 시험장(main.js) */ supported, begin, relock, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
     get aimPt() { if (!S.view) return null; const G = DGX(S.battle), q = G && S.dgBall != null ? G.ball3(S.battle)[S.dgBall] : null, p = q ? proj(q.x, q.y, (q.z || 0) + q.r) : null; return { x: W / 2, y: S.view.y + S.view.h * 0.45, lk: S.dgLk || null, ball: S.dgBall, bs: p ? { x: p.x, y: p.y } : null }; }, // 확인용 (읽기 전용)
     get dproj() { return S.dproj ? S.dproj.map(f => ({ ...f })) : null; }, // 피구 조준 후보 화면 좌표 (확인용, 읽기 전용)
     setQuality(lv) { Q.lv = Q.base = clamp(lv | 0, 0, 2); }, get quality() { return { lv: Q.lv, base: Q.base, ms: +Q.ms.toFixed(2) }; }, // setQuality: 확인용 // 확인용 (읽기 전용)
