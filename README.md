@@ -391,7 +391,9 @@ skills: [{ id, cost: { ember: 50 } /* 소모 */, requires: { mark: 3 } /* 조건
 - 그리기·카메라는 전투 상태를 바꾸지 않고 시뮬 난수를 쓰지 않음.
 
 ## 설정 (`js/settings.js`)
-- 메인 화면 ⚙ 설정 버튼. 항목: 자이로 켜기(모바일), 자이로 감도, 마우스 감도. localStorage `psweb.settings`.
+- 메인 화면 ⚙ 설정 버튼. localStorage `psweb.settings`. 옵션마다 `dev: 'pc' | 'mobile'`(그 기기에서만 보임, 모바일 = `(hover: none) and (pointer: coarse)`)과 `group`(묶음 제목: 조작 · 자이로 · 튜토리얼 순)을 줌.
+  - PC: 조작(직접 조작, 마우스 감도), 튜토리얼. 모바일: 조작(직접 조작, 화면 끌기 감도), 자이로(시점·좌우/위아래 감도·반전·시험장), 튜토리얼.
+  - 튜토리얼 다시 보기는 `wide` 줄: 설명 아래 2열 버튼 격자(맵이 늘면 줄만 늘어남). 자이로 버튼은 모바일만.
 - 항목 추가: `Settings.define({ key, type: 'toggle'|'range', label, desc, def, min, max, step, request })` (toggle 의 `request()` = 켤 때 권한 요청 Promise). 값: `Settings.get(key)`, 변경 알림: `Settings.on(key, fn)`.
 
 ## 뒷모습 스프라이트 (`js/sprites_back.js`)

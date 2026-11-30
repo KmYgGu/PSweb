@@ -547,10 +547,10 @@
     if (battle && battle.noCombat && !battle.over) { labShow(false); gyroTutStart(); } else startBattle({ practice: true, gyroTut: true });
   }
   if (typeof Settings !== 'undefined') Settings.on((k, v) => { if (k === 'gyro' && v === true && !gyroTutDone() && DP && DP.gyro && DP.gyro.has()) setTimeout(gyroTutGo, 0); });
-  if (typeof Settings !== 'undefined') Settings.define([{ key: 'gyroLab', label: '자이로 시험장', desc: '전투 없는 기본 경기장(직접 플레이 시점)에서 자이로와 시점 감도를 맞춰 봐요.', type: 'buttons',
+  if (typeof Settings !== 'undefined') Settings.define([{ key: 'gyroLab', group: '자이로', dev: 'mobile', label: '자이로 시험장', desc: '전투 없는 경기장에서 자이로를 맞춰 봐요.', type: 'buttons',
     buttons: [{ label: '들어가기', onClick: () => { Settings.close(); startBattle({ practice: true }); } }] }]);
-  if (typeof Settings !== 'undefined') Settings.define([{ key: 'tutReplay', label: '튜토리얼 다시 보기', desc: '직접 플레이 맵의 조작 설명을 다시 봅니다.', type: 'buttons',
-    buttons: [{ label: '농구장', onClick: () => tutOpenFor('basket') }, { label: '야구장', onClick: () => tutOpenFor('baseball') }, { label: '피구장', onClick: () => tutOpenFor('dodge') }, { label: '자이로', onClick: () => { Settings.close(); startBattle({ practice: true, gyroTut: true }); } }] }]);
+  if (typeof Settings !== 'undefined') Settings.define([{ key: 'tutReplay', group: '튜토리얼', wide: true, label: '튜토리얼 다시 보기', desc: '보고 싶은 조작 설명을 고르세요.', type: 'buttons',
+    buttons: [{ label: '🏀 농구장', onClick: () => tutOpenFor('basket') }, { label: '⚾ 야구장', onClick: () => tutOpenFor('baseball') }, { label: '🔴 피구장', onClick: () => tutOpenFor('dodge') }, { label: '🧭 자이로', dev: 'mobile', onClick: () => { Settings.close(); startBattle({ practice: true, gyroTut: true }); } }] }]);
   if ($('#tut')) {
     $('#tut').querySelector('.tutNext').onclick = () => { if (tutPage < tutDef.pages.length - 1) { tutPage++; tutShow(); } else tutClose(); };
     $('#tut').querySelector('.tutPrev').onclick = () => { if (tutPage > 0) { tutPage--; tutShow(); } };

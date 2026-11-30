@@ -475,3 +475,9 @@ button:not(:disabled):active { transform: translateY(1px); box-shadow: none !imp
 #gyroTut .gtRow { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
 #gyroTut .gtRow button { height: 32px; padding: 0 12px; font-size: 13px; }
 #gyroTut .hidden { display: none !important; }
+/* 설정 창 묶음 제목 · 넓은 버튼 줄 (튜토리얼 다시 보기: 설명 아래 2열 격자 → 맵이 늘어도 줄만 늘어남) */
+#settings .setgroup { margin: 10px 2px 0; padding-bottom: 4px; font-size: 11px; font-weight: bold; color: #ffd75e; letter-spacing: .5px; }
+#settings .setgroup + .setrow { border-top-color: rgba(255,215,94,.35); }
+.setrow.wide { flex-direction: column; align-items: stretch; gap: 8px; }
+.setrow.wide .setbtns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.setrow.wide .setbtns button { height: 34px; font-size: 13px; text-align: left; padding: 0 12px; }

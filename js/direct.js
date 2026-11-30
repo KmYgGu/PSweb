@@ -37,15 +37,15 @@ const DirectPlay = (() => {
   }
   if (Settings.has('gyroSens') && !Settings.has('gyroSensX')) { const v = Settings.get('gyroSens'); Settings.set('gyroSensX', v); Settings.set('gyroSensY', v); } // 예전 하나짜리 감도 → 좌우·위아래로 옮김
   Settings.define([
-    { key: 'gyro', label: '자이로 시점 (모바일 직접 플레이)', type: 'toggle', def: false, request: requestGyro,
+    { key: 'steerMode', group: '조작', label: '직접 조작', type: 'toggle', def: false, desc: v => v ? (Settings.mobile() ? '화면 왼쪽 아래를 누르면 생기는 조이패드로 캐릭터를 직접 움직여요.' : 'WASD·방향키로 캐릭터를 직접 움직여요.') : (Settings.mobile() ? '편한 조작: 캐릭터가 알아서 달리고, 탭으로 방향만 반대로 바꿔요. 켜면 직접 조작.' : '편한 조작: 캐릭터가 알아서 달리고, 클릭으로 방향만 반대로 바꿔요. 켜면 직접 조작.') },
+    { key: 'gyro', group: '자이로', dev: 'mobile', label: '자이로 시점', type: 'toggle', def: false, request: requestGyro,
       desc: (v, set) => set ? (v ? '휴대폰을 좌우로 돌리면 시점이 돌아가요.' : '시점은 자동으로 상대를 따라가요.') : '아직 고르지 않았어요. 처음 직접 플레이할 때 물어봐요.' },
-    { key: 'gyroSensX', label: '자이로 감도 (좌우)', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
-    { key: 'gyroSensY', label: '자이로 감도 (위아래)', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
-    { key: 'gyroInvX', label: '자이로 좌우 반전', type: 'toggle', def: false, desc: '휴대폰을 돌린 반대쪽으로 시점이 돌면 켜세요.' },
-    { key: 'gyroInvY', label: '자이로 위아래 반전', type: 'toggle', def: false, desc: '휴대폰을 기울인 반대쪽으로 위아래가 움직이면 켜세요.' },
-    { key: 'dragSens', label: '화면 끌기 감도 (모바일 직접 플레이)', type: 'range', def: 1, min: 0.4, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
-    { key: 'steerMode', label: '조작 방식: 직접 조작 (직접 플레이)', type: 'toggle', def: false, desc: v => v ? '직접 조작: PC는 WASD·방향키, 모바일은 화면 왼쪽 아래를 누르면 생기는 조이패드로 캐릭터를 직접 움직여요.' : '편한 조작: 캐릭터가 알아서 달리고, 클릭·탭으로 방향만 반대로 바꿔요. 켜면 직접 조작.' },
-    { key: 'mouseSens', label: '마우스 감도 (PC 직접 플레이)', type: 'range', def: 1, min: 0.3, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
+    { key: 'gyroSensX', group: '자이로', dev: 'mobile', label: '좌우 감도', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
+    { key: 'gyroSensY', group: '자이로', dev: 'mobile', label: '위아래 감도', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
+    { key: 'gyroInvX', group: '자이로', dev: 'mobile', label: '좌우 반전', type: 'toggle', def: false, desc: '휴대폰을 돌린 반대쪽으로 시점이 돌면 켜세요.' },
+    { key: 'gyroInvY', group: '자이로', dev: 'mobile', label: '위아래 반전', type: 'toggle', def: false, desc: '휴대폰을 기울인 반대쪽으로 위아래가 움직이면 켜세요.' },
+    { key: 'dragSens', group: '조작', dev: 'mobile', label: '화면 끌기 감도', type: 'range', def: 1, min: 0.4, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
+    { key: 'mouseSens', group: '조작', dev: 'pc', label: '마우스 감도', type: 'range', def: 1, min: 0.3, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
   ]);
 
   // ---------- 상태 ----------
