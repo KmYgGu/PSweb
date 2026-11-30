@@ -20,7 +20,7 @@
 
   STAGE_DEFS.baseball = {
     name: '야구장', short: '야구장', theme: 'baseball', noSwitchIn: true,
-    desc: '타석과 마운드에서 시작! 투수가 던지고 타자가 치면 모두 자유롭게 움직이며 싸웁니다. 타자가 1·2·3루 아무 베이스나 밟으면 안타, 공 가진 수비수에게 닿으면 아웃. 먼저 3점 또는 상대 체력 0이면 승리!',
+    desc: '야구의 규칙과 이 게임의 특징이 합체! 야구랑 전투를 즐겨보자.',
     // world: 구장 크기, play: 이동 가능 사각형 (+ 펜스 원 안쪽), home/mound: 홈·마운드, bd: 베이스 간격, fence: 외야 펜스 원 (cx, cy, r, h=넘어가는 높이)
     // npcK: 수비수·주자 그림 배율, spd: 수비수·주자 이동 속도 배율 (캐릭터 이동속도 × spd), rise: 초당 능력치 상승률(최대 riseMax 배)
     baseball: {

@@ -4,8 +4,20 @@
     {
       "name": "psweb",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8080"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8080"
+      ],
       "port": 8080
+    },
+    {
+      "name": "shotsave",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/shot_server.cjs"
+      ],
+      "port": 8091
     }
   ]
 }

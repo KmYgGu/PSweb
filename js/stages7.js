@@ -12,7 +12,7 @@
 
   // ---------------- 스테이지 정의 ----------------
   STAGE_DEFS.basket = {
-    name: '농구장', desc: '골대는 하나! 공을 잡으면 드리블, 일반 공격(충돌)으로 뺏기. 슛 포인트에 가면 점프 슛 — 골대에 가까울수록·오래 드리블할수록 잘 들어감. 먼 거리는 고득점. 6점 선취 승리 (체력 0도 패배).', theme: 'basket',
+    name: '농구장', desc: '현란한 드리블로 골대에 공을 넣자!', theme: 'basket',
     // hoop: 골대 링 위치(바닥 기준), point: 슛 포인트 { r, first, gap(슛 후 다음), life(미사용 시 이동) }
     // dunk: 공을 잡거나 뺏은 뒤 벽에 안 튕기고 골대(반경 r + 몸 크기)에 닿으면 덩크 (2점, 확률 = 거리 d 의 2점 슛과 같은 식 + 드리블 보너스), 점프 dur 초·높이 h, fly 초 뒤 판정
     // bands: 거리별 점수 [최대거리, 점수], prob: 성공 확률 = clamp(base − dist×perPx, min, max) + min(dribbleMax, 드리블 초×perSec), 최종 상한 cap
@@ -22,7 +22,7 @@
     spawns: [{ x: 110, y: 400 }, { x: 250, y: 400 }],
   };
   STAGE_DEFS.snake = {
-    name: '뱀꼬리 맵', desc: '외곽 벽이 없어 반대편으로 이어짐! (돌진 중에만 외곽이 벽) 중앙 구역엔 움직이는 벽. 뱀먹이를 먹으면 나를 따라오는 분신(기본 공격만 따라 함)이 생기지만, 내 꼬리(분신)에 부딪히면 즉사!', theme: 'snake',
+    name: '뱀꼬리 맵', desc: '먹이를 먹을수록 길어지는 내 꼬리! 자신의 꼬리에 물리지 않도록 주의!', theme: 'snake',
     // zone: 움직이는 벽의 이동 범위, wall: 벽 크기/속도, food: 먹이 { first, gap, max(동시), r }, tail: 분신 { gap(경로 간격 px), max(최대 수), grace(생성 후 무해 시간), mult(복사 기본 공격 배율), safe(머리 바로 뒤 무해 분신 수) }
     snake: { zones: [{ x: 110, y: 270, w: 140, h: 110, ww: 44, wh: 16 }, { x: 12, y: 136, w: 72, h: 66, ww: 30, wh: 12 }, { x: 276, y: 136, w: 72, h: 66, ww: 30, wh: 12 }, { x: 12, y: 462, w: 72, h: 66, ww: 30, wh: 12 }, { x: 276, y: 462, w: 72, h: 66, ww: 30, wh: 12 }], wall: { spd: 55 }, food: { first: 2.5, gap: 3.5, max: 2, r: 7 },
       tail: { gap: 26, max: 5, grace: 1.2, mult: 0.35, safe: 1, hitR: 9, steal: 1.0 } },

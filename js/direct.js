@@ -61,7 +61,7 @@ const DirectPlay = (() => {
   }
   const $ = s => document.querySelector(s);
   const stageEl = () => $('#stage');
-  const UI_SEL = '#bottom, button, a, input, label, #result, #fullLog, #settings, .dpPop, #rpCtl, #rpBar, #rpSave, #vidDlg, #vidRec';
+  const UI_SEL = '#bottom, button, a, input, label, #result, #fullLog, #settings, #tut, .dpPop, #rpCtl, #rpBar, #rpSave, #vidDlg, #vidRec';
 
   function supported(b) { return !!(b && !b.escape && (!b.cam || b._bsbCam || b._dgCam) && !EXCLUDE.has(b.stageId)); } /* _dgCam: 피구 2D 카메라 (직접 플레이면 main.js 가 끔) */ // _bsbCam: 야구장 2D 카메라 (직접 플레이면 main.js 가 끔)
   function player(b) { const dg = b.dg && b.dg.on ? b.dg : null; if (dg) { const ms = b.u.filter(u => u.team === 0 && !u.summon && !u.dgProxy), m0 = dg.man || ms.find(u => !ms.some(o => o.def.partner && o.def.partner.id === u.def.id)) || ms[0]; if (m0) return m0; } /* 듀오: 파트너가 아닌 쪽 (브로리) */ /* 피구: 1P 주인공 고정 (아웃 → 외야 분신 위치) */ const m = b.u.filter(u => u.team === 0 && !u.summon); return m.filter(u => !u.dead).pop() || m[m.length - 1] || b.u[0]; }

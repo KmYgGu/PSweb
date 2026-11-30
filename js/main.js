@@ -423,6 +423,44 @@
     $('#stageName').textContent = '🗺 ' + (STAGE_DEFS[stageId].short || STAGE_DEFS[stageId].name) + (battleMode === 'B' ? ' · B타입' : '') + (focusMode ? ' · 경기 집중' : '') + (directMode && DP && !em ? (DP.supported(battle) ? ' · 직접 플레이' : ' · 일반 시점') : ''); if (em) $('#stageName').textContent = '🚪 ' + em.name; // short: 하단 바용 짧은 이름. 탈출맵은 🚪 이름만 (교체 거부라 경기 집중 표기 불필요)
     seeded(buildHud);
     window.__battle = battle;
+    tutClose(); if (dpGo && !em) tutStart(stageId);
+  }
+  // 직접 플레이 튜토리얼: 사용자가 직접 조작하는 부분이 있는 맵(농구장·야구장)을 직접 플레이로 처음 시작할 때 한 번만. 기능 하나에 한 페이지 + 실제 플레이 화면 (assets/tutorial/)
+  // 보면 설정에 기록(psTut_<스테이지>). 떠 있는 동안 전투·입력 정지. 피구장은 아직 조정 중이라 제외
+  const TUT = {
+    basket: { name: '농구장', pages: [
+      { img: 'bb_ready', h: '슛 자세', t: '공을 가진 채 바닥의 <b>슛 포인트</b>에 들어가면 그 자리에 멈춰 골대를 바라봅니다. 가만히 있으면 잠시 뒤 자동으로 슛해요.' },
+      { img: 'bb_jump', h: '점프', t: '화면을 <b>누르면</b>(마우스 클릭 · 화면 탭) 점프합니다.' },
+      { img: 'bb_shot', h: '슛', t: '공중에서 <b>한 번 더 누르면</b> 슛! 점프 <b>꼭대기</b>에서 누를수록 잘 들어가요. 점프만 하고 슛을 안 하면 트래블링으로 공을 뺏깁니다.' } ] },
+    baseball: { name: '야구장', pages: [
+      { img: 'bs_bat', h: '타격', t: '공이 홈에 도착하는 <b>타이밍에 누르면</b> 스윙합니다. 딱 맞으면 홈런도! 한 번도 안 누르고 삼진이면 다음 타석은 자동으로 칩니다.' },
+      { img: 'bs_aim', h: '투구 조준', t: '내가 투수일 때는 시점을 돌려 스트라이크존 위 <b>조준점</b>을 던질 곳에 맞추고, 화면을 <b>누른 채 유지</b>하세요.' },
+      { img: 'bs_gauge', h: '투구 게이지', t: '누르고 있으면 게이지 바늘이 움직여요. <b>가운데에서 손을 떼면</b> 빠르고 정확한 공이 나갑니다.' },
+      { img: 'bs_throw', h: '송구', t: '수비 중 공을 잡으면 <b>동료 수비수에게 조준점을 맞추고 클릭</b>(모바일은 동료를 탭)해 던집니다. 가만히 있으면 자동으로 던져요.' } ] },
+  };
+  let tutPage = 0, tutDef = null;
+  const tutOpen = () => !!tutDef;
+  function tutShow() {
+    const el = $('#tut'), P = tutDef.pages, p = P[tutPage];
+    el.querySelector('.tutTop').textContent = `${tutDef.name} 조작 ${tutPage + 1} / ${P.length}`;
+    const img = el.querySelector('img'); img.src = assetV(`assets/tutorial/${p.img}.jpg`);
+    el.querySelector('h3').textContent = p.h; el.querySelector('p').innerHTML = p.t;
+    el.querySelector('.tutDots').innerHTML = P.map((_, i) => `<i class="${i === tutPage ? 'on' : ''}"></i>`).join('');
+    el.querySelector('.tutPrev').style.visibility = tutPage ? '' : 'hidden';
+    el.querySelector('.tutNext').textContent = tutPage === P.length - 1 ? '시작하기' : '다음';
+    const card = el.querySelector('.tutCard'); card.classList.remove('flip'); void card.offsetWidth; card.classList.add('flip');
+  }
+  function tutStart(sid) {
+    const d = TUT[sid], key = 'psTut_' + sid; let seen = false; try { seen = !!localStorage.getItem(key); } catch (e) {}
+    if (!d || seen) return;
+    tutDef = d; tutPage = 0; $('#tut').classList.remove('hidden'); tutShow();
+    try { localStorage.setItem(key, '1'); } catch (e) {}
+  }
+  function tutClose() { tutDef = null; $('#tut').classList.add('hidden'); }
+  if ($('#tut')) {
+    $('#tut').querySelector('.tutNext').onclick = () => { if (tutPage < tutDef.pages.length - 1) { tutPage++; tutShow(); } else tutClose(); };
+    $('#tut').querySelector('.tutPrev').onclick = () => { if (tutPage > 0) { tutPage--; tutShow(); } };
+    $('#tut').querySelector('.tutSkip').onclick = tutClose;
   }
   function buildHud() {
     hud = []; if (window.SkillHud) SkillHud.reset(); // 스킬 아이콘 줄 (js/skillicons.js, 화면 전용 — 전투 값은 읽기만)
@@ -601,10 +639,10 @@
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     const dpOn = !!(battle && DP && (RP.on ? RP.dview : directMode && !VID.active && !escMap) && DP.supported(battle)); // 리플레이: 시점 전환 버튼(RP.dview) — 카메라만, 입력 없음 // 직접 플레이 3D 시점 (스테이지가 농구장·야구장으로 바뀌면 일반 시점)
     if (battle && !dpOn) battle._dp = false; // 일반 시점으로 돌아오면 3D 전용 표시 끔
-    if (DP) DP.setActive(dpOn && !RP.on && $('#result').classList.contains('hidden') && $('#fullLog').classList.contains('hidden')); // 결과·로그 창에서는 입력 끔 (마우스 잠금 해제)
+    if (DP) DP.setActive(dpOn && !RP.on && $('#result').classList.contains('hidden') && $('#fullLog').classList.contains('hidden') && !tutOpen()); // 결과·로그 창에서는 입력 끔 (마우스 잠금 해제)
     if (RP.on) RP.frame(dt);
     else if (battle) {
-      if (!(dpOn && DP.blocking())) { // 자이로 묻는 창이 떠 있는 동안 전투 정지
+      if (!(dpOn && DP.blocking()) && !tutOpen()) { // 튜토리얼 창이 떠 있는 동안 전투 정지 // 자이로 묻는 창이 떠 있는 동안 전투 정지
         const tk = (window.BASEBALL && BASEBALL.timeK ? BASEBALL.timeK(battle) : 1) * (dpOn && DP.timeK ? DP.timeK(battle, dt) : 1); // 직접 플레이: 송구 조준 슬로모션 (진행 속도만) // 야구장 접전 슬로모션: 화면 진행만 느리게 (시뮬레이션 스텝은 그대로)
         battle.updateVisual(dt * tk);
         if (dpOn) { const A = DP.takeAct(battle); if (A) { const ok = seeded(() => A.kind ? battle.playerAct(A.u, A.kind, A.val) : battle.playerFlip(A.u)); /* 입력 처리 안의 난수(야구 판정·농구 슛)도 시뮬 난수로 → 리플레이 재현 */ DP.acted(battle, A, ok); if (ok) REC.input(battle.u.indexOf(A.u), A.kind, A.val); } } // 반전·스테이지 입력(야구 스윙 등)은 스텝 사이에만 (리플레이 재현)

@@ -312,6 +312,8 @@ skills: [{ id, cost: { ember: 50 } /* 소모 */, requires: { mark: 3 } /* 조건
 - 판정: 라인하르트 front=left, back=right / 이블린 front=left, back=left.
 
 ## 직접 플레이 모드 (`js/direct.js`)
+- 튜토리얼(`main.js` 의 `TUT`, `#tut`): 사용자가 직접 조작하는 부분이 있는 맵을 직접 플레이로 **처음** 시작할 때 한 번만 뜸(localStorage `psTut_<스테이지>`). 기능 하나에 한 페이지 + 실제 플레이 화면(`assets/tutorial/*.jpg`). 농구장 3쪽(슛 자세·점프·슛), 야구장 4쪽(타격·투구 조준·투구 게이지·송구). 피구장은 조정 중이라 제외. 떠 있는 동안 전투·입력 정지. 다시 보려면 브라우저 저장값 `psTut_basket`·`psTut_baseball` 삭제.
+  - 이미지 다시 찍기: `node tools/shot_server.cjs`(또는 launch 설정 `shotsave`) 를 켜고 페이지에서 게임 캔버스를 `http://localhost:8091/save?name=<이름>` 으로 POST → `assets/tutorial/<이름>.jpg`.
 - 스테이지 선택 화면의 **직접 플레이 모드** 토글(경기 집중 모드 아래, 마우스 올리기/길게 누르기로 설명). 켜면 플레이어 = P1(블루 팀, 0번 팀 첫 캐릭터). A·B 타입 모두. 저장: localStorage `psDirectMode`.
 - 제외: 탈출맵 → 일반 시점 (야구장은 t254u, 농구장은 t259u 부터 직접 플레이 지원) (카드에 '일반 시점' 표시, 하단 바 ` · 일반 시점`). 리플레이·영상 저장 재생도 일반 시점.
 - 조작: 로그·버튼 밖 아무 곳 클릭/탭 = 진행 방향 반전 (쿨타임 0.45초). 반전 뒤 0.5초(`FLIP_HOLD`, game.js) 동안 AI 가 방향을 되돌리지 못함 (벽·충돌 튕김 `u.bnc` 는 그대로 적용). 스킬은 자동.
