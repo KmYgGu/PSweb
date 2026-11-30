@@ -1421,14 +1421,14 @@ class Battle {
 
 /* ---------- 렌더링 ---------- */
 const Render = (() => {
-  const floors = {}, floorsRaw = {}; // floorsRaw: 직접 플레이 3D 용 (경기장 칸으로 자르지 않은 바닥)
-  function makeFloor(stageId = 'arena', clip = true) { // clip: 바닥 그림을 경기장 칸 안으로 자름 (일반 화면). 직접 플레이 3D 는 바닥 평면이 벽 밖까지 보여서 자르지 않은 판을 씀
+  const floors = {}, floorsRaw = {}; // floorsRaw: 직접 플레이 3D 용 (벽 테두리 없이 경기장 둘레를 이어 채운 바닥)
+  function makeFloor(stageId = 'arena', v3d = false) { // 바닥 그림은 경기장 칸 안으로 자름. v3d(직접 플레이 3D): 벽은 3D 상자로 따로 세우므로 바닥 벽 테두리 없이, 경기장 둘레(3D 바닥 텍스처 범위 30px)를 안쪽 그림을 거울처럼 이어 채움
     const st = STAGE_DEFS[stageId] || STAGE_DEFS.arena;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d');
     x.fillStyle = '#1e2130'; x.fillRect(0, 0, W, H);
     const T = 24;
-    x.save(); if (clip) { x.beginPath(); x.rect(AR.x, AR.y, AR.w, AR.h); x.clip(); } // 바닥(기본 타일·스테이지 바닥)은 경기장 안에만 그림: 24px 타일 18줄 = 432px 가 경기장 높이 410px 을 넘어 아래 벽 밖으로 삐져나와, 어느 스테이지든 아래쪽에 기본 바닥 띠가 보이던 문제
+    x.save(); x.beginPath(); x.rect(AR.x, AR.y, AR.w, AR.h); x.clip(); // 바닥(기본 타일·스테이지 바닥)은 경기장 안에만 그림: 24px 타일 18줄 = 432px 가 경기장 높이 410px 을 넘어 아래 벽 밖으로 삐져나와, 어느 스테이지든 아래쪽에 기본 바닥 띠가 보이던 문제
     for (let j = 0; j * T < AR.h; j++) for (let i = 0; i * T < AR.w; i++) {
       const px = AR.x + i * T, py = AR.y + j * T;
       x.fillStyle = (i + j) % 2 ? '#3f4c45' : '#44524a';
@@ -1445,11 +1445,18 @@ const Render = (() => {
     if (st.theme === 'ice') paintIce(x, st);
     if (st.theme === 'tramp') paintTramp(x, st);
     x.restore(); // 스테이지별 바닥 그림도 경기장 안까지만 (아래 벽 밖으로 삐져나오던 띠 제거)
+    if (v3d) { // 3D: 경기장 밖 34px 를 안쪽 가장자리 그림의 거울상으로 채움 (무인도는 바다가, 기본 경기장은 타일이 이어짐 — 어두운 바탕·삐져나온 기본 타일 없음)
+      const B = 34, t = document.createElement('canvas'); t.width = W; t.height = H; const tx = t.getContext('2d');
+      const mir = (sx, sy, sw, sh, fx, fy) => { tx.clearRect(0, 0, W, H); tx.drawImage(c, 0, 0); x.save(); x.translate(fx ? 2 * fx : 0, fy ? 2 * fy : 0); x.scale(fx ? -1 : 1, fy ? -1 : 1); x.drawImage(t, sx, sy, sw, sh, sx, sy, sw, sh); x.restore(); };
+      mir(AR.x, AR.y, AR.w, B, 0, AR.y); mir(AR.x, AR.y + AR.h - B, AR.w, B, 0, AR.y + AR.h); // 위·아래
+      mir(AR.x, AR.y - B, B, AR.h + 2 * B, AR.x, 0); mir(AR.x + AR.w - B, AR.y - B, B, AR.h + 2 * B, AR.x + AR.w, 0); // 왼쪽·오른쪽 (모서리 포함)
+    } else {
     // 벽 테두리
     x.fillStyle = '#2b2f40'; x.fillRect(AR.x - 6, AR.y - 6, AR.w + 12, 6); x.fillRect(AR.x - 6, AR.y + AR.h, AR.w + 12, 6);
     x.fillRect(AR.x - 6, AR.y, 6, AR.h); x.fillRect(AR.x + AR.w, AR.y, 6, AR.h);
     x.fillStyle = '#3a3f55';
     for (let i = 0; i < AR.w + 12; i += 12) { x.fillRect(AR.x - 6 + i, AR.y - 6, 10, 2); x.fillRect(AR.x - 6 + i, AR.y + AR.h, 10, 2); }
+    }
     if (st.theme !== 'arena') return c;
     // 중앙 원
     x.strokeStyle = 'rgba(255,255,255,0.06)'; x.lineWidth = 2;
@@ -2588,7 +2595,7 @@ const Render = (() => {
     if (!floors[sid]) floors[sid] = makeFloor(sid);
     ctx.imageSmoothingEnabled = false;
     if (!b) { ctx.drawImage(floors[sid], 0, 0); return; }
-    const FL = V ? (floorsRaw[sid] || (floorsRaw[sid] = makeFloor(sid, false))) : floors[sid]; // 3D 는 자르지 않은 바닥
+    const FL = V ? (floorsRaw[sid] || (floorsRaw[sid] = makeFloor(sid, true))) : floors[sid]; // 3D 는 경기장 둘레를 거울상으로 이어 채운 바닥
     const fb = V && o.floorBase && !b.cam ? o.floorBase(FL) : false; // 직접 플레이: 바닥 바탕(채우기+바닥 그림)을 미리 그려 둔 캔버스로 한 번에 (js/direct.js)
     if (!fb) { ctx.fillStyle = '#14121c'; ctx.fillRect(0, 0, W, H); }
     ctx.save(); // 공용 카메라: 바닥/스테이지/유닛/이펙트 모두 동일 변환 (UI는 DOM)
