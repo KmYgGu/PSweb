@@ -969,13 +969,15 @@ const DirectPlay = (() => {
 
   // ---------- 스테이지 3D 물체 (풀장 공 · 축구공 골대 · 크레인) ----------
   function line3(ctx, a, c, w, col) { const p = proj(a[0], a[1], a[2]), q = proj(c[0], c[1], c[2]); if (!p || !q) return; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, w * (p.s + q.s) / 2); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke(); }
-  function drawBall(ctx, bl) { // 풀장 공: 바닥 그림자 + 공중 높이(z)의 구
+  function drawBall(ctx, bl) { // 풀장 공: 바닥 그림자 + 공중 높이(z)의 구. 피구공: trail(꼬리 구) · glow(캐치 가능 = 깜빡이는 흰 테)
+    if (bl.trail) { const ga = ctx.globalAlpha; for (let i = bl.trail.length - 1; i >= 0; i--) { const t = bl.trail[i], q = proj(t.x, t.y, (bl.z || 0) + bl.r); if (!q || q.s > 9) continue; const r = bl.r * t.k * q.s; ctx.globalAlpha = ga * t.a; ctx.fillStyle = bl.color; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.fill(); } ctx.globalAlpha = ga; }
     const z = bl.z || 0, g = proj(bl.x, bl.y, 0), p = proj(bl.x, bl.y, z + bl.r); if (!p || p.s > 9) return;
     if (g) { ctx.globalAlpha = 0.3 * (1 - Math.min(0.6, z / 60)); ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(g.x, g.y, bl.r * g.s, bl.r * 0.4 * g.s, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
     const r = bl.r * p.s;
     ctx.fillStyle = Sprites.shade(bl.color, 0.7); ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
     ctx.fillStyle = bl.color; ctx.beginPath(); ctx.arc(p.x - r * 0.09, p.y - r * 0.09, r * 0.83, 0, TAU); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillRect(p.x - r * 0.45, p.y - r * 0.45, Math.max(1, r * 0.28), Math.max(1, r * 0.28));
+    if (bl.glow) { const k = 0.6 + 0.4 * Math.sin(now() * 18); ctx.save(); ctx.globalAlpha = k; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, r * 0.25); ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.45, 0, TAU); ctx.stroke(); ctx.restore(); } // 지금 캐치 가능
   }
   const GH = 26; // 골대 높이
   function goalItems(b) {

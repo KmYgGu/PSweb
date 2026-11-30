@@ -453,11 +453,13 @@
         D.msg = { big: `${nm} 슛!`, sub: `체력 ${Math.round(K.spCost * 100)}% 소모 · 잡을 수 없는 슛`, col: '#ffd040', t: 0, dur: 1.2 }; b.shake && b.shake(2); b.hitstop && b.hitstop(0.08);
       }
     },
-    ball3(b) { // 3D 공 목록 (그리기 전용): 쥔 공은 손 높이, 캐치 가능 = 붉은색, 필살 슛 = 금색
+    ball3(b) { // 3D 공 목록 (그리기 전용): 2D 와 같은 빨간 공, 쥔 공은 손 높이, 캐치 가능 = 깜빡이는 흰 테(glow), 필살 슛 = 금색, 날아가는 공 = 꼬리(trail)
       const D = b.dg; if (!D || !D.on) return []; const e = b.dgMan ? DG.pe(b, D) : null, I = e ? DG.inc(b, D, e) : null;
-      return D.balls.map(B => { const H = B.st === 'held' ? B.h : null, red = I && I.B === B && I.ok, col = B.sp ? '#ffd040' : red ? '#ff3b2f' : '#f2eee4';
+      return D.balls.map(B => { const H = B.st === 'held' ? B.h : null, red = I && I.B === B && I.ok, col = B.sp ? '#ffd040' : '#e8473c';
+        if (!H && B.st === 'fly') { const sp = hyp(B.vx, B.vy), n = B.kind === 'pass' ? 2 : 4, dt = 0.02 * Math.min(1.6, sp / 400), z = (B.z || 0) + FLY_Z;
+          return { x: B.x, y: B.y, z, r: 6, color: col, glow: red, trail: Array.from({ length: n }, (_, i) => ({ x: B.x - B.vx * dt * (i + 1), y: B.y - B.vy * dt * (i + 1), a: (B.kind === 'pass' ? 0.18 : 0.32) * (1 - (i + 1) / (n + 1)), k: 1 - (i + 1) * 0.12 })) }; }
         const w = H ? windOf(b, D, B) : 0, f = H ? faceOf(H, B) : 1; // 준비 동작: 뒤로 높이
-        return H ? { x: H.x + 6 * f - 9 * f * w, y: H.y, z: (isU(H) ? 26 * (H.size || 1) : 20) + 12 * w, r: 6, color: col, held: true, holder: H } : { x: B.x, y: B.y, z: (B.z || 0) + (B.st === 'fly' ? FLY_Z : 0), r: 6, color: col }; });
+        return H ? { x: H.x + 6 * f - 9 * f * w, y: H.y, z: (isU(H) ? 26 * (H.size || 1) : 20) + 12 * w, r: 6, color: col, held: true, holder: H } : { x: B.x, y: B.y, z: B.z || 0, r: 6, color: col, glow: red }; });
     },
     holder(b, e) { const D = b.dg; return !!(D && D.on && DG.held(D, e)); },
     cands(b) { // 조준 후보 (그리기·입력용): 팀원(외야 포함) = 패스, 상대 안쪽 = 슛
@@ -501,7 +503,9 @@
       const v3 = b._v3d ? { yaw: b._v3d.cam().yaw } : null; return D.npc.map(n => ({ x: n.x, y: n.y, h: 60, hl: !!v3 && DG.holder(b, n), draw: ctx => drawNpc(ctx, b, D, n, v3) })); // hl: 3D 에서 공 가진 팀원 흰 테두리
     },
     drawOver(ctx, b) {
-      const D = b.dg; if (!D || !D.on || !b.cam || b._v3d) return; // 3D: 공은 direct.js 가 구로
+      const D = b.dg; if (!D || !D.on) return;
+      if (b._v3d) { for (const f of D._bursts || []) b._v3d.stand({ x: f.x, y: f.y + 20, w: 64, h: 64, draw: c => drawBursts(c, b, { _bursts: [f] }) }); return; } // 3D: 받기·맞기 고리를 그 자리에 세움 (공은 direct.js 가 구로)
+      if (!b.cam) return;
       ctx.save(); ctx.imageSmoothingEnabled = false;
       for (const u of b.u) if (mainIn(u)) drawGaze(ctx, u.x, u.y, gz(u), u.team);
       for (const u of b.u) if (u.dgDown != null) { ctx.globalAlpha = 0.8; ctx.font = `bold 9px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = '#ffe27a'; ctx.fillText('OUT', u.x, u.y - 78); ctx.globalAlpha = 1; }
