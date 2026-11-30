@@ -484,6 +484,8 @@
     el.querySelector('.glNote').textContent = has ? '휴대폰을 돌려 보며 감도를 맞춰 보세요. 상대는 움직이지 않고 피해도 없어요.' : '이 기기에서는 자이로를 쓸 수 없어요 (휴대폰에서 시험해 보세요). 시점 감도는 여기서 맞출 수 있어요.';
     const sw = el.querySelector('.glGyro'), on2 = Settings.get('gyro') === true; sw.classList.toggle('on', on2); sw.disabled = !has; sw.setAttribute('aria-checked', on2 ? 'true' : 'false');
     const rows = [['gyroSens', '자이로 감도', 0.4, 2.5], [mob ? 'dragSens' : 'mouseSens', mob ? '화면 끌기 감도' : '마우스 감도', mob ? 0.4 : 0.3, 3]];
+    el.querySelector('.glInv').innerHTML = [['gyroInvX', '좌우 반전'], ['gyroInvY', '위아래 반전']].map(([k, l]) => `<span>${l}</span><button type="button" class="switch${Settings.get(k) ? ' on' : ''}" role="switch" data-k="${k}" aria-label="자이로 ${l}"${has ? '' : ' disabled'}><span class="knob"></span></button>`).join('');
+    el.querySelectorAll('.glInv .switch').forEach(b => { b.onclick = () => { Settings.set(b.dataset.k, !Settings.get(b.dataset.k)); labShow(true); }; });
     el.querySelector('.glRows').innerHTML = rows.map(([k, l, mn, mx]) => `<label class="glRow"><span>${l}</span><input type="range" min="${mn}" max="${mx}" step="0.1" value="${Settings.get(k) || 1}" data-k="${k}"><b>${(+(Settings.get(k) || 1)).toFixed(1)}×</b></label>`).join('');
     el.querySelectorAll('input[type=range]').forEach(inp => { inp.oninput = () => { inp.nextElementSibling.textContent = (+inp.value).toFixed(1) + '×'; Settings.set(inp.dataset.k, +inp.value); }; });
   }

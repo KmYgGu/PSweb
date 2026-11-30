@@ -39,6 +39,8 @@ const DirectPlay = (() => {
     { key: 'gyro', label: '자이로 시점 (모바일 직접 플레이)', type: 'toggle', def: false, request: requestGyro,
       desc: (v, set) => set ? (v ? '휴대폰을 좌우로 돌리면 시점이 돌아가요.' : '시점은 자동으로 상대를 따라가요.') : '아직 고르지 않았어요. 처음 직접 플레이할 때 물어봐요.' },
     { key: 'gyroSens', label: '자이로 감도', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
+    { key: 'gyroInvX', label: '자이로 좌우 반전', type: 'toggle', def: false, desc: '휴대폰을 돌린 반대쪽으로 시점이 돌면 켜세요.' },
+    { key: 'gyroInvY', label: '자이로 위아래 반전', type: 'toggle', def: false, desc: '휴대폰을 기울인 반대쪽으로 위아래가 움직이면 켜세요.' },
     { key: 'dragSens', label: '화면 끌기 감도 (모바일 직접 플레이)', type: 'range', def: 1, min: 0.4, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
     { key: 'steerMode', label: '조작 방식: 직접 조작 (직접 플레이)', type: 'toggle', def: false, desc: v => v ? '직접 조작: PC는 WASD·방향키, 모바일은 화면 왼쪽 아래를 누르면 생기는 조이패드로 캐릭터를 직접 움직여요.' : '편한 조작: 캐릭터가 알아서 달리고, 클릭·탭으로 방향만 반대로 바꿔요. 켜면 직접 조작.' },
     { key: 'mouseSens', label: '마우스 감도 (PC 직접 플레이)', type: 'range', def: 1, min: 0.3, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
@@ -164,7 +166,7 @@ const DirectPlay = (() => {
   addEventListener('deviceorientation', e => {
     if (e.beta == null) return; S.ori = { b: e.beta, g: e.gamma || 0 }; S.gyroSeen = now();
     if (!gyroOn() || now() - S.motionT < 1 || e.alpha == null || now() - S.gyroT0 < 0.6) { S.prevAlpha = e.alpha; return; }
-    if (S.prevAlpha != null) { const d = wrap((e.alpha - S.prevAlpha) * Math.PI / 180); if (Math.abs(d) > 0.002 && Math.abs(d) < 0.6) { S.inYaw -= d * (Settings.get('gyroSens') || 1); if (Math.abs(d) > 0.01) S.lastInp = now(); } }
+    if (S.prevAlpha != null) { const d = wrap((e.alpha - S.prevAlpha) * Math.PI / 180); if (Math.abs(d) > 0.002 && Math.abs(d) < 0.6) { S.inYaw -= d * (Settings.get('gyroSens') || 1) * (Settings.get('gyroInvX') ? -1 : 1); if (Math.abs(d) > 0.01) S.lastInp = now(); } }
     S.prevAlpha = e.alpha;
   });
   let motionPrev = 0;
@@ -179,9 +181,9 @@ const DirectPlay = (() => {
     const G = S.gcal; // 기준값: 켠 뒤(전투 시작·설정 켜기) 0.6초 동안 가만히 있을 때의 값(센서 치우침)을 모아 빼 줌 → 가만히 든 폰이 저절로 돌지 않게
     if (t - S.gyroT0 < 0.6) { if (Math.abs(rate) < 10 && Math.abs(pr) < 10) { G.n++; G.y += rate; G.p += pr; } return; }
     if (G.n) { rate -= G.y / G.n; pr -= G.p / G.n; }
-    if (Math.abs(pr) >= 6) { S.inPitch += pr * Math.PI / 180 * dt * (Settings.get('gyroSens') || 1) * 0.8; if (Math.abs(pr) > 14) S.lastInp = t; }
+    if (Math.abs(pr) >= 6) { S.inPitch += pr * Math.PI / 180 * dt * (Settings.get('gyroSens') || 1) * 0.8 * (Settings.get('gyroInvY') ? -1 : 1); if (Math.abs(pr) > 14) S.lastInp = t; }
     if (Math.abs(rate) < 4) return; // 손떨림
-    S.inYaw -= rate * Math.PI / 180 * dt * (Settings.get('gyroSens') || 1);
+    S.inYaw -= rate * Math.PI / 180 * dt * (Settings.get('gyroSens') || 1) * (Settings.get('gyroInvX') ? -1 : 1); // gyroInvX·Y: 설정의 반전
     if (Math.abs(rate) > 12) S.lastInp = t;
   });
 

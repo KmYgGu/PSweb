@@ -478,7 +478,7 @@ class Battle {
     const e = this.enemy(u);
     if (this.over) { u.moving = false; return; }
     this.updateStatuses(u, dt);
-    if (this.noCombat && u.team !== 0) { u.moving = false; return; } // 연습: 상대는 가만히 (스킬·공격·이동 없음)
+    if (this.noCombat && !(u.manual && u.steer != null)) { u.moving = false; return; } // 연습(자이로 시험장): 모두 가만히 (스킬·공격·이동 없음). 직접 조작으로 누를 때만 내 캐릭터가 움직임
     if (u.dead) return;
     u.atkT -= dt; u.bumpT = (u.bumpT || 0) - dt; const cdr = dt * u.mult('cdRate'); for (let i = 0; i < u.skillT.length; i++) u.skillT[i] -= cdr; // cdRate: 쿨타임 감소 속도 (성직자 기도)
     const noAct = u.blocked('blocksAct'), noMove = u.blocked('blocksMove');

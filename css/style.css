@@ -255,9 +255,9 @@ img { image-rendering: pixelated; }
 .modesel .swtitle { color: #cfd6e6; }
 .modesel.on .swtitle { color: #ffd66b; }
 .modesel .switch, .setrow .switch, #gyroLab .switch { position: relative; flex: none; width: 48px; height: 28px; padding: 0; border-radius: 14px; background: #252a38; border: 1px solid #4a5268; cursor: pointer; -webkit-touch-callout: none; }
-.modesel .switch .knob, .setrow .switch, #gyroLab .switch .knob { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #ffd66b; box-shadow: 0 1px 2px rgba(0,0,0,.45); transition: left .16s ease; pointer-events: none; }
-.modesel .switch.on, .setrow .switch, #gyroLab .switch.on { background: #3a3420; border-color: #ffd66b; }
-.modesel .switch.on .knob, .setrow .switch, #gyroLab .switch.on .knob { left: 22px; }
+.modesel .switch .knob, .setrow .switch .knob, #gyroLab .switch .knob { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #ffd66b; box-shadow: 0 1px 2px rgba(0,0,0,.45); transition: left .16s ease; pointer-events: none; }
+.modesel .switch.on, .setrow .switch.on, #gyroLab .switch.on { background: #3a3420; border-color: #ffd66b; }
+.modesel .switch.on .knob, .setrow .switch.on .knob, #gyroLab .switch.on .knob { left: 22px; }
 #stageSel > .vsline { margin-bottom: 6px; }
 #stageSel > .modesel { width: 100%; margin: 0 0 8px; cursor: pointer; }
 #modeTip { position: absolute; z-index: 15; max-width: 328px; width: max-content; padding: 8px 10px 9px; border-radius: 8px; background: #161822; border: 1px solid #ffd66b; color: #eef0f6; font-size: 12px; line-height: 1.45; word-break: keep-all; overflow-wrap: break-word; box-shadow: 0 4px 14px rgba(0,0,0,.5); visibility: hidden; pointer-events: none; left: 0; top: 0; -webkit-touch-callout: none; }
@@ -457,3 +457,6 @@ button:not(:disabled):active { transform: translateY(1px); box-shadow: none !imp
 #gyroLab .glRow b { width: 34px; text-align: right; font-weight: normal; color: #dfe3f0; font-variant-numeric: tabular-nums; }
 #gyroLab button.glExit, #gyroLab button.glReset { height: 26px; padding: 0 10px; border-radius: 5px; background: #3a4058; color: #eef0f6; font-size: 12px; box-shadow: 0 2px 0 #14151f; }
 #gyroLab .glGyro:disabled { opacity: .4; }
+#gyroLab .glInv span { width: auto; }
+#gyroLab .glInv .switch { margin-right: 8px; }
+#gyroLab .switch:disabled { opacity: .4; }
