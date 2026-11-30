@@ -1,9 +1,9 @@
 /**
  * 퐁 — 물풍선 공병 (오리지널 캐릭터: 하늘색 우비·노란 고글·물탱크 배낭을 멘 개구리 소년). 바둑판 칸에 맞춰 물폭탄을 놓는 캐릭터
- *  1. 물폭탄 설치 : 서 있는 칸에 물폭탄 → 4초 뒤 상하좌우로만 물줄기(칸 단위, 처음 2칸). 처음엔 1개만, 아이템으로 최대 6개
+ *  1. 물폭탄 설치 : 서 있는 칸에 물폭탄 → 4초 뒤 상하좌우로만 물줄기(칸 단위, 처음 3칸). 처음엔 2개, 아이템으로 최대 6개
  *                   물줄기에 다른 물폭탄이 있으면 남은 시간과 상관없이 같이 터짐(퐁끼리도). 퐁도 맞음. 물폭탄은 오브젝트 → 캐릭터가 못 지나감
  *                   (놓을 때 그 칸에 서 있던 캐릭터는 벗어날 때까지 통과)
- *  2. 보급 비행기 : 일정 시간마다 왼쪽 또는 오른쪽에서 비행기 → 아이템 투하 (누구나 주움)
+ *  2. 보급 비행기 : 7초마다 왼쪽 또는 오른쪽에서 비행기 → 아이템 투하 (누구나 주움). 바닥의 아이템은 물줄기에 닿으면 사라짐
  *                   물폭탄(퐁: 최대 개수 +1 / 다른 캐릭터: 무작위 스킬 하나 쿨타임 초기화) · 물약(퐁: 물줄기 +1칸 / 다른 캐릭터: 공격력 조금 증가) · 롤러스케이트(이동 속도 조금 증가)
  *  3. 밀어 차기 : (자동) 퐁이 가는 곳에 물폭탄이 있으면 상하좌우 중 가까운 방향으로 무언가에 부딪힐 때까지 참. 밀리는 중에도 터질 수 있음
  *  4. 글러브   : (자동) 밀어 차기를 못 쓸 때 스킬을 쓸 수 있는 상황이면 물폭탄을 가까운 방향으로 5칸 던짐. 날아가는 중엔 안 터지고 땅에 닿아야 터짐.
@@ -26,7 +26,7 @@
   const isP = u => !!(u && u.def && u.def.id === ID);
   const held = b => !!(window.BSB_HELD && window.BSB_HELD(b));
   const P0 = b => b.pong || (b.pong = { bombs: [], streams: [], items: [], planes: [], nid: 0 });
-  const PG = u => u.pg || (u.pg = { max: 1, range: D.bomb.range, sk: 0 });
+  const PG = u => u.pg || (u.pg = { max: 2, range: D.bomb.range, sk: 0 });
   const slotOf = (u, id) => u.skills.findIndex(s => s.id === id);
   const canAct = u => !u.dead && !u.blocked('blocksAct') && !u.blocked('blocksSkill') && !u.status('pgBubble');
   const mod = (a, n) => ((a % n) + n) % n;
@@ -77,6 +77,9 @@
     for (const o of b.u.slice()) { if (o.dead || o.airborne || o.hidden || S.hit.has(o)) continue; const hw = CS * 0.5 + o.pad * 0.5;
       const inH = Math.abs(o.y - S.y) < hw && o.x >= S.x - (L1 + 0.5) * CS && o.x <= S.x + (R1 + 0.5) * CS, inV = Math.abs(o.x - S.x) < hw && o.y >= S.y - (U1 + 0.5) * CS && o.y <= S.y + (D1 + 0.5) * CS;
       if (!inH && !inV) continue; S.hit.add(o); waterHit(b, S.owner, o); if (b.over) return; }
+    for (const it of P0(b).items) { if (it.done || it.t < it.fall) continue; // 바닥에 떨어진 아이템은 물줄기에 쓸려 사라짐
+      const inH = Math.abs(it.y - S.y) < CS * 0.5 && it.x >= S.x - (L1 + 0.5) * CS && it.x <= S.x + (R1 + 0.5) * CS, inV = Math.abs(it.x - S.x) < CS * 0.5 && it.y >= S.y - (U1 + 0.5) * CS && it.y <= S.y + (D1 + 0.5) * CS;
+      if (inH || inV) { it.done = true; b.sparks(it.x, it.y - 12, WATER2, 6, 120); b.stats.pgItemLost = (b.stats.pgItemLost || 0) + 1; } }
   }
   function waterHit(b, src, o) {
     if (o.status('pgBubble')) return; const s = src && !src.dead ? src : o;
@@ -183,13 +186,13 @@
   }
 
   // ---------- 스킬 ----------
-  SKILLS.pgBomb = { desc: '서 있는 칸에 물폭탄을 놓습니다. 4초 뒤 상하좌우로만 물줄기(처음 2칸)가 뻗어 닿은 캐릭터(퐁 포함)에게 ATK×1.5 피해. 처음엔 1개만, 아이템으로 최대 6개까지 놓을 수 있습니다. 물줄기에 다른 물폭탄이 있으면 남은 시간과 상관없이 같이 터집니다. 물폭탄은 오브젝트라 캐릭터가 지나갈 수 없습니다.',
+  SKILLS.pgBomb = { desc: '서 있는 칸에 물폭탄을 놓습니다. 4초 뒤 상하좌우로만 물줄기(처음 3칸)가 뻗어 닿은 캐릭터(퐁 포함)에게 ATK×1.5 피해. 처음엔 2개, 아이템으로 최대 6개까지 놓을 수 있습니다. 물줄기에 다른 물폭탄이 있으면 남은 시간과 상관없이 같이 터집니다. 물폭탄은 오브젝트라 캐릭터가 지나갈 수 없습니다.',
     canUse(u, e, d, b) { if (!e || e.dead) return false; const L = P0(b), n = L.bombs.filter(B => !B.dead && B.owner === u).length; if (n >= PG(u).max) return false;
       const c = cellOf(b, u.x, u.y); if (cellBlocked(b, c.i, c.j) || bombAt(b, c.i, c.j)) return false;
       const ce = cellOf(b, e.x, e.y), line = (ce.i === c.i && Math.abs(ce.j - c.j) <= PG(u).range + 1) || (ce.j === c.j && Math.abs(ce.i - c.i) <= PG(u).range + 1);
       return line || d < 120 || Math.random() < 0.004; },
     use(u, e, b) { if (placeBomb(b, u)) b.text(u.x, u.y - 60, '퐁!', WATER2, 9); } };
-  SKILLS.pgPlane = { desc: '일정 시간마다 왼쪽 또는 오른쪽에서 보급 비행기가 날아와 아이템 2개를 떨어뜨립니다(누구나 주움). 물폭탄: 퐁은 최대 개수 +1, 다른 캐릭터는 무작위 스킬 하나 쿨타임 초기화. 물약: 퐁은 물줄기 +1칸, 다른 캐릭터는 공격력 ×1.06. 롤러스케이트: 이동 속도 +18.',
+  SKILLS.pgPlane = { desc: '7초마다 왼쪽 또는 오른쪽에서 보급 비행기가 날아와 아이템 2개를 떨어뜨립니다(누구나 주움, 물줄기에 닿으면 사라짐). 물폭탄: 퐁은 최대 개수 +1, 다른 캐릭터는 무작위 스킬 하나 쿨타임 초기화. 물약: 퐁은 물줄기 +1칸, 다른 캐릭터는 공격력 ×1.06. 롤러스케이트: 이동 속도 +18.',
     canUse: (u, e, d, b) => b.time > 4 && P0(b).items.length < D.plane.maxItems, use(u, e, b) { spawnPlane(b); } };
   SKILLS.pgKick = { desc: '(자동) 퐁이 가는 곳에 물폭탄이 있으면, 상하좌우 중 가까운 방향으로 무언가(벽·건물·물폭탄·캐릭터)에 부딪힐 때까지 쭉 찹니다. 밀리는 중에도 터질 수 있습니다.', canUse: () => false, use() {} };
   SKILLS.pgGlove = { desc: '(자동) 밀어 차기를 못 쓸 때 스킬을 쓸 수 있는 상황에서 물폭탄에 닿으면, 상하좌우 중 가까운 방향으로 5칸 던집니다. 날아가는 중엔 터지지 않고 땅에 닿아야 터집니다. 벽까지 5칸이 안 되면 반대쪽 끝에서 남은 칸만큼 날아옵니다.', canUse: () => false, use() {} };
@@ -280,7 +283,7 @@
     resist: { fire: 0.8, elec: 1.2 },
     skills: [
       { id: 'pgBomb', name: '물폭탄 설치', cd: 0.6 },
-      { id: 'pgPlane', name: '보급 비행기 등장', cd: 11 },
+      { id: 'pgPlane', name: '보급 비행기 등장', cd: 7 },
       { id: 'pgKick', name: '밀어 차기', cd: 2.5 },
       { id: 'pgGlove', name: '글러브', cd: 4 },
       { id: 'pgBubble', name: '보글보글', cd: 0 },
