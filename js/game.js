@@ -1279,7 +1279,6 @@ class Battle {
       const color = crit ? '#ffe27a' : (ELEMENT_DEFS[o.element] || {}).color || o.color || '#ffd9c8';
       this.impact(tgt.x, tgt.y - 20 - this.airZ(tgt), a, color, tier, o.element, o.viaProj ? 'ranged' : o.delivery);
       tgt.recoil = { t: 0, dur: tier ? 0.23 : 0.16, strength: tier ? 0.16 : 0.08, dir: Math.cos(a) >= 0 ? 1 : -1 };
-      if (tier === 2 && !tgt.airborne && !this.airZ(tgt)) { const D = this._decals || (this._decals = []); D.push({ x: tgt.x, y: tgt.y + 1, t: this.visualTime, fire: o.element === 'fire', seed: (Math.round(tgt.x) * 73856093 ^ Math.round(tgt.y) * 19349663) >>> 0 }); if (D.length > 14) D.shift(); } // 바닥 흔적: 큰 타격 자리에 금·그을음 (화면 전용, 난수 없음)
       if (!damageNumber.hits) { damageNumber.impact = tier + 1; damageNumber.dx = Math.cos(a) * (tier ? 14 : 7); } else damageNumber.impact = Math.max(damageNumber.impact || 0, tier + 1);
     }
     playSfx(big ? 'big' : crit ? 'crit' : (o.viaProj || o.delivery === 'ranged') ? 'projHit' : 'melee', { element: o.element, dmg, crit });
@@ -1422,14 +1421,14 @@ class Battle {
 
 /* ---------- 렌더링 ---------- */
 const Render = (() => {
-  const floors = {};
-  function makeFloor(stageId = 'arena') {
+  const floors = {}, floorsRaw = {}; // floorsRaw: 직접 플레이 3D 용 (경기장 칸으로 자르지 않은 바닥)
+  function makeFloor(stageId = 'arena', clip = true) { // clip: 바닥 그림을 경기장 칸 안으로 자름 (일반 화면). 직접 플레이 3D 는 바닥 평면이 벽 밖까지 보여서 자르지 않은 판을 씀
     const st = STAGE_DEFS[stageId] || STAGE_DEFS.arena;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d');
     x.fillStyle = '#1e2130'; x.fillRect(0, 0, W, H);
     const T = 24;
-    x.save(); x.beginPath(); x.rect(AR.x, AR.y, AR.w, AR.h); x.clip(); // 바닥(기본 타일·스테이지 바닥)은 경기장 안에만 그림: 24px 타일 18줄 = 432px 가 경기장 높이 410px 을 넘어 아래 벽 밖으로 삐져나와, 어느 스테이지든 아래쪽에 기본 바닥 띠가 보이던 문제
+    x.save(); if (clip) { x.beginPath(); x.rect(AR.x, AR.y, AR.w, AR.h); x.clip(); } // 바닥(기본 타일·스테이지 바닥)은 경기장 안에만 그림: 24px 타일 18줄 = 432px 가 경기장 높이 410px 을 넘어 아래 벽 밖으로 삐져나와, 어느 스테이지든 아래쪽에 기본 바닥 띠가 보이던 문제
     for (let j = 0; j * T < AR.h; j++) for (let i = 0; i * T < AR.w; i++) {
       const px = AR.x + i * T, py = AR.y + j * T;
       x.fillStyle = (i + j) % 2 ? '#3f4c45' : '#44524a';
@@ -1782,13 +1781,6 @@ const Render = (() => {
       ctx.beginPath(); ctx.ellipse(x, y + 2, 16 * sk * zs, 6 * sk * zs, 0, 0, 6.28); ctx.stroke();
     }
     if (!F && !u.dead && !b._topPass && !b._v3dStand) {
-      if (u.boost > 0.12 && u.moving) { // 충돌 가속 속도선: 가속(최대 +45%)이 남은 동안 진행 반대쪽으로 짧은 선 3줄 (화면 전용)
-        const c = Math.cos(u.dir), sn = Math.sin(u.dir), k = Math.min(1, u.boost / 0.45), len = 8 + 16 * k;
-        ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
-        for (let i = -1; i <= 1; i++) { const ox = -sn * i * 7, oy = c * i * 5, bx = x - c * (12 + Math.abs(i) * 3) + ox, by = y - 18 - z - sn * (12 + Math.abs(i) * 3) + oy;
-          ctx.globalAlpha = (i ? 0.3 : 0.5) * k * alpha; ctx.lineWidth = i ? 1 : 1.5; ctx.beginPath(); ctx.moveTo(Math.round(bx), Math.round(by)); ctx.lineTo(Math.round(bx - c * len), Math.round(by - sn * len)); ctx.stroke(); }
-        ctx.restore();
-      }
       const dodging = (u.action && u.action.type === 'arRoll') || u.jkSpin != null || (u.def.id === 'dio' && u.air && u.air.fling); // 회피 동작: 구르기·스텝·몽키 점프
       if (dodging && b.visualTime - (u._ghT ?? -9) >= 0.05) { u._ghT = b.visualTime; (b._ghosts || (b._ghosts = [])).push({ x, y: y - z, s, sx, zk, fr: 0, t: b.visualTime, col: u.team ? '#ffb0b0' : '#a8ccff' }); }
     }
@@ -2547,21 +2539,6 @@ const Render = (() => {
   }
   // o.v3d: 직접 플레이 모드의 바닥 그림 (js/direct.js 가 원근으로 눕혀 그림). 캐릭터·기본 건물·글자·K.O.·줌/흔들림은 빼고 그림 (3D 쪽에서 따로)
   let vigC = null, tenseC = null;
-  function drawDecals(ctx, b) { // 큰 타격 자리의 바닥 흔적: 금(보통) / 그을음(화염). 2초 유지 후 1초에 걸쳐 사라짐. 모양은 좌표 해시로 고정 (난수 없음)
-    const D = b._decals; if (!D || !D.length) return;
-    for (let i = D.length - 1; i >= 0; i--) if (b.visualTime - D[i].t > 3) D.splice(i, 1);
-    ctx.save();
-    for (const d of D) {
-      const age = b.visualTime - d.t, a = age < 2 ? 1 : 1 - (age - 2), grow = Math.min(1, age / 0.08); let h = d.seed;
-      const R = () => { h = (Math.imul(h ^ (h >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return h / 4294967296; };
-      ctx.globalAlpha = a * (d.fire ? 0.5 : 0.3); ctx.fillStyle = d.fire ? '#1a0e08' : '#000';
-      ctx.beginPath(); ctx.ellipse(d.x, d.y, 18 * grow, 7 * grow, 0, 0, 6.28); ctx.fill();
-      ctx.globalAlpha = a * 0.8; ctx.strokeStyle = d.fire ? '#2a1408' : '#0e0c14'; ctx.lineWidth = 1.5;
-      for (let k = 0; k < 6; k++) { const ang = (k / 6) * 6.28 + R() * 0.8, len = (14 + R() * 12) * grow; let px = d.x, py = d.y; ctx.beginPath(); ctx.moveTo(px, py);
-        for (let j = 1; j <= 3; j++) { const r = len * j / 3, w = (R() - 0.5) * 0.6; px = d.x + Math.cos(ang + w) * r; py = d.y + Math.sin(ang + w) * r * 0.5; ctx.lineTo(Math.round(px), Math.round(py)); } ctx.stroke(); }
-    }
-    ctx.restore();
-  }
   function drawWallHits(ctx, b) { // 벽 반응: 부딪힌 벽 칸이 0.3초 번쩍 + 부스러기 3개가 떨어짐 (화면 전용)
     const W = b._wallHits; if (!W || !W.length) return;
     for (let i = W.length - 1; i >= 0; i--) if (b.visualTime - W[i].t > 0.3) W.splice(i, 1);
@@ -2611,7 +2588,8 @@ const Render = (() => {
     if (!floors[sid]) floors[sid] = makeFloor(sid);
     ctx.imageSmoothingEnabled = false;
     if (!b) { ctx.drawImage(floors[sid], 0, 0); return; }
-    const fb = V && o.floorBase && !b.cam ? o.floorBase(floors[sid]) : false; // 직접 플레이: 바닥 바탕(채우기+바닥 그림)을 미리 그려 둔 캔버스로 한 번에 (js/direct.js)
+    const FL = V ? (floorsRaw[sid] || (floorsRaw[sid] = makeFloor(sid, false))) : floors[sid]; // 3D 는 자르지 않은 바닥
+    const fb = V && o.floorBase && !b.cam ? o.floorBase(FL) : false; // 직접 플레이: 바닥 바탕(채우기+바닥 그림)을 미리 그려 둔 캔버스로 한 번에 (js/direct.js)
     if (!fb) { ctx.fillStyle = '#14121c'; ctx.fillRect(0, 0, W, H); }
     ctx.save(); // 공용 카메라: 바닥/스테이지/유닛/이펙트 모두 동일 변환 (UI는 DOM)
     if (b.zoom && !V) { // 짧은 줌 펄스
@@ -2620,10 +2598,9 @@ const Render = (() => {
     }
     b._shk = [0, 0]; if (b.shakeT > 0 && !V) { const k = b.shakeT / 0.18 * b.shakeA; b._shk = [Math.round(rand(-k, k)), Math.round(rand(-k, k))]; ctx.translate(b._shk[0], b._shk[1]); }
     if (b.cam) { ctx.scale(b.cam.k, b.cam.k); ctx.translate(-b.cam.x, -b.cam.y); } // 탈출맵 카메라 (js/escape.js, 일반 전투엔 없음)
-    if (!b.cam && !fb) ctx.drawImage(floors[sid], 0, 0);
+    if (!b.cam && !fb) ctx.drawImage(FL, 0, 0);
     for (const h of STAGE_HOOKS) h.drawUnder && h.drawUnder(ctx, b);
     if (!V && !b.cam) ctx.drawImage(vignette(), AR.x, AR.y); // 경기장 대비: 바닥 가장자리만 어둡게 (캐릭터·이펙트는 이 위에 그려짐)
-    if (!V) drawDecals(ctx, b); // 바닥 흔적
     if (!V && !b.cam) drawWallHits(ctx, b); // 벽 반응
     for (const f of b.fx) drawFx(ctx, f, 0);
     for (const f of b.visualFx) drawFx(ctx, f, 0);
