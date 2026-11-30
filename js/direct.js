@@ -35,10 +35,12 @@ const DirectPlay = (() => {
     if (!reqs.length) return Promise.resolve(hasGyroApi());
     return Promise.all(reqs.map(p => Promise.resolve(p).catch(() => 'denied'))).then(r => r.every(x => x === 'granted'));
   }
+  if (Settings.has('gyroSens') && !Settings.has('gyroSensX')) { const v = Settings.get('gyroSens'); Settings.set('gyroSensX', v); Settings.set('gyroSensY', v); } // 예전 하나짜리 감도 → 좌우·위아래로 옮김
   Settings.define([
     { key: 'gyro', label: '자이로 시점 (모바일 직접 플레이)', type: 'toggle', def: false, request: requestGyro,
       desc: (v, set) => set ? (v ? '휴대폰을 좌우로 돌리면 시점이 돌아가요.' : '시점은 자동으로 상대를 따라가요.') : '아직 고르지 않았어요. 처음 직접 플레이할 때 물어봐요.' },
-    { key: 'gyroSens', label: '자이로 감도', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
+    { key: 'gyroSensX', label: '자이로 감도 (좌우)', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
+    { key: 'gyroSensY', label: '자이로 감도 (위아래)', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
     { key: 'gyroInvX', label: '자이로 좌우 반전', type: 'toggle', def: false, desc: '휴대폰을 돌린 반대쪽으로 시점이 돌면 켜세요.' },
     { key: 'gyroInvY', label: '자이로 위아래 반전', type: 'toggle', def: false, desc: '휴대폰을 기울인 반대쪽으로 위아래가 움직이면 켜세요.' },
     { key: 'dragSens', label: '화면 끌기 감도 (모바일 직접 플레이)', type: 'range', def: 1, min: 0.4, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
@@ -64,7 +66,7 @@ const DirectPlay = (() => {
   }
   const $ = s => document.querySelector(s);
   const stageEl = () => $('#stage');
-  const UI_SEL = '#bottom, button, a, input, label, #result, #fullLog, #settings, #tut, #gyroLab, .dpPop, #rpCtl, #rpBar, #rpSave, #vidDlg, #vidRec';
+  const UI_SEL = '#bottom, button, a, input, label, #result, #fullLog, #settings, #tut, #gyroLab, #gyroTut, .dpPop, #rpCtl, #rpBar, #rpSave, #vidDlg, #vidRec';
 
   function supported(b) { return !!(b && !b.escape && (!b.cam || b._bsbCam || b._dgCam) && !EXCLUDE.has(b.stageId)); } /* _dgCam: 피구 2D 카메라 (직접 플레이면 main.js 가 끔) */ // _bsbCam: 야구장 2D 카메라 (직접 플레이면 main.js 가 끔)
   function player(b) { const dg = b.dg && b.dg.on ? b.dg : null; if (dg) { const ms = b.u.filter(u => u.team === 0 && !u.summon && !u.dgProxy), m0 = dg.man || ms.find(u => !ms.some(o => o.def.partner && o.def.partner.id === u.def.id)) || ms[0]; if (m0) return m0; } /* 듀오: 파트너가 아닌 쪽 (브로리) */ /* 피구: 1P 주인공 고정 (아웃 → 외야 분신 위치) */ const m = b.u.filter(u => u.team === 0 && !u.summon); return m.filter(u => !u.dead).pop() || m[m.length - 1] || b.u[0]; }
@@ -176,10 +178,10 @@ const DirectPlay = (() => {
     if (!gyroOn() || now() - S.gyroT0 < 0.3) { S.gN = null; return; }
     const base = Settings.get('gyroBase');
     if (!S.gN) { S.gN = { h0: o.h, e0: typeof base === 'number' ? base : o.e, ly: 0, lp: 0 }; } // 기준 자세
-    const N = S.gN, k = Settings.get('gyroSens') || 1, ix = Settings.get('gyroInvX') ? -1 : 1, iy = Settings.get('gyroInvY') ? -1 : 1;
-    const ty = wrap((o.h - N.h0) * Math.PI / 180) * k * ix, tp = (o.e - N.e0) * Math.PI / 180 * k * iy; // 기준에서 오른쪽으로 돌린 각 · 위로 든 각
+    const N = S.gN, kx = Settings.get('gyroSensX') || 1, ky = Settings.get('gyroSensY') || 1, ix = Settings.get('gyroInvX') ? -1 : 1, iy = Settings.get('gyroInvY') ? -1 : 1;
+    const ty = wrap((o.h - N.h0) * Math.PI / 180) * kx * ix, tp = (o.e - N.e0) * Math.PI / 180 * ky * iy; // 기준에서 오른쪽으로 돌린 각 · 위로 든 각
     const dy = wrap(ty - N.ly), dp = tp - N.lp; N.ly = ty; N.lp = tp;
-    if (Math.abs(dy) < 0.6) S.inYaw += dy; // 오른쪽으로 돌리면 오른쪽을 봄
+    if (Math.abs(dy) < 0.6) { S.inYaw += dy; S.gTurn = (S.gTurn || 0) + dy * 180 / Math.PI; } /* gTurn: 자이로로 돌린 시점 각(도) — 자이로 튜토리얼 */ // 오른쪽으로 돌리면 오른쪽을 봄
     if (Math.abs(dp) < 0.6) S.inPitch -= dp * 0.8; // 뒷면을 위로 들면 위를 봄 (위아래는 조금 덜 민감하게)
     if (Math.abs(dy) > 0.004 || Math.abs(dp) > 0.004) S.lastInp = now();
   });
@@ -196,9 +198,9 @@ const DirectPlay = (() => {
     const G = S.gcal; // 기준값: 켠 뒤(전투 시작·설정 켜기) 0.6초 동안 가만히 있을 때의 값(센서 치우침)을 모아 빼 줌 → 가만히 든 폰이 저절로 돌지 않게
     if (t - S.gyroT0 < 0.6) { if (Math.abs(rate) < 10 && Math.abs(pr) < 10) { G.n++; G.y += rate; G.p += pr; } return; }
     if (G.n) { rate -= G.y / G.n; pr -= G.p / G.n; }
-    if (Math.abs(pr) >= 6) { S.inPitch += pr * Math.PI / 180 * dt * (Settings.get('gyroSens') || 1) * 0.8 * (Settings.get('gyroInvY') ? -1 : 1); if (Math.abs(pr) > 14) S.lastInp = t; }
+    if (Math.abs(pr) >= 6) { S.inPitch += pr * Math.PI / 180 * dt * (Settings.get('gyroSensY') || 1) * 0.8 * (Settings.get('gyroInvY') ? -1 : 1); if (Math.abs(pr) > 14) S.lastInp = t; }
     if (Math.abs(rate) < 4) return; // 손떨림
-    S.inYaw -= rate * Math.PI / 180 * dt * (Settings.get('gyroSens') || 1) * (Settings.get('gyroInvX') ? -1 : 1); // gyroInvX·Y: 설정의 반전
+    S.inYaw -= rate * Math.PI / 180 * dt * (Settings.get('gyroSensX') || 1) * (Settings.get('gyroInvX') ? -1 : 1); // gyroInvX·Y: 설정의 반전
     if (Math.abs(rate) > 12) S.lastInp = t;
   });
 
@@ -227,7 +229,7 @@ const DirectPlay = (() => {
     S.keys = {}; S.joy = null; S.lastSteer = null; S.lastSteerT = 0; // 핸들 조종 초기화
     S.battle = b; S.init = false; S.userYaw = S.userPitch = S.inYaw = S.inPitch = 0; S.lastFlipT = -9; S.flipReq = false; S.flash = 0; S.looks = new WeakMap(); S.lockOn = null; S.rpView = !!view; S.touches.clear(); S.dragId = null; S.ov = 0; S.ovT = null; S.oY = S.oP = S.oH = S.oX = S.oY2 = null; S.zm = 1; S.slK = 1; S.slT = null;
     if (view) return;
-    if (touchDevice() && hasGyroApi() && !Settings.has('gyro')) askGyro();
+    if (touchDevice() && hasGyroApi() && !Settings.has('gyro') && !b.noCombat) askGyro(); /* 시험장은 자체 스위치가 있음 */
     else if (Settings.get('gyro') === true && typeof window.DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function' && now() - S.gyroSeen > 2) { // iOS: 권한을 이번 실행에서 다시 받아야 할 때
       setTimeout(() => { if (S.battle === b && now() - S.gyroSeen > 2 && !S.popup) popup('자이로 허용', '자이로 시점을 쓰려면 한 번 허용해 주세요.', '허용', '이번엔 끄기', () => { requestGyro().then(() => closePopup(), () => closePopup()); }, () => closePopup()); }, 600);
     }
@@ -1332,7 +1334,9 @@ const DirectPlay = (() => {
   }
   function fresh() { tex = lift = rest = base = null; tctx = lctx = rctx = bx = null; baseF = null; lo = lox = null; capC = capX = null; capK = ''; capR = null; for (const P of [bigPool, opool, ppool, pool, fpool, mpool]) P.length = 0; } // 녹화: 중간 캔버스 새로 만들기
   function relock() { setActive(true); if (S.mouseUser) lock(); } // 튜토리얼을 닫는 클릭 안에서 잠금 (main.js)
-  return { get mouseUser() { return !!S.mouseUser; }, gyro: { request: requestGyro, reset: () => gyroReset(), has: () => hasGyroApi() && phoneLike(), read: () => S.ori ? { ...S.ori } : null, setBase: () => { if (!S.ori || S.ori.e == null) return false; Settings.set('gyroBase', Math.round(S.ori.e * 10) / 10); gyroReset(); return true; } }, /* gyro: 자이로 시험장(main.js) */ supported, begin, relock, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
+  return { get mouseUser() { return !!S.mouseUser; }, gyro: { request: requestGyro, reset: () => gyroReset(), has: () => hasGyroApi() && phoneLike(), read: () => S.ori ? { ...S.ori } : null, setBase: () => { if (!S.ori || S.ori.e == null) return false; Settings.set('gyroBase', Math.round(S.ori.e * 10) / 10); gyroReset(); return true; },
+    closePopup: () => closePopup(), turn: () => S.gTurn || 0, turnReset: () => { S.gTurn = 0; }, /* 튜토리얼: 자이로로 돌린 시점 각(도) */
+    foeSeen: () => { const b = S.battle; if (!b || !S.view || !S.active) return false; const me = player(b), f = b.u.find(u => u.team !== me.team && !u.dead && !u.summon); if (!f) return false; const p = proj(f.x, f.y, 30); return !!p && Math.abs(p.x - W / 2) < W * 0.28; } }, /* 상대가 화면 가운데 쪽에 보이는지 */ /* gyro: 자이로 시험장(main.js) */ supported, begin, relock, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
     get aimPt() { if (!S.view) return null; const G = DGX(S.battle), q = G && S.dgBall != null ? G.ball3(S.battle)[S.dgBall] : null, p = q ? proj(q.x, q.y, (q.z || 0) + q.r) : null; return { x: W / 2, y: S.view.y + S.view.h * 0.45, lk: S.dgLk || null, ball: S.dgBall, bs: p ? { x: p.x, y: p.y } : null }; }, // 확인용 (읽기 전용)
     get dproj() { return S.dproj ? S.dproj.map(f => ({ ...f })) : null; }, // 피구 조준 후보 화면 좌표 (확인용, 읽기 전용)
     setQuality(lv) { Q.lv = Q.base = clamp(lv | 0, 0, 2); }, get quality() { return { lv: Q.lv, base: Q.base, ms: +Q.ms.toFixed(2) }; }, // setQuality: 확인용 // 확인용 (읽기 전용)

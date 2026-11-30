@@ -429,7 +429,7 @@
     const PA = opt.practice ? [pick[0] || CHARACTERS[0], pick[1] && pick[1] !== pick[0] ? pick[1] : CHARACTERS.find(c => c !== (pick[0] || CHARACTERS[0]))] : pick, SID = opt.practice ? 'arena' : stageId; // 연습(자이로 시험장): 기본 아레나
     seeded(() => { battle = new Battle(PA[0], PA[1], hooks, SID); if (em) ESCAPE.apply(battle, em); if (opt.practice) battle.noCombat = true; });
     const dpGo = (opt.practice || (!opt.replay && directMode)) && DP && DP.supported(battle); // 직접 플레이 (실전만, 리플레이·동영상은 일반 시점)
-    labShow(!!opt.practice);
+    gyroTutClose(); if (opt.practice && DP && DP.gyro) DP.gyro.closePopup(); /* 시험장은 자체 스위치·튜토리얼이 있으니 '자이로를 켤까요?' 창은 닫음 */ if (opt.practice && (opt.gyroTut || (Settings.get('gyro') === true && DP && DP.gyro && DP.gyro.has() && !gyroTutDone()))) { labShow(false); gyroTutStart(); } else labShow(!!opt.practice); // 자이로를 처음 쓰면 시험장에서 튜토리얼부터
     if (!opt.replay && !opt.practice) { REC.begin(battle, seed); if (em) REC.cur.escape = em; if (dpGo) REC.cur.direct = true; }
     if (dpGo) DP.begin(battle, undefined, !em && tutPending(stageId)); // 튜토리얼이 뜰 판이면 마우스 잠금은 창을 닫을 때
     if (opt.practice) $('#stageName').textContent = '🧭 자이로 시험장'; else $('#stageName').textContent = '🗺 ' + (STAGE_DEFS[stageId].short || STAGE_DEFS[stageId].name) + (battleMode === 'B' ? ' · B타입' : '') + (focusMode ? ' · 경기 집중' : '') + (directMode && DP && !em ? (DP.supported(battle) ? ' · 직접 플레이' : ' · 일반 시점') : ''); if (em) $('#stageName').textContent = '🚪 ' + em.name; // short: 하단 바용 짧은 이름. 탈출맵은 🚪 이름만 (교체 거부라 경기 집중 표기 불필요)
@@ -483,7 +483,7 @@
     const G = DP && DP.gyro, has = !!(G && G.has()), mob = isMobileUI();
     el.querySelector('.glNote').textContent = has ? '휴대폰을 돌려 보며 감도를 맞춰 보세요. 상대는 움직이지 않고 피해도 없어요.' : '이 기기에서는 자이로를 쓸 수 없어요 (휴대폰에서 시험해 보세요). 시점 감도는 여기서 맞출 수 있어요.';
     const sw = el.querySelector('.glGyro'), on2 = Settings.get('gyro') === true; sw.classList.toggle('on', on2); sw.disabled = !has; sw.setAttribute('aria-checked', on2 ? 'true' : 'false');
-    const rows = [['gyroSens', '자이로 감도', 0.4, 2.5], [mob ? 'dragSens' : 'mouseSens', mob ? '화면 끌기 감도' : '마우스 감도', mob ? 0.4 : 0.3, 3]];
+    const rows = [['gyroSensX', '자이로 좌우 감도', 0.4, 2.5], ['gyroSensY', '자이로 위아래 감도', 0.4, 2.5], [mob ? 'dragSens' : 'mouseSens', mob ? '화면 끌기 감도' : '마우스 감도', mob ? 0.4 : 0.3, 3]];
     const base = Settings.get('gyroBase'); el.querySelector('.glBaseV').textContent = typeof base === 'number' ? `저장된 기준 기울기: ${base.toFixed(1)}°` : '기준 기울기: 아직 없음 (켤 때 든 자세)';
     el.querySelector('.glInv').innerHTML = [['gyroInvX', '좌우 반전'], ['gyroInvY', '위아래 반전']].map(([k, l]) => `<span>${l}</span><button type="button" class="switch${Settings.get(k) ? ' on' : ''}" role="switch" data-k="${k}" aria-label="자이로 ${l}"${has ? '' : ' disabled'}><span class="knob"></span></button>`).join('');
     el.querySelectorAll('.glInv .switch').forEach(b => { b.onclick = () => { Settings.set(b.dataset.k, !Settings.get(b.dataset.k)); labShow(true); }; });
@@ -498,12 +498,50 @@
     $('#gyroLab').querySelector('.glBase').onclick = () => { const G = DP && DP.gyro; if (!G) return; if (G.setBase()) labShow(true); else $('#gyroLab').querySelector('.glNote').textContent = '자이로 값을 아직 못 받았어요. 자이로 시점을 켠 뒤 다시 눌러 주세요.'; };
     setInterval(() => { const el = $('#gyroLab'); if (!el || el.classList.contains('hidden') || !DP || !DP.gyro) return; const o = DP.gyro.read(); // 실시간 센서 값
       el.querySelector('.glLive').textContent = o ? `α ${o.a == null ? '-' : o.a.toFixed(1)} · β ${o.b.toFixed(1)} · γ ${o.g.toFixed(1)}  →  방위 ${o.h == null ? '-' : o.h.toFixed(0)}° · 위아래 ${o.e == null ? '-' : o.e.toFixed(1)}°` : '센서 값 없음'; }, 200);
-    $('#gyroLab').querySelector('.glExit').onclick = () => { labShow(false); $('#reselect').onclick(); };
+    $('#gyroLab').querySelector('.glExit').onclick = () => { labShow(false); gyroTutClose(); $('#reselect').onclick(); };
   }
+  // 자이로 튜토리얼: 자이로를 처음 켜면 자이로 시험장으로 와서 두 단계 (1. 편하게 잡고 기준 저장 2. 몸을 가로로 한 바퀴 돌려 다시 상대 보기). 그동안 시험장 패널은 숨김, 끝나면 시험장으로
+  const GT_TURN = 330; let gt = null;
+  function gyroTutDone() { try { return localStorage.getItem('psGyroTut') === '1'; } catch (e) { return false; } }
+  function gyroTutStart() { const el = $('#gyroTut'); if (!el) return; if (DP && DP.gyro) DP.gyro.closePopup(); gt = { step: 1, ok: 0 }; el.classList.remove('hidden'); gyroTutShow(); }
+  function gyroTutClose() { gt = null; const el = $('#gyroTut'); if (el) el.classList.add('hidden'); }
+  function gyroTutEnd(done) { if (done) try { localStorage.setItem('psGyroTut', '1'); } catch (e) {} gyroTutClose(); if (battle && battle.noCombat) labShow(true); }
+  function gyroTutShow() {
+    const el = $('#gyroTut'); if (!el || !gt) return; const G = DP && DP.gyro;
+    el.querySelector('.gtStep').textContent = gt.step === 3 ? '' : `${gt.step} / 2`;
+    const T = el.querySelector('.gtTitle'), X = el.querySelector('.gtText'), M = el.querySelector('.gtMain'), bar = el.querySelector('.gtBar');
+    M.classList.toggle('hidden', gt.step !== 1); el.querySelector('.gtSkip').classList.toggle('hidden', gt.step === 3); bar.classList.toggle('hidden', gt.step !== 2);
+    if (gt.step === 1) { T.textContent = '휴대폰을 편하게 잡아 주세요'; X.innerHTML = '게임할 때처럼 가장 편한 자세로 잡은 다음<br><b>지금 자세를 기준으로</b>를 눌러 주세요.'; M.textContent = '지금 자세를 기준으로'; }
+    else if (gt.step === 2) { T.textContent = '가로로 한 바퀴 돌아 보세요'; X.innerHTML = '휴대폰을 든 채 몸을 가로로 한 바퀴 돌려<br>다시 상대가 보이는지 확인해 주세요.'; }
+    else { T.textContent = '성공! 🎉'; X.innerHTML = '자이로 준비가 끝났어요.<br>시험장에서 감도를 더 맞출 수 있어요.'; }
+    gyroTutTick();
+  }
+  function gyroTutTick() {
+    const el = $('#gyroTut'); if (!el || !gt) return; const G = DP && DP.gyro; if (!G) return; const live = el.querySelector('.gtLive');
+    if (gt.step === 1) { const o = G.read(); live.textContent = o && o.e != null ? `지금 기울기 ${o.e.toFixed(1)}°` : '센서 값을 기다리는 중…'; return; }
+    if (gt.step !== 2) { live.textContent = ''; return; }
+    const deg = Math.abs(G.turn()), k = Math.min(1, deg / GT_TURN), seen = k >= 1 && G.foeSeen();
+    el.querySelector('.gtBar i').style.width = (k * 100).toFixed(0) + '%';
+    live.textContent = k < 1 ? `돌린 각도 ${Math.round(deg)}° / 360°` : seen ? '상대가 보여요!' : '거의 다 왔어요. 상대가 보이게 마저 돌려 주세요';
+    if (seen && ++gt.ok >= 3) { gt.step = 3; gyroTutShow(); setTimeout(() => { if (gt && gt.step === 3) gyroTutEnd(true); }, 1500); } else if (!seen) gt.ok = 0; // 잠깐 스친 것 말고 상대를 0.3초 이상 보면 성공
+  }
+  if ($('#gyroTut')) {
+    setInterval(gyroTutTick, 100);
+    $('#gyroTut').querySelector('.gtSkip').onclick = () => gyroTutEnd(true);
+    $('#gyroTut').querySelector('.gtMain').onclick = () => { const G = DP && DP.gyro; if (!G || !gt) return;
+      const go = () => { if (!G.setBase()) { $('#gyroTut').querySelector('.gtLive').textContent = '자이로 값을 아직 못 받았어요. 잠시 뒤 다시 눌러 주세요.'; return; } G.turnReset(); gt.step = 2; gyroTutShow(); };
+      if (Settings.get('gyro') === true) return go();
+      Promise.resolve(G.request()).then(ok => { if (!ok) { $('#gyroTut').querySelector('.gtLive').textContent = '자이로 권한을 받지 못했어요. 브라우저 설정에서 동작·방향 센서를 허용해 주세요.'; return; } Settings.set('gyro', true); setTimeout(go, 400); }, () => {}); };
+  }
+  function gyroTutGo() { // 자이로를 처음 켬 → 시험장으로 (이미 시험장이면 그 자리에서)
+    if (gt) return; if (typeof Settings.close === 'function') Settings.close();
+    if (battle && battle.noCombat && !battle.over) { labShow(false); gyroTutStart(); } else startBattle({ practice: true, gyroTut: true });
+  }
+  if (typeof Settings !== 'undefined') Settings.on((k, v) => { if (k === 'gyro' && v === true && !gyroTutDone() && DP && DP.gyro && DP.gyro.has()) setTimeout(gyroTutGo, 0); });
   if (typeof Settings !== 'undefined') Settings.define([{ key: 'gyroLab', label: '자이로 시험장', desc: '전투 없는 기본 경기장(직접 플레이 시점)에서 자이로와 시점 감도를 맞춰 봐요.', type: 'buttons',
     buttons: [{ label: '들어가기', onClick: () => { Settings.close(); startBattle({ practice: true }); } }] }]);
   if (typeof Settings !== 'undefined') Settings.define([{ key: 'tutReplay', label: '튜토리얼 다시 보기', desc: '직접 플레이 맵의 조작 설명을 다시 봅니다.', type: 'buttons',
-    buttons: [{ label: '농구장', onClick: () => tutOpenFor('basket') }, { label: '야구장', onClick: () => tutOpenFor('baseball') }] }]);
+    buttons: [{ label: '농구장', onClick: () => tutOpenFor('basket') }, { label: '야구장', onClick: () => tutOpenFor('baseball') }, { label: '자이로', onClick: () => { Settings.close(); startBattle({ practice: true, gyroTut: true }); } }] }]);
   if ($('#tut')) {
     $('#tut').querySelector('.tutNext').onclick = () => { if (tutPage < tutDef.pages.length - 1) { tutPage++; tutShow(); } else tutClose(); };
     $('#tut').querySelector('.tutPrev').onclick = () => { if (tutPage > 0) { tutPage--; tutShow(); } };

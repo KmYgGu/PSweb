@@ -463,3 +463,15 @@ button:not(:disabled):active { transform: translateY(1px); box-shadow: none !imp
 #gyroLab .glLive { font-size: 10px; color: #9ff0ff; font-variant-numeric: tabular-nums; }
 #gyroLab .glBaseV { width: auto !important; flex: 1 !important; font-size: 11px; color: #dfe3f0; }
 #gyroLab button.glBase { height: 26px; padding: 0 10px; border-radius: 5px; background: #ffd75e; color: #3a2e10; font-size: 12px; font-weight: bold; box-shadow: 0 2px 0 #14151f; }
+/* 자이로 튜토리얼 (main.js gyroTut*) — 아래쪽 카드, 화면 가운데는 비워 둠 (상대를 봐야 하니까) */
+#gyroTut { position: absolute; left: 0; right: 0; bottom: 12px; z-index: 26; display: flex; justify-content: center; pointer-events: none; }
+#gyroTut .gtCard { pointer-events: auto; width: 300px; max-width: calc(100% - 24px); background: rgba(38,42,60,.94); border: 3px solid #ffd75e; border-radius: 12px; padding: 10px 14px 12px; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.5); color: #eef0f6; }
+#gyroTut .gtStep { font-size: 11px; color: #aab0c8; }
+#gyroTut .gtTitle { display: block; font-size: 16px; color: #ffe27a; margin: 2px 0 6px; }
+#gyroTut .gtText { font-size: 12px; line-height: 1.5; margin: 0 0 6px; }
+#gyroTut .gtLive { font-size: 12px; color: #9ff0ff; min-height: 16px; font-variant-numeric: tabular-nums; }
+#gyroTut .gtBar { height: 8px; margin: 6px 4px 2px; border-radius: 4px; background: #14151f; overflow: hidden; }
+#gyroTut .gtBar i { display: block; height: 100%; width: 0; background: #ffd75e; transition: width .1s; }
+#gyroTut .gtRow { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+#gyroTut .gtRow button { height: 32px; padding: 0 12px; font-size: 13px; }
+#gyroTut .hidden { display: none !important; }
