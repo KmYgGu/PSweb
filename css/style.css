@@ -460,3 +460,6 @@ button:not(:disabled):active { transform: translateY(1px); box-shadow: none !imp
 #gyroLab .glInv span { width: auto; }
 #gyroLab .glInv .switch { margin-right: 8px; }
 #gyroLab .switch:disabled { opacity: .4; }
+#gyroLab .glLive { font-size: 10px; color: #9ff0ff; font-variant-numeric: tabular-nums; }
+#gyroLab .glBaseV { width: auto !important; flex: 1 !important; font-size: 11px; color: #dfe3f0; }
+#gyroLab button.glBase { height: 26px; padding: 0 10px; border-radius: 5px; background: #ffd75e; color: #3a2e10; font-size: 12px; font-weight: bold; box-shadow: 0 2px 0 #14151f; }

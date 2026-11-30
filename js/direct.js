@@ -163,14 +163,29 @@ const DirectPlay = (() => {
   }, true);
   addEventListener('blur', () => { S.space = false; });
   // 자이로: devicemotion 회전 속도를 지구 위쪽 축으로 투영 = 좌우로 돌린 만큼 (폰을 세우든 눕히든 같게). 회전 속도가 없으면 방위각(alpha) 차이로
+  // 기준 자세 방식: alpha·beta·gamma → 휴대폰 뒷면이 가리키는 방향(방위 h, 위아래 각 e, 도). 기준 자세(h0, e0)에서 벗어난 만큼 시점이 돌아감 → 기준 자세로 돌아오면 시점도 제자리
+  // e0 = 기기마다 저장한 '편하게 든 기울기'(설정 gyroBase, 자이로 시험장에서 저장), 없으면 처음 읽은 값. h0 = 켤 때·정면 맞추기 때의 방위 (나침반은 매번 다르므로 저장 안 함)
+  function oriDir(a, b, g) { // W3C 기기 좌표 → 지구 좌표(동·북·위)에서 뒷면 방향 [x, y, z]
+    const r = Math.PI / 180, ca = Math.cos(a * r), sa = Math.sin(a * r), cb = Math.cos(b * r), sb = Math.sin(b * r), cg = Math.cos(g * r), sg = Math.sin(g * r);
+    return [-ca * sg - sa * sb * cg, -sa * sg + ca * sb * cg, -cb * cg];
+  }
+  function oriHE(a, b, g) { const v = oriDir(a, b, g); return { h: Math.atan2(v[0], v[1]) * 180 / Math.PI, e: Math.asin(clamp(v[2], -1, 1)) * 180 / Math.PI }; }
   addEventListener('deviceorientation', e => {
-    if (e.beta == null) return; S.ori = { b: e.beta, g: e.gamma || 0 }; S.gyroSeen = now();
-    if (!gyroOn() || now() - S.motionT < 1 || e.alpha == null || now() - S.gyroT0 < 0.6) { S.prevAlpha = e.alpha; return; }
-    if (S.prevAlpha != null) { const d = wrap((e.alpha - S.prevAlpha) * Math.PI / 180); if (Math.abs(d) > 0.002 && Math.abs(d) < 0.6) { S.inYaw -= d * (Settings.get('gyroSens') || 1) * (Settings.get('gyroInvX') ? -1 : 1); if (Math.abs(d) > 0.01) S.lastInp = now(); } }
-    S.prevAlpha = e.alpha;
+    if (e.beta == null) return; S.ori = { a: e.alpha, b: e.beta, g: e.gamma || 0 }; S.gyroSeen = now();
+    if (e.alpha == null) return; const o = oriHE(e.alpha, e.beta, e.gamma || 0); S.ori.h = o.h; S.ori.e = o.e;
+    if (!gyroOn() || now() - S.gyroT0 < 0.3) { S.gN = null; return; }
+    const base = Settings.get('gyroBase');
+    if (!S.gN) { S.gN = { h0: o.h, e0: typeof base === 'number' ? base : o.e, ly: 0, lp: 0 }; } // 기준 자세
+    const N = S.gN, k = Settings.get('gyroSens') || 1, ix = Settings.get('gyroInvX') ? -1 : 1, iy = Settings.get('gyroInvY') ? -1 : 1;
+    const ty = wrap((o.h - N.h0) * Math.PI / 180) * k * ix, tp = (o.e - N.e0) * Math.PI / 180 * k * iy; // 기준에서 오른쪽으로 돌린 각 · 위로 든 각
+    const dy = wrap(ty - N.ly), dp = tp - N.lp; N.ly = ty; N.lp = tp;
+    if (Math.abs(dy) < 0.6) S.inYaw += dy; // 오른쪽으로 돌리면 오른쪽을 봄
+    if (Math.abs(dp) < 0.6) S.inPitch -= dp * 0.8; // 뒷면을 위로 들면 위를 봄 (위아래는 조금 덜 민감하게)
+    if (Math.abs(dy) > 0.004 || Math.abs(dp) > 0.004) S.lastInp = now();
   });
   let motionPrev = 0;
-  addEventListener('devicemotion', e => {
+  addEventListener('devicemotion', e => { // 예전 방식(회전 속도 누적)은 기준 자세 방식으로 바꿈 → 센서 확인만
+    S.gyroSeen = now(); if (true) return;
     const r = e.rotationRate; if (!r || r.alpha == null) return;
     const t = now(), dt = clamp(t - (motionPrev || t), 0, 0.1); motionPrev = t; S.motionT = t; S.gyroSeen = t;
     if (!gyroOn() || !dt) return;
@@ -205,7 +220,7 @@ const DirectPlay = (() => {
 
   // ---------- 전투 시작/상태 ----------
   function gyroOn() { return S.active && Settings.get('gyro') === true && phoneLike(); }
-  function gyroReset() { S.gyroT0 = now(); S.gcal = { n: 0, y: 0, p: 0 }; S.prevAlpha = null; }
+  function gyroReset() { S.gyroT0 = now(); S.gcal = { n: 0, y: 0, p: 0 }; S.prevAlpha = null; S.gN = null; S.userYaw = S.userPitch = 0; } // 정면 맞추기: 지금 방위를 기준으로, 시점도 기본으로
   Settings.on((k, v) => { if (k === 'gyro' && v) gyroReset(); });
   function begin(b, view, noLock) { // noLock: 튜토리얼 창이 먼저 뜨면 마우스 잠금을 미룸 (창을 닫을 때 relock) // main.js startBattle (실전, 직접 플레이 켜짐, 지원 스테이지). view: 리플레이 시점 전용 (카메라만, 자이로·입력 없음)
     if (!view) gyroReset();
@@ -1317,7 +1332,7 @@ const DirectPlay = (() => {
   }
   function fresh() { tex = lift = rest = base = null; tctx = lctx = rctx = bx = null; baseF = null; lo = lox = null; capC = capX = null; capK = ''; capR = null; for (const P of [bigPool, opool, ppool, pool, fpool, mpool]) P.length = 0; } // 녹화: 중간 캔버스 새로 만들기
   function relock() { setActive(true); if (S.mouseUser) lock(); } // 튜토리얼을 닫는 클릭 안에서 잠금 (main.js)
-  return { get mouseUser() { return !!S.mouseUser; }, gyro: { request: requestGyro, reset: () => gyroReset(), has: () => hasGyroApi() && phoneLike() }, /* gyro: 자이로 시험장(main.js) */ supported, begin, relock, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
+  return { get mouseUser() { return !!S.mouseUser; }, gyro: { request: requestGyro, reset: () => gyroReset(), has: () => hasGyroApi() && phoneLike(), read: () => S.ori ? { ...S.ori } : null, setBase: () => { if (!S.ori || S.ori.e == null) return false; Settings.set('gyroBase', Math.round(S.ori.e * 10) / 10); gyroReset(); return true; } }, /* gyro: 자이로 시험장(main.js) */ supported, begin, relock, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
     get aimPt() { if (!S.view) return null; const G = DGX(S.battle), q = G && S.dgBall != null ? G.ball3(S.battle)[S.dgBall] : null, p = q ? proj(q.x, q.y, (q.z || 0) + q.r) : null; return { x: W / 2, y: S.view.y + S.view.h * 0.45, lk: S.dgLk || null, ball: S.dgBall, bs: p ? { x: p.x, y: p.y } : null }; }, // 확인용 (읽기 전용)
     get dproj() { return S.dproj ? S.dproj.map(f => ({ ...f })) : null; }, // 피구 조준 후보 화면 좌표 (확인용, 읽기 전용)
     setQuality(lv) { Q.lv = Q.base = clamp(lv | 0, 0, 2); }, get quality() { return { lv: Q.lv, base: Q.base, ms: +Q.ms.toFixed(2) }; }, // setQuality: 확인용 // 확인용 (읽기 전용)

@@ -484,6 +484,7 @@
     el.querySelector('.glNote').textContent = has ? '휴대폰을 돌려 보며 감도를 맞춰 보세요. 상대는 움직이지 않고 피해도 없어요.' : '이 기기에서는 자이로를 쓸 수 없어요 (휴대폰에서 시험해 보세요). 시점 감도는 여기서 맞출 수 있어요.';
     const sw = el.querySelector('.glGyro'), on2 = Settings.get('gyro') === true; sw.classList.toggle('on', on2); sw.disabled = !has; sw.setAttribute('aria-checked', on2 ? 'true' : 'false');
     const rows = [['gyroSens', '자이로 감도', 0.4, 2.5], [mob ? 'dragSens' : 'mouseSens', mob ? '화면 끌기 감도' : '마우스 감도', mob ? 0.4 : 0.3, 3]];
+    const base = Settings.get('gyroBase'); el.querySelector('.glBaseV').textContent = typeof base === 'number' ? `저장된 기준 기울기: ${base.toFixed(1)}°` : '기준 기울기: 아직 없음 (켤 때 든 자세)';
     el.querySelector('.glInv').innerHTML = [['gyroInvX', '좌우 반전'], ['gyroInvY', '위아래 반전']].map(([k, l]) => `<span>${l}</span><button type="button" class="switch${Settings.get(k) ? ' on' : ''}" role="switch" data-k="${k}" aria-label="자이로 ${l}"${has ? '' : ' disabled'}><span class="knob"></span></button>`).join('');
     el.querySelectorAll('.glInv .switch').forEach(b => { b.onclick = () => { Settings.set(b.dataset.k, !Settings.get(b.dataset.k)); labShow(true); }; });
     el.querySelector('.glRows').innerHTML = rows.map(([k, l, mn, mx]) => `<label class="glRow"><span>${l}</span><input type="range" min="${mn}" max="${mx}" step="0.1" value="${Settings.get(k) || 1}" data-k="${k}"><b>${(+(Settings.get(k) || 1)).toFixed(1)}×</b></label>`).join('');
@@ -494,6 +495,9 @@
       if (!want) { Settings.set('gyro', false); labShow(true); return; } const fail = () => { Settings.set('gyro', false); labShow(true); $('#gyroLab').querySelector('.glNote').textContent = '자이로 권한을 받지 못했어요. 브라우저(사이트) 설정에서 동작·방향 센서를 허용한 뒤 다시 켜 주세요.'; };
       Promise.resolve(G.request()).then(ok => { if (!ok) return fail(); Settings.set('gyro', true); G.reset(); labShow(true); }, fail); };
     $('#gyroLab').querySelector('.glReset').onclick = () => { if (DP && DP.gyro) DP.gyro.reset(); };
+    $('#gyroLab').querySelector('.glBase').onclick = () => { const G = DP && DP.gyro; if (!G) return; if (G.setBase()) labShow(true); else $('#gyroLab').querySelector('.glNote').textContent = '자이로 값을 아직 못 받았어요. 자이로 시점을 켠 뒤 다시 눌러 주세요.'; };
+    setInterval(() => { const el = $('#gyroLab'); if (!el || el.classList.contains('hidden') || !DP || !DP.gyro) return; const o = DP.gyro.read(); // 실시간 센서 값
+      el.querySelector('.glLive').textContent = o ? `α ${o.a == null ? '-' : o.a.toFixed(1)} · β ${o.b.toFixed(1)} · γ ${o.g.toFixed(1)}  →  방위 ${o.h == null ? '-' : o.h.toFixed(0)}° · 위아래 ${o.e == null ? '-' : o.e.toFixed(1)}°` : '센서 값 없음'; }, 200);
     $('#gyroLab').querySelector('.glExit').onclick = () => { labShow(false); $('#reselect').onclick(); };
   }
   if (typeof Settings !== 'undefined') Settings.define([{ key: 'gyroLab', label: '자이로 시험장', desc: '전투 없는 기본 경기장(직접 플레이 시점)에서 자이로와 시점 감도를 맞춰 봐요.', type: 'buttons',
