@@ -451,7 +451,8 @@
       let T = g.tgt; if (!pt && (!T || !(isU(T) ? mainIn(T) : !T.out))) { const O = insiders(b, D, 1 - H.team); T = null; let bd = 1e9; for (const o of O) { const d = hyp(o.x - H.x, o.y - H.y); if (d < bd) { bd = d; T = o; } } }
       if (!T && !pt) return; // 조준점(pt)이 있으면 대상 없이도 던짐
       const M = D.man, K = S0.dp, sp0 = q <= K.gWin && M && M.hp >= M.maxHp * K.spMin; // 정중앙 + 체력 9% 이상 → 필살 슛
-      const PB = S0.passBoost, sp = S0.throwSpd * (sp0 ? K.spSpd : (1 + Math.min(PB.max, PB.per * B.passN)) * (pt ? 1 + K.accSpd * (1 - Math.min(1, q)) : 1));
+      const PB = S0.passBoost, bon = (1 + Math.min(PB.max, PB.per * B.passN)) * (pt ? 1 + K.accSpd * (1 - Math.min(1, q)) : 1); // 연속 패스 보너스 × 게이지 보너스
+      const sp = S0.throwSpd * (sp0 ? K.spSpd * (pt ? bon : 1) : bon); // 필살 슛도 두 보너스를 곱함 → 항상 가장 빠른 공 (조준점 없는 예전 리플레이는 예전대로 1.7배 고정)
       if (pt) { // 조준한 곳으로 그대로 (예측·흔들림 없음)
         const ax = clamp(+pt[0], 8, S0.world.w - 8), ay = clamp(+pt[1], 72, S0.world.h - 8);
         DG.launch(B, H, ax, ay, sp, 'throw', null); B.aim = T || null; b.stats.dgThrow++; b.stats.dpShot++;
