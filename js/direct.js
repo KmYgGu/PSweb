@@ -66,7 +66,7 @@ const DirectPlay = (() => {
   }
   const $ = s => document.querySelector(s);
   const stageEl = () => $('#stage');
-  const UI_SEL = '#bottom, button, a, input, label, #result, #fullLog, #settings, #tut, #gyroLab, #gyroTut, .dpPop, #rpCtl, #rpBar, #rpSave, #vidDlg, #vidRec';
+  const UI_SEL = '#bottom, button, a, input, label, #result, #fullLog, #settings, #tut, #gyroLab, #gyroTut, .dpPop, #rpCtl, #rpBar, #rpSave, #vidDlg, #vidRec, #pause, #pauseBtn';
 
   function supported(b) { return !!(b && !b.escape && (!b.cam || b._bsbCam || b._dgCam) && !EXCLUDE.has(b.stageId)); } /* _dgCam: 피구 2D 카메라 (직접 플레이면 main.js 가 끔) */ // _bsbCam: 야구장 2D 카메라 (직접 플레이면 main.js 가 끔)
   function player(b) { const dg = b.dg && b.dg.on ? b.dg : null; if (dg) { const ms = b.u.filter(u => u.team === 0 && !u.summon && !u.dgProxy), m0 = dg.man || ms.find(u => !ms.some(o => o.def.partner && o.def.partner.id === u.def.id)) || ms[0]; if (m0) return m0; } /* 듀오: 파트너가 아닌 쪽 (브로리) */ /* 피구: 1P 주인공 고정 (아웃 → 외야 분신 위치) */ const m = b.u.filter(u => u.team === 0 && !u.summon); return m.filter(u => !u.dead).pop() || m[m.length - 1] || b.u[0]; }
@@ -85,8 +85,11 @@ const DirectPlay = (() => {
     const el = stageEl(); if (!el || !canLock() || S.locked || !S.active) return;
     try { const p = el.requestPointerLock(); if (p && p.catch) p.catch(() => { S.lockFail = true; }); } catch (e) { S.lockFail = true; } // 실패(헤드리스·Esc 직후 등) → 잠금 없이 클릭 = 반전
   }
-  function unlock() { if (document.pointerLockElement && document.exitPointerLock) try { document.exitPointerLock(); } catch (e) { /* 무시 */ } }
-  document.addEventListener('pointerlockchange', () => { S.locked = !!stageEl() && document.pointerLockElement === stageEl(); if (S.locked) { S.lockFail = false; S.lockT = now(); } });
+  function unlock() { if (document.pointerLockElement && document.exitPointerLock) try { S.selfUnlock = true; document.exitPointerLock(); } catch (e) { /* 무시 */ } }
+  let lockLostCb = null; // 우리가 풀지 않았는데 잠금이 풀림(Esc·창 전환) → main.js 일시정지 메뉴 (Esc 는 브라우저가 잠금 해제에 먼저 써서 keydown 이 안 올 수 있음)
+  document.addEventListener('pointerlockchange', () => { const was = S.locked; S.locked = !!stageEl() && document.pointerLockElement === stageEl(); if (S.locked) { S.lockFail = false; S.lockT = now(); }
+    else if (was && !S.selfUnlock && S.active && !S.space && !S.popup && lockLostCb) lockLostCb();
+    if (!S.locked) S.selfUnlock = false; });
   document.addEventListener('pointerlockerror', () => { S.lockFail = true; });
   document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') S.mouseUser = true; else if (e.pointerType === 'touch') S.mouseUser = false; }, true);
   function onDown(e) {
@@ -1336,7 +1339,7 @@ const DirectPlay = (() => {
   function relock() { setActive(true); if (S.mouseUser) lock(); } // 튜토리얼을 닫는 클릭 안에서 잠금 (main.js)
   return { get mouseUser() { return !!S.mouseUser; }, gyro: { request: requestGyro, reset: () => gyroReset(), has: () => hasGyroApi() && phoneLike(), read: () => S.ori ? { ...S.ori } : null, setBase: () => { if (!S.ori || S.ori.e == null) return false; Settings.set('gyroBase', Math.round(S.ori.e * 10) / 10); gyroReset(); return true; },
     closePopup: () => closePopup(), turn: () => S.gTurn || 0, turnReset: () => { S.gTurn = 0; }, /* 튜토리얼: 자이로로 돌린 시점 각(도) */
-    foeSeen: () => { const b = S.battle; if (!b || !S.view || !S.active) return false; const me = player(b), f = b.u.find(u => u.team !== me.team && !u.dead && !u.summon); if (!f) return false; const p = proj(f.x, f.y, 30); return !!p && Math.abs(p.x - W / 2) < W * 0.28; } }, /* 상대가 화면 가운데 쪽에 보이는지 */ /* gyro: 자이로 시험장(main.js) */ supported, begin, relock, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
+    foeSeen: () => { const b = S.battle; if (!b || !S.view || !S.active) return false; const me = player(b), f = b.u.find(u => u.team !== me.team && !u.dead && !u.summon); if (!f) return false; const p = proj(f.x, f.y, 30); return !!p && Math.abs(p.x - W / 2) < W * 0.28; } }, /* 상대가 화면 가운데 쪽에 보이는지 */ /* gyro: 자이로 시험장(main.js) */ supported, begin, relock, onLockLost: f => { lockLostCb = f; }, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
     get aimPt() { if (!S.view) return null; const G = DGX(S.battle), q = G && S.dgBall != null ? G.ball3(S.battle)[S.dgBall] : null, p = q ? proj(q.x, q.y, (q.z || 0) + q.r) : null; return { x: W / 2, y: S.view.y + S.view.h * 0.45, lk: S.dgLk || null, ball: S.dgBall, bs: p ? { x: p.x, y: p.y } : null }; }, // 확인용 (읽기 전용)
     get dproj() { return S.dproj ? S.dproj.map(f => ({ ...f })) : null; }, // 피구 조준 후보 화면 좌표 (확인용, 읽기 전용)
     setQuality(lv) { Q.lv = Q.base = clamp(lv | 0, 0, 2); }, get quality() { return { lv: Q.lv, base: Q.base, ms: +Q.ms.toFixed(2) }; }, // setQuality: 확인용 // 확인용 (읽기 전용)

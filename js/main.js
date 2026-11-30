@@ -414,6 +414,7 @@
   }
   function startBattle(opt = {}) {
     if (!opt.replay) screenFade();
+    pzClose(); // 일시정지 메뉴에서 설정 → 시험장 들어가기 등으로 새 판이 시작될 때
     Sfx.stopChar(); Sfx.bgmStop(); // 이전 판 캐릭터 소리·배경음 정지 (새 판·다시 하기·리플레이 시작/재시작·탈출맵 시작)
     $('#select').classList.add('hidden'); $('#result').classList.add('hidden');
     $('#hud').classList.remove('hidden'); $('#bottom').classList.remove('hidden');
@@ -613,6 +614,46 @@
     active = 0; refresh();
   };
 
+  // ---------- 일시정지 메뉴 (❚❚ 버튼 · PC Esc) ----------
+  // 열린 동안: 시뮬 스텝·화면 효과·직접 플레이 입력 정지 (loop). 시뮬 상태를 바꾸지 않으므로 결정성·리플레이 무관 (멈춘 시간은 스텝 수에 안 들어감)
+  // 못 여는 때: 리플레이(자체 ❚❚·✕ 조작), 자이로 시험장(자체 나가기), 튜토리얼·조작 방식·자이로 묻는 창, 결과·전체 로그 창, 전투가 끝난 뒤
+  // 그만두기: 확인 → 이번 판 기록(REC.cur) 버림 → '다시 고르기'와 같은 흐름 (캐릭터 선택 / 탈출맵이면 탈출맵 화면). REC.last(지난 완료 판 리플레이)는 그대로
+  const PZ = { on: false, t: -9 };
+  const pzEl = $('#pause'), pzBtn = $('#pauseBtn'), pzVis = q => { const e = $(q); return !!e && !e.classList.contains('hidden'); };
+  function pzCan() { return !!(battle && !battle.over && !battle.noCombat && !RP.on && !VID.active && !tutOpen() && !(DP && DP.blocking()) && !pzVis('#ctrlAsk') && !pzVis('#result') && !pzVis('#fullLog') && !pzVis('#select')); }
+  function pzSync() { const show = pzCan() && !PZ.on; if (pzBtn.classList.contains('hidden') === show) pzBtn.classList.toggle('hidden', !show); if (PZ.on && !battle) pzClose(); }
+  function pzAsk(on) { pzEl.querySelector('.pzMain').classList.toggle('hidden', on); pzEl.querySelector('.pzAsk').classList.toggle('hidden', !on); pzEl.querySelector('.pzHint').textContent = on ? 'Esc 로 취소' : 'Esc 로 계속하기'; }
+  function pzOpen() {
+    if (PZ.on || !pzCan()) return;
+    PZ.on = true; PZ.t = performance.now(); Sfx.stopChar(); // 이어지는 긴 캐릭터 소리 정지 (배경음은 유지)
+    pzEl.querySelector('.pzSub').textContent = `${$('#stageName').textContent} · ${battle.time.toFixed(1)}초`;
+    pzEl.querySelector('.pzQuit').textContent = escMap ? '그만두기 (탈출맵 화면으로)' : '그만두기';
+    pzAsk(false); pzEl.classList.remove('hidden'); pzBtn.classList.add('hidden');
+    if (DP) DP.setActive(false); // 바로 마우스 잠금 해제 (다음 프레임을 기다리지 않음)
+  }
+  function pzClose() { if (!PZ.on) return; PZ.on = false; pzEl.classList.add('hidden'); Settings.close(); }
+  function pzResume(click) { // click: 버튼 클릭 안 → 마우스 다시 잠금 (Esc 키는 브라우저가 잠금 요청을 거부하므로 다음 전장 클릭에 잠금)
+    if (!PZ.on) return; pzClose(); last = performance.now(); // 멈춘 동안의 시간을 한꺼번에 돌리지 않게
+    if (click && DP && dpLive() && !RP.on) DP.relock();
+  }
+  function pzQuit() { pzClose(); REC.cur = null; $('#reselect').onclick(); } // 그만둔 판: 리플레이·결과에 남기지 않음
+  pzBtn.onclick = e => { e.preventDefault(); pzOpen(); if (pzBtn.blur) pzBtn.blur(); };
+  pzEl.querySelector('.pzGo').onclick = () => pzResume(true);
+  pzEl.querySelector('.pzSet').onclick = () => Settings.open(); // 설정 창(z 16)이 메뉴 위에 뜸 → 닫으면 메뉴로
+  pzEl.querySelector('.pzQuit').onclick = () => pzAsk(true);
+  pzEl.querySelector('.pzNo').onclick = () => pzAsk(false);
+  pzEl.querySelector('.pzYes').onclick = pzQuit;
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' && e.code !== 'Escape') return;
+    if (PZ.on) {
+      e.preventDefault(); if (e.repeat || performance.now() - PZ.t < 350) return; // 잠금이 풀리며 열린 직후 같은 Esc 로 바로 닫히지 않게
+      if (pzVis('#settings')) Settings.close(); else if (!pzEl.querySelector('.pzAsk').classList.contains('hidden')) pzAsk(false); else pzResume(false);
+      return;
+    }
+    if (!e.repeat && pzCan() && !pzVis('#settings')) { e.preventDefault(); pzOpen(); }
+  }, true);
+  if (DP && DP.onLockLost) DP.onLockLost(() => { if (dpLive() && !RP.on) pzOpen(); }); // 직접 플레이: Esc(또는 창 전환)로 마우스 잠금이 풀리면 메뉴 (Esc keydown 은 브라우저가 먹을 수 있음)
+
   // 스크롤 표시: 스크롤 바는 숨기고, 무엇이든 스크롤하는 동안에만 그 영역 오른쪽(가로면 아래쪽)에 위치 막대를 잠깐 띄움 (0.7초 뒤 사라짐)
   (() => {
     const bars = {}; let hideT = 0;
@@ -730,14 +771,15 @@
     if (!battle) return;
     for (const u of battle.u) if (u.dead && u.def && u.def.id === 'schurf' && !charDeadDone.has(u)) { charDeadDone.add(u); Sfx.stopCharOf(u); }
   }
+  function dpLive() { return !!(battle && DP && (RP.on ? RP.dview : directMode && !VID.active && !escMap) && DP.supported(battle)); } // 리플레이: 시점 전환 버튼(RP.dview) — 카메라만, 입력 없음 // 직접 플레이 3D 시점 (스테이지가 농구장·야구장으로 바뀌면 일반 시점)
   function loop(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    const dpOn = !!(battle && DP && (RP.on ? RP.dview : directMode && !VID.active && !escMap) && DP.supported(battle)); // 리플레이: 시점 전환 버튼(RP.dview) — 카메라만, 입력 없음 // 직접 플레이 3D 시점 (스테이지가 농구장·야구장으로 바뀌면 일반 시점)
+    const dpOn = dpLive(); // 리플레이: 시점 전환 버튼(RP.dview) — 카메라만, 입력 없음 // 직접 플레이 3D 시점 (스테이지가 농구장·야구장으로 바뀌면 일반 시점)
     if (battle && !dpOn) battle._dp = false; // 일반 시점으로 돌아오면 3D 전용 표시 끔
-    if (DP) DP.setActive(dpOn && !RP.on && $('#result').classList.contains('hidden') && $('#fullLog').classList.contains('hidden') && !tutOpen()); // 결과·로그 창에서는 입력 끔 (마우스 잠금 해제)
+    if (DP) DP.setActive(dpOn && !RP.on && !PZ.on && $('#result').classList.contains('hidden') && $('#fullLog').classList.contains('hidden') && !tutOpen()); // 결과·로그 창에서는 입력 끔 (마우스 잠금 해제)
     if (RP.on) RP.frame(dt);
     else if (battle) {
-      if (!(dpOn && DP.blocking()) && !tutOpen()) { // 튜토리얼 창이 떠 있는 동안 전투 정지 // 자이로 묻는 창이 떠 있는 동안 전투 정지
+      if (!(dpOn && DP.blocking()) && !tutOpen() && !PZ.on) { // 일시정지 메뉴가 떠 있는 동안 전투 정지 (화면 효과도 멈춤) // 튜토리얼 창이 떠 있는 동안 전투 정지 // 자이로 묻는 창이 떠 있는 동안 전투 정지
         const tk = (window.BASEBALL && BASEBALL.timeK ? BASEBALL.timeK(battle) : 1) * (dpOn && DP.timeK ? DP.timeK(battle, dt) : 1); // 직접 플레이: 송구 조준 슬로모션 (진행 속도만) // 야구장 접전 슬로모션: 화면 진행만 느리게 (시뮬레이션 스텝은 그대로)
         battle.updateVisual(dt * tk);
         if (dpOn) { const A = DP.takeAct(battle); if (A) { const ok = seeded(() => A.kind ? battle.playerAct(A.u, A.kind, A.val) : battle.playerFlip(A.u)); /* 입력 처리 안의 난수(야구 판정·농구 슛)도 시뮬 난수로 → 리플레이 재현 */ DP.acted(battle, A, ok); if (ok) REC.input(battle.u.indexOf(A.u), A.kind, A.val); } } // 반전·스테이지 입력(야구 스윙 등)은 스텝 사이에만 (리플레이 재현)
@@ -747,6 +789,7 @@
       }
       updateHud(dt);
     }
+    pzSync();
     if (wideWant() !== wideOn) fit();
     const hudH = wideOn ? WB.hudH : hudEl.offsetHeight, botTop = wideOn ? WB.botTop : $('#bottom').offsetTop; // 넓은 화면: 카메라 영역은 폰 배치와 같게
     const camView = { x: 0, y: hudH + 4, w: W, h: Math.max(120, (botTop || 560) - hudH - 8) };

@@ -481,3 +481,21 @@ button:not(:disabled):active { transform: translateY(1px); box-shadow: none !imp
 .setrow.wide { flex-direction: column; align-items: stretch; gap: 8px; }
 .setrow.wide .setbtns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 .setrow.wide .setbtns button { height: 34px; font-size: 13px; text-align: left; padding: 0 12px; }
+/* 일시정지 (main.js): ❚❚ 버튼은 폰 배치에서 HUD 가운데 타이머 아래, 넓은 화면에서는 맵 오른쪽 위. 메뉴 z 14 = 결과창(11)·직접 플레이 팝업(12) 위, 설정(16)·튜토리얼(60) 아래 */
+#pauseBtn { position: absolute; left: 162px; top: 58px; z-index: 7; width: 36px; height: 34px; border-radius: 8px; background: rgba(52,57,79,.92); color: #ffe27a; font-size: 13px; letter-spacing: -2px; box-shadow: 0 2px 0 rgba(0,0,0,.4); border: 1px solid rgba(255,226,122,.35); touch-action: manipulation; }
+#pauseBtn:active { transform: translateY(1px); }
+@media (min-width: 900px) { body.wb #pauseBtn { left: 316px; top: 8px; } }
+#pause { position: absolute; inset: 0; z-index: 14; display: flex; align-items: center; justify-content: center; background: rgba(10,11,20,.72); animation: fade .2s ease-out; }
+#pause .pzBox { width: 240px; padding: 16px 16px 12px; border-radius: 12px; background: #262a3c; border: 3px solid #ffd75e; text-align: center; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+#pause .pzTitle { font-size: 20px; color: #ffe27a; text-shadow: 0 2px 0 #6a4b1a; }
+#pause .pzSub { margin-top: -6px; font-size: 11px; color: #9aa3c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pause .pzMain, #pause .pzAsk { display: flex; flex-direction: column; gap: 8px; }
+#pause .pzMain.hidden, #pause .pzAsk.hidden { display: none; }
+#pause .main, #pause .sub, #pause .pzYes { flex: none; width: 100%; height: 44px; }
+#pause .pzQuit { color: #ff9aa6; }
+#pause .pzYes { border-radius: 8px; font-size: 15px; font-weight: bold; background: #e0505f; color: #fff; box-shadow: 0 3px 0 rgba(0,0,0,.4); }
+#pause .pzYes:active { transform: translateY(2px); }
+#pause .pzAsk p { margin: 0 0 2px; font-size: 14px; color: #dfe3f0; line-height: 1.5; }
+#pause .pzAsk small { display: block; font-size: 11px; color: #9aa3c0; }
+#pause .pzHint { font-size: 10px; color: #6f7690; }
+@media (hover: none) and (pointer: coarse) { #pause .pzHint { display: none; } }
