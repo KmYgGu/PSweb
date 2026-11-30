@@ -433,7 +433,7 @@ class Battle {
   playerAct(u, kind, val) {
     // 직접 조종(시험): 'manual' = 이 유닛을 사람이 움직임(첫 프레임 1회), 'steer' = 가고 싶은 월드 각(null = 손 뗌 → 멈춤). 이동은 updateUnit 에서
     if (kind === 'manual') { if (!u) return false; u.manual = true; return true; }
-    if (kind === 'steer') { if (!u || u.dead || !u.manual) return false; u.steer = val == null ? null : +val; return true; }
+    if (kind === 'steer') { if (!u || !u.manual) return false; u.steer = val == null ? null : +val; return true; } // 아웃된 주인공(dead 처리)도 받음 → 피구 외야 분신을 움직임
     for (const h of STAGE_HOOKS) if (h.act) { const r = h.act(this, u, kind, val); if (r != null) return !!r; } return false; }
   // 반전 직후 FLIP_HOLD 초: 벽·건물·캐릭터 충돌 반사(u.bnc 증가)는 받아들이고, 그 밖의 방향 전환(스킬 끝·캐릭터 AI 등)은 반전 방향으로 되돌림
   holdFlip(u) {

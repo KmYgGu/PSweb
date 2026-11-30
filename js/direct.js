@@ -224,7 +224,7 @@ const DirectPlay = (() => {
   const hasGoal = b => !!(b && ((b.bsb && b.bsb.on) || b.bb || DGX(b)));
   function lockKind(b) { // 시점 덮어쓰기용 추적 종류: PC 우클릭 유지('mouse') 또는 목표 집중 버튼('btn'). 끄는 중·끈 직후 0.6초는 잠시 풀림 (피구 자동 조준 중엔 끌기 = 다른 상대로 재조준)
     const L = S.lockOn || (S.goal && S.active && !S.rpView && hasGoal(b) ? 'btn' : null); if (!L) return null;
-    if ((S.dragId != null || now() - S.dragT < 0.6) && !(DGX(b) && dgCtx(b) === 'hold')) return null;
+    if ((S.dragId != null || now() - S.dragT < 0.6) && !(DGX(b) && (dgCtx(b) === 'hold' || dgCtx(b) === 'gauge'))) return null;
     return L;
   }
   function goalBtn() {
@@ -1283,7 +1283,7 @@ const DirectPlay = (() => {
   // 야구: 공을 쥔 내 투수 → 화면 가운데 조준점. 동료 수비수에 맞으면 클릭/탭으로 송구 (모바일·잠금 없는 마우스는 누른 자리의 동료)
   function drawAim(ctx, b, P, view, dt) {
     S.fproj = []; S.aimId = null; if (S.thrFlash > 0) S.thrFlash -= dt;
-    S.dproj = null; S.dgAim = null; if (dgCtx(b) === 'hold') return drawDgAim(ctx, b, view);
+    S.dproj = null; S.dgAim = null; { const dc = dgCtx(b); if (dc === 'hold' || dc === 'gauge') return drawDgAim(ctx, b, view); } // 조준점: 공을 쥔 동안 + 게이지 중(던질 때까지) 계속
     if (bsbCtx(b, P) !== 'th') return;
     const D = b.bsb, ax = W / 2, ay = view.y + view.h * 0.45; let best = null, bd = 1e9;
     for (const n of D.fielders) { if (n.team !== P.team) continue; const q = proj(n.x, n.y, 18); if (!q || q.x < 0 || q.x > W || q.y < view.y || q.y > view.y + view.h) continue;

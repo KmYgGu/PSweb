@@ -227,6 +227,10 @@
             if (ax || ay) { tx = n.x + ax; ty = n.y + ay; }
           }
         }
+        if (n.main && n.main === D.man && n.main.manual && n.out && !n.exiting && !DG.recv(D, n)) { // 직접 조작: 외야로 나간 내 분신은 입력대로 외야 띠 안을 자유롭게 (손 떼면 제자리)
+          const st = n.main.steer; if (st == null || sp <= 0) n.moving = false; else { n.x += Math.cos(st) * sp * dt; n.y += Math.sin(st) * sp * dt; n.moving = true; n.walk += dt * 10; if (Math.cos(st) !== 0) n.g = st; }
+          DG.phys(n, dt); const p = outProj(1 - n.team, n.x, n.y); n.x = p.x; n.y = p.y; n.ret = false; continue;
+        }
         let pm = false;
         if (n.out && !n.exiting && !lineB && !n.ret && !(chase.has(n) && (hyp(tx - n.x, ty - n.y) < 40 || Math.abs(pathProj(1 - n.team, tx, ty) - pathProj(1 - n.team, n.x, n.y)) < 24))) { /* 공 근처(경로상 가까움)면 곧장 */ // 외야: 경로(ㄷ자) 위로만 이동 → 모서리를 돌아감
           const Z = 1 - n.team, cs = pathProj(Z, n.x, n.y), ts = pathProj(Z, tx, ty), ds = clamp(ts - cs, -sp * dt, sp * dt), q = pathPos(Z, cs + ds);
