@@ -419,7 +419,7 @@
     seeded(() => { battle = new Battle(pick[0], pick[1], hooks, stageId); if (em) ESCAPE.apply(battle, em); });
     const dpGo = !opt.replay && directMode && DP && DP.supported(battle); // 직접 플레이 (실전만, 리플레이·동영상은 일반 시점)
     if (!opt.replay) { REC.begin(battle, seed); if (em) REC.cur.escape = em; if (dpGo) REC.cur.direct = true; }
-    if (dpGo) DP.begin(battle);
+    if (dpGo) DP.begin(battle, undefined, !em && tutPending(stageId)); // 튜토리얼이 뜰 판이면 마우스 잠금은 창을 닫을 때
     $('#stageName').textContent = '🗺 ' + (STAGE_DEFS[stageId].short || STAGE_DEFS[stageId].name) + (battleMode === 'B' ? ' · B타입' : '') + (focusMode ? ' · 경기 집중' : '') + (directMode && DP && !em ? (DP.supported(battle) ? ' · 직접 플레이' : ' · 일반 시점') : ''); if (em) $('#stageName').textContent = '🚪 ' + em.name; // short: 하단 바용 짧은 이름. 탈출맵은 🚪 이름만 (교체 거부라 경기 집중 표기 불필요)
     seeded(buildHud);
     window.__battle = battle;
@@ -427,36 +427,46 @@
   }
   // 직접 플레이 튜토리얼: 사용자가 직접 조작하는 부분이 있는 맵(농구장·야구장)을 직접 플레이로 처음 시작할 때 한 번만. 기능 하나에 한 페이지 + 실제 플레이 화면 (assets/tutorial/)
   // 보면 설정에 기록(psTut_<스테이지>). 떠 있는 동안 전투·입력 정지. 피구장은 아직 조정 중이라 제외
-  const TUT = {
+  const TUT = { // t: PC(마우스) 설명, m: 모바일(터치) 설명 — 같으면 t 만
     basket: { name: '농구장', pages: [
       { img: 'bb_ready', h: '슛 자세', t: '공을 가진 채 바닥의 <b>슛 포인트</b>에 들어가면 그 자리에 멈춰 골대를 바라봅니다. 가만히 있으면 잠시 뒤 자동으로 슛해요.' },
-      { img: 'bb_jump', h: '점프', t: '화면을 <b>누르면</b>(마우스 클릭 · 화면 탭) 점프합니다.' },
-      { img: 'bb_shot', h: '슛', t: '공중에서 <b>한 번 더 누르면</b> 슛! 점프 <b>꼭대기</b>에서 누를수록 잘 들어가요. 점프만 하고 슛을 안 하면 트래블링으로 공을 뺏깁니다.' } ] },
+      { img: 'bb_jump', h: '점프', t: '<b>마우스 왼쪽 버튼을 클릭</b>하면 점프합니다.', m: '<b>화면을 탭</b>하면 점프합니다.' },
+      { img: 'bb_shot', h: '슛', t: '공중에서 <b>한 번 더 클릭</b>하면 슛! 점프 <b>꼭대기</b>에서 누를수록 잘 들어가요. 점프만 하고 슛을 안 하면 트래블링으로 공을 뺏깁니다.',
+        m: '공중에서 <b>한 번 더 탭</b>하면 슛! 점프 <b>꼭대기</b>에서 누를수록 잘 들어가요. 점프만 하고 슛을 안 하면 트래블링으로 공을 뺏깁니다.' } ] },
     baseball: { name: '야구장', pages: [
-      { img: 'bs_bat', h: '타격', t: '공이 홈에 도착하는 <b>타이밍에 누르면</b> 스윙합니다. 딱 맞으면 홈런도! 한 번도 안 누르고 삼진이면 다음 타석은 자동으로 칩니다.' },
-      { img: 'bs_aim', h: '투구 조준', t: '내가 투수일 때는 시점을 돌려 스트라이크존 위 <b>조준점</b>을 던질 곳에 맞추고, 화면을 <b>누른 채 유지</b>하세요.' },
-      { img: 'bs_gauge', h: '투구 게이지', t: '누르고 있으면 게이지 바늘이 움직여요. <b>가운데에서 손을 떼면</b> 빠르고 정확한 공이 나갑니다.' },
-      { img: 'bs_throw', h: '송구', t: '수비 중 공을 잡으면 <b>동료 수비수에게 조준점을 맞추고 클릭</b>(모바일은 동료를 탭)해 던집니다. 가만히 있으면 자동으로 던져요.' } ] },
+      { img: 'bs_bat', h: '타격', t: '공이 홈에 도착하는 <b>타이밍에 클릭</b>하면 스윙합니다. 딱 맞으면 홈런도! 한 번도 안 누르고 삼진이면 다음 타석은 자동으로 칩니다.',
+        m: '공이 홈에 도착하는 <b>타이밍에 화면을 탭</b>하면 스윙합니다. 딱 맞으면 홈런도! 한 번도 안 누르고 삼진이면 다음 타석은 자동으로 칩니다.' },
+      { img: 'bs_aim', h: '투구 조준', t: '내가 투수일 때는 <b>마우스를 움직여</b> 스트라이크존 위 <b>조준점</b>을 던질 곳에 맞추고, <b>왼쪽 버튼을 누른 채 유지</b>하세요.',
+        m: '내가 투수일 때는 <b>화면을 끌어</b>(자이로를 켰다면 휴대폰을 기울여) 스트라이크존 위 <b>조준점</b>을 던질 곳에 맞추고, <b>화면을 누른 채 유지</b>하세요.' },
+      { img: 'bs_gauge', h: '투구 게이지', t: '누르고 있으면 게이지 바늘이 움직여요. <b>가운데에서 버튼을 떼면</b> 빠르고 정확한 공이 나갑니다.',
+        m: '누르고 있으면 게이지 바늘이 움직여요. <b>가운데에서 손가락을 떼면</b> 빠르고 정확한 공이 나갑니다.' },
+      { img: 'bs_throw', h: '송구', t: '수비 중 공을 잡으면 <b>마우스로 조준점을 동료 수비수에게 맞추고 클릭</b>해 던집니다. 가만히 있으면 자동으로 던져요.',
+        m: '수비 중 공을 잡으면 <b>던질 동료 수비수를 탭</b>해 던집니다. 가만히 있으면 자동으로 던져요.' } ] },
   };
+  const isMobileUI = () => { try { return matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (e) { return false; } }; // 튜토리얼 설명: 터치 기기 = 모바일판
   let tutPage = 0, tutDef = null;
   const tutOpen = () => !!tutDef;
   function tutShow() {
     const el = $('#tut'), P = tutDef.pages, p = P[tutPage];
     el.querySelector('.tutTop').textContent = `${tutDef.name} 조작 ${tutPage + 1} / ${P.length}`;
     const img = el.querySelector('img'); img.src = assetV(`assets/tutorial/${p.img}.jpg`);
-    el.querySelector('h3').textContent = p.h; el.querySelector('p').innerHTML = p.t;
+    el.querySelector('h3').textContent = p.h; el.querySelector('p').innerHTML = (isMobileUI() && p.m) || p.t;
     el.querySelector('.tutDots').innerHTML = P.map((_, i) => `<i class="${i === tutPage ? 'on' : ''}"></i>`).join('');
     el.querySelector('.tutPrev').style.visibility = tutPage ? '' : 'hidden';
     el.querySelector('.tutNext').textContent = tutPage === P.length - 1 ? '시작하기' : '다음';
     const card = el.querySelector('.tutCard'); card.classList.remove('flip'); void card.offsetWidth; card.classList.add('flip');
   }
+  const tutPending = sid => { if (!TUT[sid]) return false; try { return !localStorage.getItem('psTut_' + sid); } catch (e) { return true; } };
+  let tutInBattle = false; // 전투 중 연 창: 닫을 때 마우스 잠금 (설정에서 다시 보기는 잠금 없음)
+  function tutOpenFor(sid, inBattle) { tutDef = TUT[sid]; tutPage = 0; tutInBattle = !!inBattle; $('#tut').classList.remove('hidden'); tutShow(); }
   function tutStart(sid) {
-    const d = TUT[sid], key = 'psTut_' + sid; let seen = false; try { seen = !!localStorage.getItem(key); } catch (e) {}
-    if (!d || seen) return;
-    tutDef = d; tutPage = 0; $('#tut').classList.remove('hidden'); tutShow();
-    try { localStorage.setItem(key, '1'); } catch (e) {}
+    if (!tutPending(sid)) return;
+    tutOpenFor(sid, true);
+    try { localStorage.setItem('psTut_' + sid, '1'); } catch (e) {}
   }
-  function tutClose() { tutDef = null; $('#tut').classList.add('hidden'); }
+  function tutClose() { const was = tutInBattle && !!tutDef; tutDef = null; tutInBattle = false; $('#tut').classList.add('hidden'); if (was && DP && battle && !battle.over) DP.relock(); } // 닫는 클릭 안에서 잠금 (PC)
+  if (typeof Settings !== 'undefined') Settings.define([{ key: 'tutReplay', label: '튜토리얼 다시 보기', desc: '직접 플레이 맵의 조작 설명을 다시 봅니다.', type: 'buttons',
+    buttons: [{ label: '농구장', onClick: () => tutOpenFor('basket') }, { label: '야구장', onClick: () => tutOpenFor('baseball') }] }]);
   if ($('#tut')) {
     $('#tut').querySelector('.tutNext').onclick = () => { if (tutPage < tutDef.pages.length - 1) { tutPage++; tutShow(); } else tutClose(); };
     $('#tut').querySelector('.tutPrev').onclick = () => { if (tutPage > 0) { tutPage--; tutShow(); } };

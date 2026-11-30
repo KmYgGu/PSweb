@@ -194,7 +194,7 @@ const DirectPlay = (() => {
   function gyroOn() { return S.active && Settings.get('gyro') === true && phoneLike(); }
   function gyroReset() { S.gyroT0 = now(); S.gcal = { n: 0, y: 0, p: 0 }; S.prevAlpha = null; }
   Settings.on((k, v) => { if (k === 'gyro' && v) gyroReset(); });
-  function begin(b, view) { // main.js startBattle (실전, 직접 플레이 켜짐, 지원 스테이지). view: 리플레이 시점 전용 (카메라만, 자이로·입력 없음)
+  function begin(b, view, noLock) { // noLock: 튜토리얼 창이 먼저 뜨면 마우스 잠금을 미룸 (창을 닫을 때 relock) // main.js startBattle (실전, 직접 플레이 켜짐, 지원 스테이지). view: 리플레이 시점 전용 (카메라만, 자이로·입력 없음)
     if (!view) gyroReset();
     S.battle = b; S.init = false; S.userYaw = S.userPitch = S.inYaw = S.inPitch = 0; S.lastFlipT = -9; S.flipReq = false; S.flash = 0; S.looks = new WeakMap(); S.lockOn = null; S.rpView = !!view; S.touches.clear(); S.dragId = null; S.ov = 0; S.ovT = null; S.oY = S.oP = S.oH = S.oX = S.oY2 = null; S.zm = 1; S.slK = 1; S.slT = null;
     if (view) return;
@@ -204,7 +204,7 @@ const DirectPlay = (() => {
     }
     S.active = true; touchLock(true); anchors = new WeakMap(); // begin 이 active 를 직접 켜므로 터치 잠금도 여기서 (setActive 는 값이 같으면 바로 돌아감)
     Q.lv = Q.base = phoneLike() ? 1 : 0; Q.ms = 0; Q.slow = 0; // 3D 품질: 모바일은 한 단계 낮게 시작, 느리면 전투 중 더 낮춤
-    if (S.mouseUser) lock(); // 스테이지 카드·다시 싸우기 클릭 안 → 바로 마우스 잠금
+    if (S.mouseUser && !noLock) lock(); // 스테이지 카드·다시 싸우기 클릭 안 → 바로 마우스 잠금
   }
   function touchLock(on) { const el = stageEl(); if (el && el.style) el.style.touchAction = on ? 'none' : ''; } // 직접 플레이: 끌기·두 손가락 탭이 확대·스크롤로 취소되지 않게
   // ---------- 상대 집중 / 목표 집중 전환 버튼 (전장 왼쪽 아래) ----------
@@ -1262,7 +1262,8 @@ const DirectPlay = (() => {
     ctx.restore();
   }
   function fresh() { tex = lift = rest = base = null; tctx = lctx = rctx = bx = null; baseF = null; lo = lox = null; capC = capX = null; capK = ''; capR = null; for (const P of [bigPool, opool, ppool, pool, fpool, mpool]) P.length = 0; } // 녹화: 중간 캔버스 새로 만들기
-  return { supported, begin, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
+  function relock() { setActive(true); if (S.mouseUser) lock(); } // 튜토리얼을 닫는 클릭 안에서 잠금 (main.js)
+  return { supported, begin, relock, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
     get aimPt() { if (!S.view) return null; const G = DGX(S.battle), q = G && S.dgBall != null ? G.ball3(S.battle)[S.dgBall] : null, p = q ? proj(q.x, q.y, (q.z || 0) + q.r) : null; return { x: W / 2, y: S.view.y + S.view.h * 0.45, lk: S.dgLk || null, ball: S.dgBall, bs: p ? { x: p.x, y: p.y } : null }; }, // 확인용 (읽기 전용)
     get dproj() { return S.dproj ? S.dproj.map(f => ({ ...f })) : null; }, // 피구 조준 후보 화면 좌표 (확인용, 읽기 전용)
     setQuality(lv) { Q.lv = Q.base = clamp(lv | 0, 0, 2); }, get quality() { return { lv: Q.lv, base: Q.base, ms: +Q.ms.toFixed(2) }; }, // setQuality: 확인용 // 확인용 (읽기 전용)

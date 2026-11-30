@@ -312,7 +312,7 @@ skills: [{ id, cost: { ember: 50 } /* 소모 */, requires: { mark: 3 } /* 조건
 - 판정: 라인하르트 front=left, back=right / 이블린 front=left, back=left.
 
 ## 직접 플레이 모드 (`js/direct.js`)
-- 튜토리얼(`main.js` 의 `TUT`, `#tut`): 사용자가 직접 조작하는 부분이 있는 맵을 직접 플레이로 **처음** 시작할 때 한 번만 뜸(localStorage `psTut_<스테이지>`). 기능 하나에 한 페이지 + 실제 플레이 화면(`assets/tutorial/*.jpg`). 농구장 3쪽(슛 자세·점프·슛), 야구장 4쪽(타격·투구 조준·투구 게이지·송구). 피구장은 조정 중이라 제외. 떠 있는 동안 전투·입력 정지. 다시 보려면 브라우저 저장값 `psTut_basket`·`psTut_baseball` 삭제.
+- 튜토리얼(`main.js` 의 `TUT`, `#tut`): 사용자가 직접 조작하는 부분이 있는 맵을 직접 플레이로 **처음** 시작할 때 한 번만 뜸(localStorage `psTut_<스테이지>`). 기능 하나에 한 페이지 + 실제 플레이 화면(`assets/tutorial/*.jpg`). 농구장 3쪽(슛 자세·점프·슛), 야구장 4쪽(타격·투구 조준·투구 게이지·송구). 피구장은 조정 중이라 제외. 떠 있는 동안 전투·입력 정지. PC 는 튜토리얼이 뜨는 판이면 마우스 잠금을 미뤘다가 창을 닫는 클릭에서 잠금(`DP.begin` 의 `noLock`, `DP.relock`). 설명은 PC(마우스)·모바일(터치, `(hover: none) and (pointer: coarse)`)판을 따로 씀(페이지의 `t`·`m`). 설정 창 **튜토리얼 다시 보기**(농구장·야구장 버튼, 설정 줄 종류 `buttons`)로 언제든 다시 봄.
   - 이미지 다시 찍기: `node tools/shot_server.cjs`(또는 launch 설정 `shotsave`) 를 켜고 페이지에서 게임 캔버스를 `http://localhost:8091/save?name=<이름>` 으로 POST → `assets/tutorial/<이름>.jpg`.
 - 스테이지 선택 화면의 **직접 플레이 모드** 토글(경기 집중 모드 아래, 마우스 올리기/길게 누르기로 설명). 켜면 플레이어 = P1(블루 팀, 0번 팀 첫 캐릭터). A·B 타입 모두. 저장: localStorage `psDirectMode`.
 - 제외: 탈출맵 → 일반 시점 (야구장은 t254u, 농구장은 t259u 부터 직접 플레이 지원) (카드에 '일반 시점' 표시, 하단 바 ` · 일반 시점`). 리플레이·영상 저장 재생도 일반 시점.

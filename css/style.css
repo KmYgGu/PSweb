@@ -418,7 +418,7 @@ button:not(:disabled):active { transform: translateY(1px); box-shadow: none !imp
 .scrollInd { position: fixed; z-index: 9999; border-radius: 3px; background: rgba(255,226,122,.75); box-shadow: 0 0 0 1px rgba(11,12,20,.5); pointer-events: none; opacity: 0; transition: opacity .35s; }
 .scrollInd.on { opacity: 1; transition: opacity .08s; }
 /* 직접 플레이 튜토리얼 (main.js TUT) */
-#tut { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(10,11,20,.72); }
+#tut { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(10,11,20,.72); }
 #tut .tutCard { width: 300px; max-width: calc(100% - 24px); background: #262a3c; border: 3px solid #ffd75e; border-radius: 12px; padding: 12px 14px 14px; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 #tut .tutCard.flip { animation: tutIn .25s ease-out; }
 @keyframes tutIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
@@ -432,3 +432,5 @@ button:not(:disabled):active { transform: translateY(1px); box-shadow: none !imp
 #tut .tutDots i.on { background: #ffd75e; width: 16px; border-radius: 3px; }
 #tut .tutBtns { display: flex; gap: 6px; }
 #tut .tutBtns button { flex: 1; height: 34px; font-size: 13px; border-radius: 6px; }
+.setbtns { display: flex; gap: 6px; flex: none; }
+.setbtns button { height: 28px; padding: 0 10px; border-radius: 5px; background: #3a4058; color: #eef0f6; font-size: 12px; box-shadow: 0 2px 0 #14151f; }
