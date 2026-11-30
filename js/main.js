@@ -438,7 +438,7 @@
     tutClose(); if (dpGo && !em) tutStart(stageId);
   }
   // 직접 플레이 튜토리얼: 사용자가 직접 조작하는 부분이 있는 맵(농구장·야구장)을 직접 플레이로 처음 시작할 때 한 번만. 기능 하나에 한 페이지 + 실제 플레이 화면 (assets/tutorial/)
-  // 보면 설정에 기록(psTut_<스테이지>). 떠 있는 동안 전투·입력 정지. 피구장은 아직 조정 중이라 제외
+  // 보면 설정에 기록(psTut_<스테이지>). 떠 있는 동안 전투·입력 정지
   const TUT = { // t: PC(마우스) 설명, m: 모바일(터치) 설명 — 같으면 t 만
     basket: { name: '농구장', pages: [
       { img: 'bb_ready', h: '슛 자세', t: '공을 가진 채 바닥의 <b>슛 포인트</b>에 들어가면 그 자리에 멈춰 골대를 바라봅니다. 가만히 있으면 잠시 뒤 자동으로 슛해요.' },
@@ -454,6 +454,15 @@
         m: '누르고 있으면 게이지 바늘이 움직여요. <b>가운데에서 손가락을 떼면</b> 빠르고 정확한 공이 나갑니다.' },
       { img: 'bs_throw', h: '송구', t: '수비 중 공을 잡으면 <b>마우스로 조준점을 동료 수비수에게 맞추고 클릭</b>해 던집니다. 가만히 있으면 자동으로 던져요.',
         m: '수비 중 공을 잡으면 <b>던질 동료 수비수를 탭</b>해 던집니다. 가만히 있으면 자동으로 던져요.' } ] },
+    dodge: { name: '피구장', pages: [
+      { img: 'dg_catch', h: '캐치', t: '공이 나에게 날아오면 <b>붉은색</b>으로 바뀌어요. 그때 <b>클릭</b>하면 공을 잡습니다. 등 뒤로 오는 공과 금색 필살 슛은 잡을 수 없어요.',
+        m: '공이 나에게 날아오면 <b>붉은색</b>으로 바뀌어요. 그때 <b>화면을 탭</b>하면 공을 잡습니다. 등 뒤로 오는 공과 금색 필살 슛은 잡을 수 없어요.' },
+      { img: 'dg_aim', h: '조준', t: '공을 쥐면 화면 가운데 <b>조준점</b>이 생겨요. <b>마우스를 움직여</b> 맞힐 상대에게 맞추세요. <b>오른쪽 버튼을 누르고 있으면</b> 가까운 상대를 자동 조준합니다.',
+        m: '공을 쥐면 화면 가운데 <b>조준점</b>이 생겨요. <b>화면을 끌어</b>(자이로를 켰다면 휴대폰을 돌려) 맞힐 상대에게 맞추세요. 왼쪽 아래 <b>목표 집중 버튼</b>을 켜면 가까운 상대를 자동 조준합니다.' },
+      { img: 'dg_gauge', h: '던지기 게이지', t: '<b>왼쪽 버튼을 누르고 있으면</b> 게이지 바늘이 움직이고, <b>떼면</b> 조준점으로 던집니다. 가운데에서 뗄수록 빠른 공! 누르는 동안에도 조준은 바꿀 수 있어요. 가만히 있으면 잠시 뒤 자동으로 던져요.',
+        m: '<b>화면을 누르고 있으면</b> 게이지 바늘이 움직이고, <b>손가락을 떼면</b> 조준점으로 던집니다. 가운데에서 뗄수록 빠른 공! 가만히 있으면 잠시 뒤 자동으로 던져요.' },
+      { img: 'dg_special', h: '필살 슛', t: '바늘이 <b>정중앙</b>일 때 떼면 <b>필살 슛</b>! 금색으로 빛나는 가장 빠른 공이고 상대가 잡을 수 없어요. 대신 체력이 10% 줄어요.' },
+      { img: 'dg_pass', h: '패스', t: '조준점을 <b>우리 팀원</b>(외야 포함)에게 맞추고 던지면 패스가 됩니다. 패스를 이어 갈수록 공이 빨라지고 상대는 공을 따라 보기 힘들어져요. 아웃돼도 외야에서 계속 던질 수 있어요.' } ] },
   };
   const isMobileUI = () => { try { return matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (e) { return false; } }; // 튜토리얼 설명: 터치 기기 = 모바일판
   let tutPage = 0, tutDef = null;
@@ -541,7 +550,7 @@
   if (typeof Settings !== 'undefined') Settings.define([{ key: 'gyroLab', label: '자이로 시험장', desc: '전투 없는 기본 경기장(직접 플레이 시점)에서 자이로와 시점 감도를 맞춰 봐요.', type: 'buttons',
     buttons: [{ label: '들어가기', onClick: () => { Settings.close(); startBattle({ practice: true }); } }] }]);
   if (typeof Settings !== 'undefined') Settings.define([{ key: 'tutReplay', label: '튜토리얼 다시 보기', desc: '직접 플레이 맵의 조작 설명을 다시 봅니다.', type: 'buttons',
-    buttons: [{ label: '농구장', onClick: () => tutOpenFor('basket') }, { label: '야구장', onClick: () => tutOpenFor('baseball') }, { label: '자이로', onClick: () => { Settings.close(); startBattle({ practice: true, gyroTut: true }); } }] }]);
+    buttons: [{ label: '농구장', onClick: () => tutOpenFor('basket') }, { label: '야구장', onClick: () => tutOpenFor('baseball') }, { label: '피구장', onClick: () => tutOpenFor('dodge') }, { label: '자이로', onClick: () => { Settings.close(); startBattle({ practice: true, gyroTut: true }); } }] }]);
   if ($('#tut')) {
     $('#tut').querySelector('.tutNext').onclick = () => { if (tutPage < tutDef.pages.length - 1) { tutPage++; tutShow(); } else tutClose(); };
     $('#tut').querySelector('.tutPrev').onclick = () => { if (tutPage > 0) { tutPage--; tutShow(); } };
