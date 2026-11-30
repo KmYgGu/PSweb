@@ -40,7 +40,7 @@ const DirectPlay = (() => {
       desc: (v, set) => set ? (v ? '휴대폰을 좌우로 돌리면 시점이 돌아가요.' : '시점은 자동으로 상대를 따라가요.') : '아직 고르지 않았어요. 처음 직접 플레이할 때 물어봐요.' },
     { key: 'gyroSens', label: '자이로 감도', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
     { key: 'dragSens', label: '화면 끌기 감도 (모바일 직접 플레이)', type: 'range', def: 1, min: 0.4, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
-    { key: 'steerMode', label: '핸들 조종 (시험, 직접 플레이)', type: 'toggle', def: false, desc: v => v ? 'PC: WASD·방향키 / 모바일: 화면 왼쪽 아래를 누르면 생기는 조이패드로 가고 싶은 방향을 정해요. 기본 아레나·피구장만.' : '끄면 예전처럼 클릭·탭 = 방향 반전만.' },
+    { key: 'steerMode', label: '직접 조종 (시험, 직접 플레이)', type: 'toggle', def: false, desc: v => v ? 'PC: WASD·방향키 / 모바일: 화면 왼쪽 아래를 누르면 생기는 조이패드로 캐릭터를 직접 움직여요. 손을 떼면 멈춰요. 기본 아레나·피구장만.' : '끄면 예전처럼 자동으로 달리고, 클릭·탭 = 방향 반전.' },
     { key: 'mouseSens', label: '마우스 감도 (PC 직접 플레이)', type: 'range', def: 1, min: 0.3, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
   ]);
 
@@ -280,7 +280,7 @@ const DirectPlay = (() => {
     const dx = C.F[0] + a * C.R[0] + q * C.U[0], dy = C.F[1] + a * C.R[1] + q * C.U[1], dz = C.F[2] + q * C.U[2], r = v => Math.round(v * 10) / 10;
     const t = dz < -1e-4 ? (16 - C.z) / dz : 900 / Math.max(1e-4, Math.hypot(dx, dy)); return [r(C.x + dx * t), r(C.y + dy * t)];
   }
-  const STEER_STAGES = new Set(['arena', 'dodge']); // 핸들 조종 시험 스테이지
+  const STEER_STAGES = new Set(['arena', 'dodge']); // 직접 조종 시험 스테이지
   function steerOn(b) { return !!(b && S.active && !S.rpView && Settings.get('steerMode') === true && STEER_STAGES.has(b.stageId)); }
   const JOY_R = 46; // 조이패드 반지름 (화면 px)
   function joyZone(e) { const el = stageEl(), r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null; if (!r) return false; return e.clientX < r.left + r.width * 0.5 && e.clientY > r.top + r.height * 0.4; } // 화면 왼쪽 아래
@@ -296,7 +296,7 @@ const DirectPlay = (() => {
     if (want === null && last === null) return undefined;
     if (want === null || last === null) return want;
     let d = want - last; d = Math.atan2(Math.sin(d), Math.cos(d));
-    return Math.abs(d) > 0.05 && now() - (S.lastSteerT || 0) > 0.05 ? want : undefined;
+    return Math.abs(d) > 0.03 && now() - (S.lastSteerT || 0) > 0.03 ? want : undefined; // 직접 조종: 방향이 바뀌면 바로 (0.03초 간격)
   }
   function drawJoy(ctx) { // 조이패드 (손가락 자리)
     const J = S.joy, cv = S.cv; if (!J || !cv || !cv.getBoundingClientRect) return; const r = cv.getBoundingClientRect(); if (!r.width) return; const k = W / r.width;
@@ -309,6 +309,7 @@ const DirectPlay = (() => {
     if (b.bsb && b.bsb.on && !b.bsbMan) return { u: player(b), kind: 'man' }; // 야구장 직접 플레이: 수동 조작 켜기 (첫 프레임, 기록됨)
     if (b.bb && !b.bbMan && player(b)) return { u: player(b), kind: 'bbman' }; // 농구장: 수동 슛 켜기 (첫 프레임, 기록됨)
     if (DGX(b) && !b.dgMan && player(b)) return { u: player(b), kind: 'dgman' }; // 피구: 직접 플레이 켜기 (첫 프레임, 기록됨)
+    if (steerOn(b)) { const P0 = player(b); if (P0 && !P0.manual) return { u: P0, kind: 'manual' }; } // 직접 조종 켜기 (첫 프레임, 기록됨)
     { const sv = steerWant(b); if (sv !== undefined) { S.lastSteer = sv; S.lastSteerT = now(); const P = player(b); if (P) return { u: P, kind: 'steer', val: sv }; } } // 핸들 조종: 가고 싶은 방향이 바뀌면 (리플레이에 기록)
     if (!S.flipReq) { if (S.relReq) { S.relReq = false; const P = player(b); if (S.active && !b.over && bsbCtx(b, P) === 'pr') return { u: P, kind: 'pr' }; } return null; } // 놓음 (누름과 같은 프레임이면 다음 프레임에)
     S.flipReq = false; const pt = S.pressPt; S.pressPt = null;

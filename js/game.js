@@ -17,7 +17,6 @@ const B_MODE = {
 const bMeleeCdK = u => B_MODE.cdBase + Math.max(0, u.st.range - B_MODE.cdRefRange) * B_MODE.cdPerPx;
 // 원거리 공통(v2 밸런스): 사거리 ≥ MELEE_RANGE 캐릭터(듀얼리스트 포함)는 적과 부딪히면 혼자 더 멀리 튕겨 나감
 const RANGED_PUSH = { sep: 1.6, boost: 1.4, aim: 0.85 }; // sep: 위치 분리 배율, boost: 충돌 가속(일반 0.45), aim: 정반대 방향으로 꺾는 비율 // 충돌·무기 공격은 서로 독립 (별도 쿨타임)
-const STEER = { rate: 4.2, bounce: 0.25 }; // 직접 플레이 핸들 조종(시험): 초당 꺾는 각(rad), 벽·충돌로 튕긴 뒤 조종이 돌아오기까지(초)
 const FLIP_HOLD = 0.5; // 직접 플레이 모드: 반전 뒤 이 시간(초) 동안 AI 방향 전환을 되돌림 (벽·건물·캐릭터 충돌 반사는 그대로)
 const RAMP_START = 25, RAMP_RATE = 0.13; // 장기전 방지 피해 증가 (시작 초, 초당 증가율)
 const PROJ_COL = { flame: '#ffae6b', holy: '#fff0a0', magic: '#a8d8ff', arrow: '#e8e0c8', arrowG: '#a8f07a', wire: '#ffb070' };
@@ -359,7 +358,6 @@ class Battle {
     for (const u of this.u) { this.updateAir(u, dt); if (!u.airborne) this.resolveBuildings(u); this.circleWall(u); if (!u.airborne) this.updateTerrain(u, dt); }
     this.updateBalls(dt);
     for (const u of this.u) if (u.flipHold) this.holdFlip(u); // 직접 플레이 모드 반전 유지 (반전한 적 없으면 아무 일 없음)
-    for (const u of this.u) if (u.steer != null) this.steerUnit(u, dt); // 직접 플레이 핸들 조종 (조종한 적 없으면 아무 일 없음)
     for (const h of HK('step')) h.step(this, dt);
     for (const bl of this.buildings) bl.hitT = Math.max(0, bl.hitT - dt);
     this.updateProj(dt);
@@ -412,18 +410,10 @@ class Battle {
     return true;
   }
   // 직접 플레이의 스테이지 입력 (야구장 스윙·투구 게이지·송구 등, js/baseball.js BB.act). 받아들이면 true → 리플레이에 [스텝, 유닛, 종류, 값] 으로 기록
-  // 핸들 조종(시험): 입력 'steer' = 가고 싶은 방향(월드 각, null = 손 뗌). 속도는 그대로, 방향만 STEER.rate 로 그쪽으로 꺾음.
-  // 벽·건물·캐릭터 충돌로 튕기면(u.bnc 증가) 튕긴 방향을 받아들이고 STEER.bounce 초 뒤 다시 꺾음. 돌진·스킬 동작 중엔 동작이 이동을 정함. AI 의 다른 방향 전환은 무시
-  steerUnit(u, dt) {
-    if (u.dead || this.over || this.freeze) return;
-    if (u.steerDir == null || u.action || (u.bnc || 0) !== u.steerN) { if ((u.bnc || 0) !== u.steerN) u.steerT = this.time; u.steerDir = u.dir; u.steerN = u.bnc || 0; return; }
-    if (this.time - (u.steerT ?? -9) < STEER.bounce) { u.steerDir = u.dir; return; }
-    let d = u.steer - u.steerDir; d = Math.atan2(Math.sin(d), Math.cos(d)); const m = STEER.rate * dt;
-    const a = u.steerDir + clamp(d, -m, m); u.steerDir = Math.atan2(Math.sin(a), Math.cos(a)); u.dir = u.steerDir; // fixAngle 은 쓰지 않음 (수직·수평 근처를 막아 조금씩 꺾는 각을 되돌림 → 조종은 어느 방향이든)
-    if (u.v) { const sp = Math.hypot(u.v[0], u.v[1]); u.v = [Math.cos(u.dir) * sp, Math.sin(u.dir) * sp]; } // 빙판 관성도 같은 방향으로
-  }
   playerAct(u, kind, val) {
-    if (kind === 'steer') { if (!u || u.dead) return false; if (val == null) { u.steer = null; u.steerDir = null; } else { u.steer = +val; if (u.steerDir == null) { u.steerDir = u.dir; u.steerN = u.bnc || 0; } } return true; }
+    // 직접 조종(시험): 'manual' = 이 유닛을 사람이 움직임(첫 프레임 1회), 'steer' = 가고 싶은 월드 각(null = 손 뗌 → 멈춤). 이동은 updateUnit 에서
+    if (kind === 'manual') { if (!u) return false; u.manual = true; return true; }
+    if (kind === 'steer') { if (!u || u.dead || !u.manual) return false; u.steer = val == null ? null : +val; return true; }
     for (const h of STAGE_HOOKS) if (h.act) { const r = h.act(this, u, kind, val); if (r != null) return !!r; } return false; }
   // 반전 직후 FLIP_HOLD 초: 벽·건물·캐릭터 충돌 반사(u.bnc 증가)는 받아들이고, 그 밖의 방향 전환(스킬 끝·캐릭터 AI 등)은 반전 방향으로 되돌림
   holdFlip(u) {
@@ -491,7 +481,8 @@ class Battle {
       break;
     }
     if (u.action) return;
-    if (noMove) { u.moving = false; } else {
+    if (noMove || (u.manual && u.steer == null)) { u.moving = false; } else { // 직접 조종: 입력이 없으면 제자리
+    if (u.manual) u.dir = u.steer; // 직접 조종: 누르는 방향으로 바로 (속도는 캐릭터 그대로, 튕김·넉백은 그대로 받고 다음 단계에 다시 그 방향)
     // 이동: 직선 주행 + 벽 반사 (DVD 로고 방식)
     const sp = u.speed;
     if (this.stage.ice) { // 빙판: 관성/미끄러짐 (빠를수록 접지력 낮음)
