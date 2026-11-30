@@ -17,6 +17,7 @@ const B_MODE = {
 const bMeleeCdK = u => B_MODE.cdBase + Math.max(0, u.st.range - B_MODE.cdRefRange) * B_MODE.cdPerPx;
 // 원거리 공통(v2 밸런스): 사거리 ≥ MELEE_RANGE 캐릭터(듀얼리스트 포함)는 적과 부딪히면 혼자 더 멀리 튕겨 나감
 const RANGED_PUSH = { sep: 1.6, boost: 1.4, aim: 0.85 }; // sep: 위치 분리 배율, boost: 충돌 가속(일반 0.45), aim: 정반대 방향으로 꺾는 비율 // 충돌·무기 공격은 서로 독립 (별도 쿨타임)
+const MANUAL = { top: 1.3, acc: 5.5, fric: 2.4, bounce: 0.75, drift: 1.0, dash: 1.25, dashCd: 0.6 }; // 직접 조종 이동감: 최고 속도 배율, 가속·감속(마찰, 클수록 빨리 멈춤), 튕길 때 남는 속도, 드리프트 먼지가 나는 각 차이(rad), 대시 세기(최고 속도 배율)·쿨타임(초)
 const FLIP_HOLD = 0.5; // 직접 플레이 모드: 반전 뒤 이 시간(초) 동안 AI 방향 전환을 되돌림 (벽·건물·캐릭터 충돌 반사는 그대로)
 const RAMP_START = 25, RAMP_RATE = 0.13; // 장기전 방지 피해 증가 (시작 초, 초당 증가율)
 const PROJ_COL = { flame: '#ffae6b', holy: '#fff0a0', magic: '#a8d8ff', arrow: '#e8e0c8', arrowG: '#a8f07a', wire: '#ffb070' };
@@ -404,12 +405,36 @@ class Battle {
   // 플레이어 입력 = 진행 방향 반전 (난수 안 씀). 리플레이는 입력이 들어간 스텝 번호로 똑같이 다시 넣어 재현 (main.js REC.inp)
   playerFlip(u) {
     if (!u || u.dead || this.over || this.freeze || u.action) return false; // 돌진·스킬 동작 중에는 동작이 이동을 정함
+    if (u.manual) { // 직접 조종: 클릭·탭 = 대시 (누르는 방향, 없으면 지금 가는 방향으로 순간 가속)
+      if (this.time - (u.dashT ?? -9) < MANUAL.dashCd) return false; u.dashT = this.time;
+      const v = u.mv || (u.mv = [0, 0]), a = u.steer != null ? u.steer : (Math.hypot(v[0], v[1]) > 6 ? Math.atan2(v[1], v[0]) : u.dir), k = u.speed * MANUAL.top * MANUAL.dash;
+      v[0] += Math.cos(a) * k; v[1] += Math.sin(a) * k; u.dir = a; u.sq = { t: this.visualTime, h: Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)), k: -0.22 };
+      this.dust(u.x, u.y); this.ring(u.x, u.y, 3, 16, 0.22, '#f0e8d8'); playSfx('dash'); return true;
+    }
     u.dir = fixAngle(u.dir + Math.PI);
     if (u.v) { u.v[0] = -u.v[0]; u.v[1] = -u.v[1]; } // 빙판 관성도 반대로
     u.flipHold = { until: this.time + FLIP_HOLD, dir: u.dir, n: u.bnc || 0 };
     return true;
   }
   // 직접 플레이의 스테이지 입력 (야구장 스윙·투구 게이지·송구 등, js/baseball.js BB.act). 받아들이면 true → 리플레이에 [스텝, 유닛, 종류, 값] 으로 기록
+  // 직접 조종 이동 (속도 벡터 u.mv): 누르는 방향으로 가속(최고 속도 = 캐릭터 속도 × top), 손 떼면 미끄러지듯 감속, 급하게 꺾으면 드리프트(먼지),
+  // 벽·캐릭터에 튕기면(u.bnc 증가) 튕긴 방향으로 속도의 bounce 만큼 유지. 입력 = 리플레이에 기록된 방향뿐이라 재현됨
+  manualMove(u, dt) {
+    const M = MANUAL, v = u.mv || (u.mv = [0, 0]);
+    if (u.mbn !== (u.bnc || 0)) { u.mbn = u.bnc || 0; const s = Math.hypot(v[0], v[1]) * M.bounce; v[0] = Math.cos(u.dir) * s; v[1] = Math.sin(u.dir) * s; } // 튕김
+    const top = u.speed * M.top;
+    if (u.steer != null) {
+      const tx = Math.cos(u.steer) * top, ty = Math.sin(u.steer) * top, a = 1 - Math.exp(-M.acc * dt), sp0 = Math.hypot(v[0], v[1]);
+      if (sp0 > 120) { let d = u.steer - Math.atan2(v[1], v[0]); d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (d > M.drift && Math.random() < dt * 30) this.parts.push({ x: u.x + rand(-5, 5), y: u.y + 1, vx: -v[0] * 0.15 + rand(-20, 20), vy: -v[1] * 0.15 + rand(-20, 20), life: 0.35, max: 0.35, color: '#b8b0a0', size: 2.5 }); } // 드리프트 먼지
+      v[0] += (tx - v[0]) * a; v[1] += (ty - v[1]) * a;
+      const vm = Math.hypot(v[0], v[1]), cap = top * (1 + M.dash); if (vm > cap) { v[0] *= cap / vm; v[1] *= cap / vm; }
+    } else { const f = Math.exp(-M.fric * dt); v[0] *= f; v[1] *= f; }
+    const sp = Math.hypot(v[0], v[1]);
+    if (sp < 6 && u.steer == null) { v[0] = v[1] = 0; u.moving = false; return; }
+    u.dir = Math.atan2(v[1], v[0]); u.x += v[0] * dt; u.y += v[1] * dt; u.moving = true; u.walk += dt * Math.min(sp, 160) * 0.15;
+    this.bounceWalls(u);
+    u.trailT -= dt; if (u.trailT <= 0) { u.trailT = 0.035; this.fx.push({ type: 'after', x: u.x, y: u.y, def: u.fdef, back: !!u.lookUp, facing: u.facing, t: 0, dur: 0.16, a: 0.1 + 0.2 * Math.min(1, sp / (top * 1.2)) }); } // 빠를수록 진한 잔상
+  }
   playerAct(u, kind, val) {
     // 직접 조종(시험): 'manual' = 이 유닛을 사람이 움직임(첫 프레임 1회), 'steer' = 가고 싶은 월드 각(null = 손 뗌 → 멈춤). 이동은 updateUnit 에서
     if (kind === 'manual') { if (!u) return false; u.manual = true; return true; }
@@ -481,8 +506,8 @@ class Battle {
       break;
     }
     if (u.action) return;
-    if (noMove || (u.manual && u.steer == null)) { u.moving = false; } else { // 직접 조종: 입력이 없으면 제자리
-    if (u.manual) u.dir = u.steer; // 직접 조종: 누르는 방향으로 바로 (속도는 캐릭터 그대로, 튕김·넉백은 그대로 받고 다음 단계에 다시 그 방향)
+    if (u.manual && !noMove) { this.manualMove(u, dt); } else
+    if (noMove) { u.moving = false; } else {
     // 이동: 직선 주행 + 벽 반사 (DVD 로고 방식)
     const sp = u.speed;
     if (this.stage.ice) { // 빙판: 관성/미끄러짐 (빠를수록 접지력 낮음)
