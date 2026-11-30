@@ -49,18 +49,50 @@
     ctx.globalAlpha = a * (0.35 + 0.2 * Math.sin(T * 9 + P.x)); ctx.fillStyle = RED; ctx.beginPath(); ctx.ellipse(P.x, P.y, 9, 4, 0, 0, TAU); ctx.fill(); ctx.restore();
   }
   function drawSlashRing(ctx, f, T) { // 연속베기 한 번: 몸 둘레를 한 바퀴 휘감는 붉은 호 (바닥 원근 0.55)
+    if (f.fin) return drawBigSlash(ctx, f, T);
     const p = Math.min(1, (T - f.t0) / f.dur); if (p < 0 || p >= 1) return;
     const sweep = TAU * Math.min(1, p * 1.6), fade = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4, R = f.r * (0.8 + 0.2 * p);
     ctx.save(); ctx.translate(f.x, f.y - 14); ctx.scale(1, 0.55);
-    for (let k = 0; k < 3; k++) { ctx.globalAlpha = fade * [0.25, 0.55, 0.95][k]; ctx.strokeStyle = [DARK, RED, f.fin ? '#ffffff' : RED2][k]; ctx.lineWidth = [9, 5, 2][k];
+    for (let k = 0; k < 3; k++) { ctx.globalAlpha = fade * [0.25, 0.55, 0.95][k]; ctx.strokeStyle = [DARK, RED, RED2][k]; ctx.lineWidth = [9, 5, 2][k];
       ctx.beginPath(); ctx.arc(0, 0, R - k * 2, f.a0, f.a0 + sweep * f.dir, f.dir < 0); ctx.stroke(); }
     ctx.restore();
   }
-  function drawStorm(ctx, u, T) { // 전륜난격: 몸 둘레를 도는 칼날 6개 (각자 빠르게 회전)
-    const S = u.slStorm; if (!S) return; const k = Math.min(1, (D.storm.dur - S.t) / 0.2, S.t / 0.2);
-    for (let i = 0; i < 6; i++) { const a = T * 9 + i * TAU / 6, r = 36 + 3 * Math.sin(T * 13 + i);
-      drawBlade(ctx, u.x + Math.cos(a) * r, u.y - 18 + Math.sin(a) * r * 0.45, T * 30 + i, 0.3, k); }
-    ctx.save(); ctx.globalAlpha = 0.22 * k; ctx.strokeStyle = RED; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(u.x, u.y - 16, D.storm.r, D.storm.r * 0.55, 0, 0, TAU); ctx.stroke(); ctx.restore();
+  // 연속베기 마지막(4타): 크게 베어지는 연출 — 판정 반경(64)보다 크게 퍼지는 두꺼운 초승달 호 2겹 + 몸을 가로지르는 X자 큰 베기 자국 + 순간 섬광 (그림 전용, 판정은 그대로)
+  function drawBigSlash(ctx, f, T) {
+    const p = Math.min(1, (T - f.t0) / f.dur); if (p < 0 || p >= 1) return;
+    const cx = f.x, cy = f.y - 16, fade = p < 0.55 ? 1 : 1 - (p - 0.55) / 0.45;
+    ctx.save();
+    if (p < 0.3) { const k = 1 - p / 0.3, g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 70); g.addColorStop(0, `rgba(255,240,235,${0.8 * k})`); g.addColorStop(0.35, `rgba(255,60,60,${0.45 * k})`); g.addColorStop(1, 'rgba(255,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, 70, 0, TAU); ctx.fill(); } // 섬광
+    for (let w = 0; w < 2; w++) { // 큰 호 2겹 (바깥 것은 조금 늦게, 더 크게)
+      const q = Math.max(0, Math.min(1, (p - w * 0.08) / 0.5)), sweep = TAU * 1.1 * (1 - (1 - q) ** 3), R = f.r * (1.15 + 0.35 * w) * (0.85 + 0.25 * q);
+      if (q <= 0) continue; ctx.save(); ctx.translate(cx, cy + 2); ctx.scale(1, 0.55);
+      const a0 = f.a0 + w * 1.7, a1 = a0 + sweep * f.dir;
+      for (let k = 0; k < 4; k++) { ctx.globalAlpha = fade * [0.3, 0.6, 0.9, 1][k] * (w ? 0.75 : 1); ctx.strokeStyle = [DARK, '#c0101e', RED, '#ffffff'][k]; ctx.lineWidth = [22, 15, 8, 3][k] * (w ? 0.7 : 1);
+        ctx.beginPath(); ctx.arc(0, 0, R - k * 2, Math.min(a0, a1), Math.max(a0, a1)); ctx.stroke(); }
+      ctx.restore(); }
+    for (let i = 0; i < 2; i++) { // X자 큰 베기 자국: 한쪽 끝에서 반대쪽으로 그어짐 → 굵어졌다 가늘어지며 사라짐
+      const q = Math.max(0, Math.min(1, (p - 0.1 - i * 0.07) / 0.22)); if (q <= 0) continue;
+      const ang = (i ? -0.6 : 0.6) + f.a0 * 0.1, L = 150, ux = Math.cos(ang), uy = Math.sin(ang) * 0.75, x0 = cx - ux * L / 2, y0 = cy - uy * L / 2, x1 = x0 + ux * L * q, y1 = y0 + uy * L * q;
+      const th = (p < 0.45 ? 1 : Math.max(0, 1 - (p - 0.45) / 0.4));
+      for (let k = 0; k < 3; k++) { ctx.globalAlpha = fade * [0.35, 0.75, 1][k]; ctx.strokeStyle = [RED, '#ff6a6a', '#ffffff'][k]; ctx.lineWidth = [12, 6, 2][k] * th + 0.5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); } }
+    ctx.restore();
+  }
+  // 전륜난격: 칼날 6개가 몸 둘레 구(반지름 36)의 서로 기운 궤도 3개를 따라 돎 (궤도마다 칼날 2개, 구 전체도 세로축으로 천천히 돎)
+  //  part 'back' = 몸 뒤(깊이 < 0) 칼날만 — 캐릭터 drawUnder 로 몸보다 먼저, 'front' = 몸 앞 칼날 + 꼬리 (drawOver)
+  const ORB = [{ tilt: 0.35, ph: 0, spd: 9 }, { tilt: 1.25, ph: 2.1, spd: -10 }, { tilt: 2.3, ph: 4.2, spd: 11 }];
+  function orbPt(o, th, phi, R) { const c = Math.cos(th) * R, s0 = Math.sin(th) * R, y = -s0 * Math.sin(o.tilt), z = s0 * Math.cos(o.tilt); return { x: c * Math.cos(phi) + z * Math.sin(phi), y, z: -c * Math.sin(phi) + z * Math.cos(phi) }; }
+  function drawStorm(ctx, u, T, part, cx, cy) {
+    const S = u.slStorm; if (!S) return; const k = Math.min(1, (D.storm.dur - S.t) / 0.2, S.t / 0.2), R = 36 * (0.6 + 0.4 * k), front = part !== 'back';
+    if (front) { ctx.save(); const g = ctx.createRadialGradient(cx, cy, R * 0.3, cx, cy, R + 4); g.addColorStop(0, 'rgba(255,40,40,0)'); g.addColorStop(0.8, `rgba(255,40,40,${0.1 * k})`); g.addColorStop(1, 'rgba(255,40,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R + 4, 0, TAU); ctx.fill(); ctx.restore(); } // 구 테두리 붉은 기운
+    ORB.forEach((o, oi) => { const phi = T * 1.6 + o.ph;
+      for (let j = 0; j < 2; j++) { const th = T * o.spd + j * Math.PI + oi;
+        const P = orbPt(o, th, phi, R); if ((P.z >= 0) !== front) continue;
+        const dk = 0.5 + 0.5 * P.z / R; // 깊이 0(뒤)~1(앞)
+        ctx.save(); ctx.lineCap = 'round'; // 꼬리: 궤도를 따라 지나온 자리
+        for (let t = 1; t <= 5; t++) { const A = orbPt(o, th - Math.sign(o.spd) * t * 0.14, phi, R), B = orbPt(o, th - Math.sign(o.spd) * (t - 1) * 0.14, phi, R); ctx.globalAlpha = k * (0.5 - t * 0.09) * (0.45 + 0.55 * dk); ctx.strokeStyle = t < 2 ? RED2 : RED; ctx.lineWidth = 3 - t * 0.4; ctx.beginPath(); ctx.moveTo(cx + B.x, cy + B.y); ctx.lineTo(cx + A.x, cy + A.y); ctx.stroke(); }
+        ctx.restore();
+        drawBlade(ctx, cx + P.x, cy + P.y, T * 30 + oi * 2 + j, 0.24 + 0.1 * dk, k * (0.55 + 0.45 * dk)); } });
   }
 
   // ---------- 1. 광속돌진 ----------
@@ -89,7 +121,7 @@
       u.action = { type: 'slSpin', step(dt) {
         t += dt; u.moving = false; u.slSpin += dt * 13;
         while (i < C.at.length && t >= C.at[i]) { const fin = i === C.at.length - 1; i++;
-          S0(b).fx.push({ k: 'ring', x: u.x, y: u.y, r: C.r, t0: b.time, dur: 0.26, a0: rand(0, TAU), dir: i % 2 ? dir : -dir, fin });
+          S0(b).fx.push({ k: 'ring', x: u.x, y: u.y, r: C.r, t0: b.time, dur: fin ? 0.5 : 0.26, a0: rand(0, TAU), dir: i % 2 ? dir : -dir, fin });
           if (fin) { b.shock(u.x, u.y, 6, C.r, RED, 0.3, 3); b.shake(1.5); }
           for (const o of b.foes(u)) { if (o.hidden || Math.hypot(o.x - u.x, (o.y - u.y) / 0.8) > C.r + o.pad) continue;
             b.damage(u, o, u.st.atk * (fin ? C.finMult : C.mult), { element: 'slash', delivery: 'melee', airHit: true, noCrit: !fin, color: '#ffb0b0' }); b.sparks(o.x, o.y - 18, RED, 4, 160);
@@ -219,7 +251,7 @@
           if (V) { V.shadow(W.x, W.y, 12, 0.25); V.stand({ x: W.x, y: W.y, w: 50, h: 50, draw: c => drawWheel(c, W.x, W.y - W.C.r, W.rot, fade) }); }
           else { ctx.save(); ctx.globalAlpha = 0.25; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(W.x, W.y + 1, 12, 4, 0, 0, TAU); ctx.fill(); ctx.restore(); drawWheel(ctx, W.x, W.y - W.C.r, W.rot, fade); } }
       }
-      for (const u of b.u) if (u.slStorm && !u.dead && !u.hidden) { if (V) V.stand({ x: u.x, y: u.y, w: 110, h: 90, draw: c => drawStorm(c, u, T) }); else drawStorm(ctx, u, T); }
+      for (const u of b.u) if (u.slStorm && !u.dead && !u.hidden) { const cy = u.y - 20 - b.airZ(u); if (V) V.stand({ x: u.x, y: u.y, w: 110, h: 110, draw: c => drawStorm(c, u, T, 'front', u.x, cy) }); else drawStorm(ctx, u, T, 'front', u.x, cy); } // 몸 앞 칼날 (뒤쪽은 drawUnder)
     },
   });
 
@@ -238,6 +270,7 @@
     passiveDesc: '거대한 검붉은 낫으로 베는 근접 캐릭터. 연속베기의 마지막 베기는 움직일수록 피해가 커지는 출혈을 남깁니다.',
     sprite: { src: IMG + 'front.png', back: IMG + 'back.png', scale: 0.44, foot: 2, faces: { front: 'left', back: 'left' } }, // 원본 95x128 / 88x128 → 약 56px
     portrait: IMG + 'portrait.png',
+    drawUnder(ctx, u, b) { if (!u.slStorm) return; const m = ctx.getTransform(); ctx.save(); if (m.a < 0) ctx.scale(-1, 1); drawStorm(ctx, u, b.time, 'back', 0, -20); ctx.restore(); }, // 전륜난격 몸 뒤 칼날: 몸 그림보다 먼저 (좌우 뒤집힘은 되돌려 앞쪽 궤도와 이어지게)
     extraDefs: [BLADE_DEF], // 칼날 그림 미리 불러오기 (main.js)
     lines: {
       skill: { '광속돌진': ['도망칠 수 있을 것 같아?'], '연속베기': ['베어 주지!'], '전륜난격': ['찢어발겨라!'], '회전참격': ['받아라!'], '풍화륜격': ['굴러라, 칼날이여!'] },
