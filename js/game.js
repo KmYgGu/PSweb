@@ -1807,6 +1807,7 @@ const Render = (() => {
       ctx.translate(0, -20); ctx.scale(1 + k, 1 - k * 0.7);
       ctx.rotate(-r.dir * k * 0.45); ctx.translate(0, 20);
     }
+    if (u._lean > 0 && !stone && !F && !u.dead) { const w = u._lean; ctx.rotate(-(u._leanDir || 1) * 0.18 * w); ctx.scale(1 + 0.06 * w, 1 - 0.08 * w); } // 피구 던지기 준비: 뒤로 젖히며 움츠림 (js/dodge.js, 그리기 전용)
     if (u.sq && !stone && !F && !u.dead) { // 튕김 스쿼시 & 스트레치: 부딪힌 방향으로 크게 눌렸다가 반대로 늘어나고 한 번 더 출렁이며 복귀 (발 기준, 화면 시간 0.22초)
       const p = (b.visualTime - u.sq.t) / 0.22;
       if (p >= 0 && p < 1) { const k = Math.cos(p * Math.PI * 2.5) * (1 - p) ** 1.3 * u.sq.k; if (u.sq.h) ctx.scale(1 - k, 1 + k); else ctx.scale(1 + k, 1 - k); }

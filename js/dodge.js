@@ -456,7 +456,8 @@
     ball3(b) { // 3D 공 목록 (그리기 전용): 쥔 공은 손 높이, 캐치 가능 = 붉은색, 필살 슛 = 금색
       const D = b.dg; if (!D || !D.on) return []; const e = b.dgMan ? DG.pe(b, D) : null, I = e ? DG.inc(b, D, e) : null;
       return D.balls.map(B => { const H = B.st === 'held' ? B.h : null, red = I && I.B === B && I.ok, col = B.sp ? '#ffd040' : red ? '#ff3b2f' : '#f2eee4';
-        return H ? { x: H.x + 6, y: H.y, z: isU(H) ? 26 * (H.size || 1) : 20, r: 4.2, color: col, held: true, holder: H } : { x: B.x, y: B.y, z: B.z || 0, r: 4.2, color: col }; });
+        const w = H ? windOf(b, D, B) : 0, f = H ? faceOf(H, B) : 1; // 준비 동작: 뒤로 높이
+        return H ? { x: H.x + 6 * f - 9 * f * w, y: H.y, z: (isU(H) ? 26 * (H.size || 1) : 20) + 12 * w, r: 6, color: col, held: true, holder: H } : { x: B.x, y: B.y, z: (B.z || 0) + (B.st === 'fly' ? FLY_Z : 0), r: 6, color: col }; });
     },
     holder(b, e) { const D = b.dg; return !!(D && D.on && DG.held(D, e)); },
     cands(b) { // 조준 후보 (그리기·입력용): 팀원(외야 포함) = 패스, 상대 안쪽 = 슛
@@ -492,7 +493,7 @@
       if (!b.cam) return;
       const f = courtCanvas(); if (f) ctx.drawImage(f, 0, 0);
       ctx.save();
-      for (const B of D.balls) { if (B.st === 'held') continue; ctx.globalAlpha = 0.35; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(B.x, B.y + 1, 3.5, 1.5, 0, 0, TAU); ctx.fill(); }
+      for (const B of D.balls) { if (B.st === 'held') continue; const hz = (B.z || 0) + (B.st === 'fly' ? FLY_Z : 0), k = Math.max(0.55, 1 - hz / 60); ctx.globalAlpha = 0.38 * k; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(B.x, B.y + 1, 6 * k, 2.4 * k, 0, 0, TAU); ctx.fill(); } // 공 그림자 (높을수록 작고 옅게)
       ctx.restore();
     },
     sortItems(b) {
@@ -505,13 +506,20 @@
       for (const u of b.u) if (mainIn(u)) drawGaze(ctx, u.x, u.y, gz(u), u.team);
       for (const u of b.u) if (u.dgDown != null) { ctx.globalAlpha = 0.8; ctx.font = `bold 9px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = '#ffe27a'; ctx.fillText('OUT', u.x, u.y - 78); ctx.globalAlpha = 1; }
       for (const B of D.balls) {
-        if (B.st === 'held' && B.h) { const H = B.h, hy = isU(H) ? H.y - 56 - (H.pad || 0) * 2 : H.y - 44; drawBall(ctx, H.x + 7, hy + 18, 1); }
+        if (B.st === 'held' && B.h) { const H = B.h, hy = isU(H) ? H.y - 56 - (H.pad || 0) * 2 : H.y - 44, w = windOf(b, D, B), f = faceOf(H, B); drawBall(ctx, H.x + 7 * f - 11 * f * w, hy + 18 - 13 * w, 1); } // 준비 동작: 공을 뒤로 높이 들어 올림
+        else if (B.st === 'fly') { // 날아가는 공: 가슴 높이 + 꼬리 (빠를수록 길게, 패스는 옅게)
+          const sp = hyp(B.vx, B.vy), y0 = B.y - B.z - FLY_Z, n = B.kind === 'pass' ? 2 : 4, dt = 0.02 * Math.min(1.6, sp / 400);
+          for (let i = n; i >= 1; i--) drawBall(ctx, B.x - B.vx * dt * i, y0 - B.vy * dt * i, 1 - i * 0.12, (B.kind === 'pass' ? 0.18 : 0.32) * (1 - i / (n + 1)));
+          drawBall(ctx, B.x, y0, 1);
+        }
         else drawBall(ctx, B.x, B.y - B.z, 1 + Math.min(0.5, B.z / 60));
       }
+      drawBursts(ctx, b, D);
       ctx.restore();
     },
     drawTop(ctx, b) {
       const D = b.dg; if (!D || !D.on) return;
+      fxTick(b, D); // 던지기·받기·맞기 연출 감지 (2D·3D)
       if (b._v3d) { b._v3d.hud(c => DG.hudTop(c, b, D, b.bsbView || { x: 0, y: 112, w: 360, h: 410 }, null)); return; } // 직접 플레이: 화면 고정 HUD
       if (!b.cam) return; DG.hudTop(ctx, b, D, b.dgView || { x: 0, y: 112, w: 360, h: 410 }, b.cam);
     },
@@ -574,10 +582,46 @@
     } catch (e) { courtC = null; }
     return courtC;
   }
-  function drawBall(ctx, x, y, s) {
-    ctx.fillStyle = '#16141e'; ctx.beginPath(); ctx.arc(x, y, 4.6 * s, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#e8473c'; ctx.beginPath(); ctx.arc(x, y, 3.6 * s, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#ffd0c4'; ctx.fillRect(Math.round(x - 1.6 * s), Math.round(y - 2 * s), Math.max(1, Math.round(1.4 * s)), Math.max(1, Math.round(1.4 * s)));
+  function drawBall(ctx, x, y, s, a = 1) { // 공 (예전 반지름 4.6 → 6.6: 폰 화면에서도 잘 보이게)
+    const ga = ctx.globalAlpha; ctx.globalAlpha = ga * a;
+    ctx.fillStyle = '#16141e'; ctx.beginPath(); ctx.arc(x, y, 6.6 * s, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#e8473c'; ctx.beginPath(); ctx.arc(x, y, 5.3 * s, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#b8302a'; ctx.beginPath(); ctx.arc(x + 1.2 * s, y + 1.4 * s, 3.4 * s, 0, TAU); ctx.fill(); // 아래쪽 그늘
+    ctx.fillStyle = '#ffd0c4'; ctx.fillRect(Math.round(x - 2.6 * s), Math.round(y - 3 * s), Math.max(1, Math.round(2 * s)), Math.max(1, Math.round(2 * s)));
+    ctx.globalAlpha = ga;
+  }
+  // ---------- 손맛 연출 (그리기 전용: 공 상태 변화를 보고 판단, 시뮬 값·난수는 읽기만) ----------
+  const FLY_Z = 15; // 날아가는 공은 가슴 높이로 그림 (그림자는 바닥)
+  const windOf = (b, D, B) => { if (B.st !== 'held' || !B.h || (b.dgMan && D.man && B.h === D.man)) return 0; return clamp(1 - B.hold / 0.3, 0, 1); }; // AI 가 던지기 직전 0.3초: 0→1 (직접 조작하는 내 캐릭터는 제외)
+  const faceOf = (e, B) => { const a = B && B.aim ? Math.atan2(B.aim.y - e.y, B.aim.x - e.x) : gz(e); return Math.cos(a) >= 0 ? 1 : -1; };
+  function pose(b, e, k, dir) { // 몸 반응: rel = 던질 때 앞으로 늘어남, catch = 받으며 움츠림, hit = 맞아 크게 찌그러짐
+    const sq = { t: b.visualTime, h: k === 'hit', k: k === 'rel' ? -0.2 : k === 'catch' ? 0.24 : 0.34 };
+    if (isU(e)) e.sq = sq; else e._sq = sq;
+  }
+  function fxTick(b, D) { // 공 상태 변화 감지 → 던지기·받기·맞기 연출 (2D·3D 공통, 매 프레임)
+    const M = D._fx || (D._fx = new Map()), bursts = D._bursts || (D._bursts = []);
+    for (const B of D.balls) {
+      const p = M.get(B) || {}, st = B.st, h = B.h;
+      if (p.st === 'held' && st === 'fly' && p.h) pose(b, p.h, 'rel');
+      if (p.st === 'fly' && st === 'held' && h) { pose(b, h, 'catch'); bursts.push({ x: h.x, y: h.y - 22, t: b.visualTime, r: 14, col: '#ffffff', n: 6 }); }
+      M.set(B, { st, h });
+    }
+    const hits = b.stats.dgHit || 0;
+    if (D._hits != null && hits > D._hits) for (const B of D.balls) { // 이번 프레임에 맞은 공(튕겨 떠오름): 공 자리에서 가장 가까운 선수
+      if (B.st !== 'loose' || !(B.z >= 7)) continue;
+      let best = null, bd = 40; for (const e of [...b.u.filter(u => !u.summon && !u.dead && !u.hidden), ...D.npc]) { const d = hyp(e.x - B.x, e.y - B.y); if (d < bd) { bd = d; best = e; } }
+      if (best) { pose(b, best, 'hit'); bursts.push({ x: best.x, y: best.y - 20, t: b.visualTime, r: 22, col: '#ffe27a', n: 8 }); b.shake(1.4); }
+    }
+    D._hits = hits;
+    for (const u of b.u) u._lean = 0;
+    for (const B of D.balls) { const w = windOf(b, D, B); if (w > 0 && isU(B.h)) { B.h._lean = w; B.h._leanDir = faceOf(B.h, B); } }
+    for (let i = bursts.length - 1; i >= 0; i--) if (b.visualTime - bursts[i].t > 0.3) bursts.splice(i, 1);
+  }
+  function drawBursts(ctx, b, D) { // 받기·맞기 순간 짧은 고리 + 짧은 선 (글자 없음)
+    for (const f of D._bursts || []) { const p = Math.min(1, (b.visualTime - f.t) / 0.3), r = f.r * (0.4 + 0.6 * easeOut(p));
+      ctx.globalAlpha = 0.9 * (1 - p); ctx.strokeStyle = f.col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.stroke();
+      for (let k = 0; k < f.n; k++) { const a = k / f.n * TAU + 0.3, r0 = r + 2, r1 = r + 5 + 5 * (1 - p); ctx.beginPath(); ctx.moveTo(f.x + Math.cos(a) * r0, f.y + Math.sin(a) * r0 * 0.8); ctx.lineTo(f.x + Math.cos(a) * r1, f.y + Math.sin(a) * r1 * 0.8); ctx.stroke(); } }
+    ctx.globalAlpha = 1;
   }
   function drawGaze(ctx, x, y, g, t) {
     const ux = Math.cos(g), uy = Math.sin(g) * 0.5;
@@ -593,6 +637,9 @@
     if (!n.out && !v3) drawGaze(ctx, n.x, n.y, g, n.team);
     ctx.globalAlpha = alpha; ctx.translate(Math.round(n.x), Math.round(n.y + bob));
     const sq = n.hitT > 0 ? Math.sin(n.hitT * 30) * 0.12 : 0, vv = hyp(n.vx, n.vy); if (vv > 40) ctx.rotate(Math.sign(n.vx || 1) * Math.min(0.45, vv / 900)); // 인형뽑기 인형처럼 찌그러짐·기울며 미끄러짐
+    const hb = D.balls.find(B => B.st === 'held' && B.h === n), w = hb ? windOf(b, D, hb) : 0; // 던지기 준비: 뒤로 젖히며 움츠림
+    if (w > 0) { ctx.rotate(-faceOf(n, hb) * 0.2 * w); ctx.scale(1 + 0.07 * w, 1 - 0.09 * w); }
+    if (n._sq) { const q = (b.visualTime - n._sq.t) / 0.22; if (q >= 0 && q < 1) { const k = Math.cos(q * Math.PI * 2.5) * (1 - q) ** 1.3 * n._sq.k; if (n._sq.h) ctx.scale(1 - k, 1 + k); else ctx.scale(1 + k, 1 - k); } else n._sq = null; } // 던지기·받기·맞기 반응
     ctx.scale(spriteSX(n.def, back, face) * K * (1 + sq), K * (1 - sq));
     const fr = n.moving ? Math.floor(n.walk * s.fps / 6) : 0;
     Sprites.draw(ctx, s, fr, false);
