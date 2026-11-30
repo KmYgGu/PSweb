@@ -34,7 +34,7 @@
       dmg: { k: 0.045, perT: 1 / 40, perMate: 0.3, mates: 3 }, // 주인공 피해 = 최대체력 × k × (1 + 경과초 × perT) × (1 + perMate × (mates − 안쪽 팀원 수))
       slip: { v: 130, side: 50, t: 0.7 }, bounce: { v: 60, k: 8 }, vMax: 650, ballR: 4.6, // slip: 놓친 공 미끄러짐 속도·옆 흔들림·못 줍는 시간, bounce: 팀원 충돌 튕김 속도, ballR: 공 반지름 (공끼리 충돌)
       smart: { lead: 0.9, jit: 5, passGain: 1.0, passP: 0.6, passMax: 2 }, // lead: 동선 예측 비율, jit: 조준 흔들림(px), passGain: 동료 쪽 노출 점수가 이만큼 높으면 패스 (passP 확률, 연속 패스 passMax 회까지)
-      dp: { auto: 3.0, gPer: 1.2, gWin: 0.1, gMax: 2.4, catchWin: 0.22, spCost: 0.1, spMin: 0.09, spSpd: 1.7, jitQ: 36 }, // 직접 플레이: auto 공 쥐고 입력 없으면 AI 던짐(초), 게이지 왕복 주기·정중앙 폭(±, 바늘 −1~1)·최대 시간, 캐치 가능 시간(도착 전 초), 필살 슛 체력 비용·최소 체력·속도 배율, 빗나감 흔들림(px × 바늘 거리)
+      dp: { accSpd: 0.35, catchR: 8, auto: 3.0, gPer: 1.2, gWin: 0.1, gMax: 2.4, catchWin: 0.22, spCost: 0.1, spMin: 0.09, spSpd: 1.7, jitQ: 36 }, // 직접 플레이: auto 공 쥐고 입력 없으면 AI 던짐(초), 게이지 왕복 주기·정중앙 폭(±, 바늘 −1~1)·최대 시간, 캐치 가능 시간(도착 전 초), 필살 슛 체력 비용·최소 체력·속도 배율, 빗나감 흔들림(px × 바늘 거리)
       addT: [75, 150], maxBalls: 3, downT: 1.2, // downT: 체력 0 → 넘어졌다 일어나는 시간
     },
   };
@@ -341,6 +341,8 @@
           return;
         }
       }
+      if (B.dpC && !B.sp) { const o = B.dpC; if ((isU(o) ? mainIn(o) : !o.out) && o.team !== B.team && hyp(o.x - B.x, o.y - B.y) < S0.hitR + S0.dp.catchR && !stunned(o) && !DG.noCatch(D, o)) { // 직접 플레이: 잡기를 누른 공은 몸 옆으로 스쳐도(맞는 범위 + catchR) 잡음
+          b.stats.dgCatch++; b.stats.dpCatchOk++; if (B.kind === 'pass') b.stats.dgSteal++; b.text(o.x, o.y - 52, '나이스 캐치!', '#9ff0ff', 12); DG.take(b, D, B, o); return; } }
       { // 비행 경로 위의 상대 전원 판정 (던지기·패스 공통, 같은 편은 통과): 등 뒤 = 명중, 정면 = 확률 포구
         for (const o of insiders(b, D, 1 - B.team)) {
           if (hyp(o.x - B.x, o.y - B.y) >= S0.hitR) continue;
@@ -416,7 +418,7 @@
       for (const B of D.balls) {
         if (B.st !== 'fly') continue; const sp = hyp(B.vx, B.vy) || 1; let tta = null;
         if (B.kind === 'pass' && B.to === e) tta = Math.max(0, B.len - 10 - B.trav) / sp;
-        else if (B.team !== e.team && !(isU(e) ? !mainIn(e) : e.out)) { const ux = B.vx / sp, uy = B.vy / sp, rx = e.x - B.x, ry = e.y - B.y, al = rx * ux + ry * uy, pp = Math.abs(rx * uy - ry * ux); if (al > -4 && pp < S0.hitR + 4) tta = Math.max(0, al - S0.hitR) / sp; }
+        else if (B.team !== e.team && !(isU(e) ? !mainIn(e) : e.out)) { const ux = B.vx / sp, uy = B.vy / sp, rx = e.x - B.x, ry = e.y - B.y, al = rx * ux + ry * uy, pp = Math.abs(rx * uy - ry * ux), R = S0.hitR + S0.dp.catchR; if (al > -4 && pp < R) tta = Math.max(0, al - Math.sqrt(Math.max(0, R * R - pp * pp))) / sp; } // 붉게 보이는 범위 = 잡을 수 있는 범위 (몸 옆으로 스치는 공 포함)
         if (tta != null && (!best || tta < best.tta)) best = { B, tta, pass: B.kind === 'pass' && B.to === e, ok: !B.sp && tta <= S0.dp.catchWin };
       }
       return best;
@@ -430,7 +432,7 @@
       if (kind === 'dgman') { b.dgMan = true; D.man = u; return true; }
       if (!b.dgMan || b.over || u !== D.man || kind[0] !== 'd') return kind[0] === 'd' ? false : null;
       const e = DG.pe(b, D); if (!e) return false;
-      if (kind === 'dshot') { if (!D.gauge) return false; DG.dpShoot(b, D, Math.abs(DG.gpos(D.gauge.t))); return true; }
+      if (kind === 'dshot') { if (!D.gauge) return false; DG.dpShoot(b, D, Math.abs(DG.gpos(D.gauge.t)), Array.isArray(val) ? val : null); return true; } // val = 조준점이 가리킨 자리 [x, y] (없으면 예전 리플레이: 예측 + 흔들림)
       if (kind === 'dcatch') { const I = DG.inc(b, D, e); if (!I) return false; if (I.ok) { I.B.dpC = e; b.stats.dpCatch++; } else { I.B.dpF = e; b.stats.dpCatchFail++; } return true; }
       const B = DG.held(D, e); if (!B || D.gauge || stunned(e)) return false;
       const T = DG.ent(b, D, val); if (!T || T === e) return false;
@@ -438,17 +440,23 @@
       if (kind === 'dgauge') { if (T.team === e.team || !(isU(T) ? mainIn(T) : !T.out)) return false; D.gauge = { B, tgt: T, t: 0 }; b.stats.dpGauge++; return true; }
       return false;
     },
-    dpShoot(b, D, q) { // 게이지 멈춤: q = 바늘이 가운데에서 떨어진 정도 (0 = 정중앙)
+    dpShoot(b, D, q, pt) { // 게이지 멈춤: q = 바늘이 가운데에서 떨어진 정도 (0 = 정중앙). pt = 조준점이 가리킨 자리 → 보정 없이 그곳으로, 정확할수록 빠름
       const g = D.gauge; D.gauge = null; if (!g) return; const B = g.B, H = B.h; if (B.st !== 'held' || !H) return;
       let T = g.tgt; if (!T || !(isU(T) ? mainIn(T) : !T.out)) { const O = insiders(b, D, 1 - H.team); T = null; let bd = 1e9; for (const o of O) { const d = hyp(o.x - H.x, o.y - H.y); if (d < bd) { bd = d; T = o; } } }
       if (!T) return;
       const M = D.man, K = S0.dp, sp0 = q <= K.gWin && M && M.hp >= M.maxHp * K.spMin; // 정중앙 + 체력 9% 이상 → 필살 슛
-      const PB = S0.passBoost, sp = S0.throwSpd * (sp0 ? K.spSpd : 1 + Math.min(PB.max, PB.per * B.passN));
+      const PB = S0.passBoost, sp = S0.throwSpd * (sp0 ? K.spSpd : (1 + Math.min(PB.max, PB.per * B.passN)) * (pt ? 1 + K.accSpd * (1 - Math.min(1, q)) : 1));
+      if (pt) { // 조준한 곳으로 그대로 (예측·흔들림 없음)
+        const ax = clamp(+pt[0], 8, S0.world.w - 8), ay = clamp(+pt[1], 72, S0.world.h - 8);
+        DG.launch(B, H, ax, ay, sp, 'throw', null); B.aim = T; b.stats.dgThrow++; b.stats.dpShot++;
+        D.lastShot = { x0: H.x, y0: H.y, px: ax, py: ay, ax, ay, tx: T.x, ty: T.y, tgt: T, q: sp0 ? -1 : q, t: b.visualTime };
+      } else {
       let px = T.x, py = T.y; for (let k = 0; k < 3; k++) { const tt = hyp(px - H.x, py - H.y) / sp; px = T.x + (T.dvx || 0) * tt * S0.smart.lead; py = T.y + (T.dvy || 0) * tt * S0.smart.lead; }
       const z = zoneClamp(T.team, px, py), j = sp0 ? 0 : S0.smart.jit + K.jitQ * Math.min(1, q);
       const ax = z.x + (Math.random() - 0.5) * 2 * j, ay = z.y + (Math.random() - 0.5) * 2 * j;
       DG.launch(B, H, ax, ay, sp, 'throw', null); B.aim = T; b.stats.dgThrow++; b.stats.dpShot++;
       D.lastShot = { x0: H.x, y0: H.y, px: z.x, py: z.y, ax, ay, tx: T.x, ty: T.y, tgt: T, q: sp0 ? -1 : q, t: b.visualTime }; // 그리기 전용: 내가 던진 곳 표시 (예측 자리 = 원, 흔들린 실제 겨냥 = X)
+      }
       if (sp0) {
         B.sp = true; b.stats.dpSpecial++; M.hp = Math.max(1, M.hp - Math.round(M.maxHp * K.spCost));
         const SK = (M.def.skills || []).filter(k => k && k.name), nm = SK.length ? SK[Math.floor(Math.random() * SK.length)].name : '필살';

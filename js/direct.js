@@ -263,7 +263,13 @@ const DirectPlay = (() => {
     const x = C.x + C.F[0] * t, z = C.z + C.F[2] * t, r = v => Math.round(v * 100) / 100;
     return [r(clamp((x - Hm.x) / 6, -2.6, 2.6)), r(clamp((z - 18) / 8, -2.2, 2.2))];
   }
+  function dgAimPt() { // 조준점(화면 가운데, 높이 45%)에서 나간 광선이 가슴 높이(16) 평면과 만나는 자리 [x, y]. 위를 보면 그 방향 멀리
+    const sx = W / 2, sy = S.view ? S.view.y + S.view.h * 0.45 : C.cy, a = (sx - C.cx) / C.f, q = -(sy - C.cy) / C.f;
+    const dx = C.F[0] + a * C.R[0] + q * C.U[0], dy = C.F[1] + a * C.R[1] + q * C.U[1], dz = C.F[2] + q * C.U[2], r = v => Math.round(v * 10) / 10;
+    const t = dz < -1e-4 ? (16 - C.z) / dz : 900 / Math.max(1e-4, Math.hypot(dx, dy)); return [r(C.x + dx * t), r(C.y + dy * t)];
+  }
   function takeAct(b) { // 입력 → { u, kind?, val? } (kind 없음 = 반전). main.js 가 스텝 사이에 적용하고 리플레이에 기록
+    if (DGX(b) && dgCtx(b) === 'inc') S.incT = now(); // 피구: 공이 오는 중인 마지막 시각 (늦은 클릭이 반전이 되지 않게)
     if (b.bsb && b.bsb.on && !b.bsbMan) return { u: player(b), kind: 'man' }; // 야구장 직접 플레이: 수동 조작 켜기 (첫 프레임, 기록됨)
     if (b.bb && !b.bbMan && player(b)) return { u: player(b), kind: 'bbman' }; // 농구장: 수동 슛 켜기 (첫 프레임, 기록됨)
     if (DGX(b) && !b.dgMan && player(b)) return { u: player(b), kind: 'dgman' }; // 피구: 직접 플레이 켜기 (첫 프레임, 기록됨)
@@ -271,7 +277,8 @@ const DirectPlay = (() => {
     S.flipReq = false; const pt = S.pressPt; S.pressPt = null;
     if (!S.active || b.over) return null;
     const P = player(b), c = bsbCtx(b, P), k = bkCtx(b, P), dc = dgCtx(b);
-    if (dc === 'gauge') return { u: P, kind: 'dshot' }; // 피구: 게이지 멈춤
+    if (!dc && DGX(b) && now() - (S.incT || -9) < 0.35) return { u: P, kind: 'dcatch' }; // 방금까지 공이 오던 중(붉은 공): 늦게 눌러도 방향 반전 대신 잡기 시도
+    if (dc === 'gauge') return { u: P, kind: 'dshot', val: dgAimPt() }; // 피구: 게이지 멈춤 + 조준점이 가리킨 자리 (그곳으로 던짐, 리플레이에 기록)
     if (dc === 'hold') { let a = S.dgAim; if (pt && !S.locked && S.dproj) { a = null; let bd = 34; for (const f of S.dproj) { const d = Math.hypot(f.x - pt.x, f.y - pt.y) - (f.foe ? 6 : 0); if (d < bd) { bd = d; a = f; } } } if (a) return { u: P, kind: a.foe ? 'dgauge' : 'dpass', val: a.key }; } // 조준한 상대 = 게이지, 팀원 = 패스 (겹치면 상대 우선)
     if (dc === 'inc') return { u: P, kind: 'dcatch' }; // 오는 공: 캐치 시도 (타이밍 밖 = 실패)
     if (k) return k === 'bw' ? null : { u: P, kind: k }; // 농구 슛 자세: 누름 = 점프/슛 (반전 아님)
@@ -364,7 +371,7 @@ const DirectPlay = (() => {
     if (!lk) { S.dgLk = null; S.dgBall = null; }
     const G = lk ? DGX(b) : null, dc = G ? dgCtx(b) : null;
     if (G && (dc === 'hold' || dc === 'gauge')) { // 피구: 공을 쥐고 우클릭 유지 / 목표 집중 = 조준점에 가장 가까운 상대 자동 조준, 시점을 크게 움직이면 그 방향의 상대로 다시. 슛 게이지 중에도 그 상대를 계속 봄 (예전엔 손에 든 공을 비춰 내 정면이 보였음)
-      S.dgBall = null; const F = G.cands(b).filter(q => q.foe), yawTo = e => Math.atan2(e.y - S.py, e.x - S.px);
+      S.dgBall = null; const F = G.cands(b).filter(q => q.foe || (q.e.out && !q.e.exiting)), yawTo = e => Math.atan2(e.y - S.py, e.x - S.px); // 자동 조준 후보: 상대 안쪽 + 외야의 우리 팀원(패스)
       const gT = dc === 'gauge' && b.dg.gauge ? b.dg.gauge.tgt : null; // 게이지: 재조준 없이 게이지 대상 고정
       if (gT) { const q = F.find(q => q.e === gT); if (q) { S.dgLk = q.key; const a = aimAt(gT.x, gT.y, dgBodyZ(gT)); if (a) return a; } }
       let T = S.dgLk && F.find(q => q.key === S.dgLk); const base = C.yaw;
