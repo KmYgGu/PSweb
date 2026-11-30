@@ -363,8 +363,10 @@ const DirectPlay = (() => {
     const lk = lockKind(b);
     if (!lk) { S.dgLk = null; S.dgBall = null; }
     const G = lk ? DGX(b) : null, dc = G ? dgCtx(b) : null;
-    if (G && dc === 'hold') { // 피구: 공을 쥐고 우클릭 유지 / 목표 집중 = 조준점에 가장 가까운 상대 자동 조준, 시점을 크게 움직이면 그 방향의 상대로 다시
+    if (G && (dc === 'hold' || dc === 'gauge')) { // 피구: 공을 쥐고 우클릭 유지 / 목표 집중 = 조준점에 가장 가까운 상대 자동 조준, 시점을 크게 움직이면 그 방향의 상대로 다시. 슛 게이지 중에도 그 상대를 계속 봄 (예전엔 손에 든 공을 비춰 내 정면이 보였음)
       S.dgBall = null; const F = G.cands(b).filter(q => q.foe), yawTo = e => Math.atan2(e.y - S.py, e.x - S.px);
+      const gT = dc === 'gauge' && b.dg.gauge ? b.dg.gauge.tgt : null; // 게이지: 재조준 없이 게이지 대상 고정
+      if (gT) { const q = F.find(q => q.e === gT); if (q) { S.dgLk = q.key; const a = aimAt(gT.x, gT.y, dgBodyZ(gT)); if (a) return a; } }
       let T = S.dgLk && F.find(q => q.key === S.dgLk); const base = C.yaw;
       if (S.dIn) S.dgAcc = (S.dgAcc || 0) + S.dIn[0];
       if (!T || Math.abs(S.dgAcc || 0) > 0.18) { const vy = base + (T ? S.dgAcc * 2.5 : 0); let bd = 1e9; for (const q of F) { if (T && q === T && F.length > 1) continue; const d = Math.abs(wrap(yawTo(q.e) - vy)); if (d < bd) { bd = d; T = q; } } S.dgAcc = 0; S.dgLk = T ? T.key : null; }
@@ -969,7 +971,7 @@ const DirectPlay = (() => {
 
   // ---------- 스테이지 3D 물체 (풀장 공 · 축구공 골대 · 크레인) ----------
   function line3(ctx, a, c, w, col) { const p = proj(a[0], a[1], a[2]), q = proj(c[0], c[1], c[2]); if (!p || !q) return; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, w * (p.s + q.s) / 2); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke(); }
-  function drawBall(ctx, bl) { // 풀장 공: 바닥 그림자 + 공중 높이(z)의 구. 피구공: trail(꼬리 구) · glow(캐치 가능 = 깜빡이는 흰 테)
+  function drawBall(ctx, bl) { // 풀장 공: 바닥 그림자 + 공중 높이(z)의 구. 피구공: trail(꼬리 구)
     if (bl.trail) { const ga = ctx.globalAlpha; for (let i = bl.trail.length - 1; i >= 0; i--) { const t = bl.trail[i], q = proj(t.x, t.y, (bl.z || 0) + bl.r); if (!q || q.s > 9) continue; const r = bl.r * t.k * q.s; ctx.globalAlpha = ga * t.a; ctx.fillStyle = bl.color; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.fill(); } ctx.globalAlpha = ga; }
     const z = bl.z || 0, g = proj(bl.x, bl.y, 0), p = proj(bl.x, bl.y, z + bl.r); if (!p || p.s > 9) return;
     if (g) { ctx.globalAlpha = 0.3 * (1 - Math.min(0.6, z / 60)); ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(g.x, g.y, bl.r * g.s, bl.r * 0.4 * g.s, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
@@ -977,7 +979,6 @@ const DirectPlay = (() => {
     ctx.fillStyle = Sprites.shade(bl.color, 0.7); ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
     ctx.fillStyle = bl.color; ctx.beginPath(); ctx.arc(p.x - r * 0.09, p.y - r * 0.09, r * 0.83, 0, TAU); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillRect(p.x - r * 0.45, p.y - r * 0.45, Math.max(1, r * 0.28), Math.max(1, r * 0.28));
-    if (bl.glow) { const k = 0.6 + 0.4 * Math.sin(now() * 18); ctx.save(); ctx.globalAlpha = k; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, r * 0.25); ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.45, 0, TAU); ctx.stroke(); ctx.restore(); } // 지금 캐치 가능
   }
   const GH = 26; // 골대 높이
   function goalItems(b) {

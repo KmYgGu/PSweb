@@ -446,20 +446,22 @@
       const PB = S0.passBoost, sp = S0.throwSpd * (sp0 ? K.spSpd : 1 + Math.min(PB.max, PB.per * B.passN));
       let px = T.x, py = T.y; for (let k = 0; k < 3; k++) { const tt = hyp(px - H.x, py - H.y) / sp; px = T.x + (T.dvx || 0) * tt * S0.smart.lead; py = T.y + (T.dvy || 0) * tt * S0.smart.lead; }
       const z = zoneClamp(T.team, px, py), j = sp0 ? 0 : S0.smart.jit + K.jitQ * Math.min(1, q);
-      DG.launch(B, H, z.x + (Math.random() - 0.5) * 2 * j, z.y + (Math.random() - 0.5) * 2 * j, sp, 'throw', null); B.aim = T; b.stats.dgThrow++; b.stats.dpShot++;
+      const ax = z.x + (Math.random() - 0.5) * 2 * j, ay = z.y + (Math.random() - 0.5) * 2 * j;
+      DG.launch(B, H, ax, ay, sp, 'throw', null); B.aim = T; b.stats.dgThrow++; b.stats.dpShot++;
+      D.lastShot = { x0: H.x, y0: H.y, px: z.x, py: z.y, ax, ay, tx: T.x, ty: T.y, tgt: T, q: sp0 ? -1 : q, t: b.visualTime }; // 그리기 전용: 내가 던진 곳 표시 (예측 자리 = 원, 흔들린 실제 겨냥 = X)
       if (sp0) {
         B.sp = true; b.stats.dpSpecial++; M.hp = Math.max(1, M.hp - Math.round(M.maxHp * K.spCost));
         const SK = (M.def.skills || []).filter(k => k && k.name), nm = SK.length ? SK[Math.floor(Math.random() * SK.length)].name : '필살';
         D.msg = { big: `${nm} 슛!`, sub: `체력 ${Math.round(K.spCost * 100)}% 소모 · 잡을 수 없는 슛`, col: '#ffd040', t: 0, dur: 1.2 }; b.shake && b.shake(2); b.hitstop && b.hitstop(0.08);
       }
     },
-    ball3(b) { // 3D 공 목록 (그리기 전용): 2D 와 같은 빨간 공, 쥔 공은 손 높이, 캐치 가능 = 깜빡이는 흰 테(glow), 필살 슛 = 금색, 날아가는 공 = 꼬리(trail)
+    ball3(b) { // 3D 공 목록 (그리기 전용): 흰 공, 쥔 공은 손 높이, 직접 하는 내가 지금 잡을 수 있는 공 = 붉은색, 필살 슛 = 금색, 날아가는 공 = 꼬리(trail)
       const D = b.dg; if (!D || !D.on) return []; const e = b.dgMan ? DG.pe(b, D) : null, I = e ? DG.inc(b, D, e) : null;
-      return D.balls.map(B => { const H = B.st === 'held' ? B.h : null, red = I && I.B === B && I.ok, col = B.sp ? '#ffd040' : '#e8473c';
+      return D.balls.map(B => { const H = B.st === 'held' ? B.h : null, red = I && I.B === B && I.ok, col = B.sp ? '#ffd040' : red ? '#ff3b2f' : '#f2eee4';
         if (!H && B.st === 'fly') { const sp = hyp(B.vx, B.vy), n = B.kind === 'pass' ? 2 : 4, dt = 0.02 * Math.min(1.6, sp / 400), z = (B.z || 0) + FLY_Z;
-          return { x: B.x, y: B.y, z, r: 6, color: col, glow: red, trail: Array.from({ length: n }, (_, i) => ({ x: B.x - B.vx * dt * (i + 1), y: B.y - B.vy * dt * (i + 1), a: (B.kind === 'pass' ? 0.18 : 0.32) * (1 - (i + 1) / (n + 1)), k: 1 - (i + 1) * 0.12 })) }; }
+          return { x: B.x, y: B.y, z, r: 6, color: col, trail: Array.from({ length: n }, (_, i) => ({ x: B.x - B.vx * dt * (i + 1), y: B.y - B.vy * dt * (i + 1), a: (B.kind === 'pass' ? 0.18 : 0.32) * (1 - (i + 1) / (n + 1)), k: 1 - (i + 1) * 0.12 })) }; }
         const w = H ? windOf(b, D, B) : 0, f = H ? faceOf(H, B) : 1; // 준비 동작: 뒤로 높이
-        return H ? { x: H.x + 6 * f - 9 * f * w, y: H.y, z: (isU(H) ? 26 * (H.size || 1) : 20) + 12 * w, r: 6, color: col, held: true, holder: H } : { x: B.x, y: B.y, z: B.z || 0, r: 6, color: col, glow: red }; });
+        return H ? { x: H.x + 6 * f - 9 * f * w, y: H.y, z: (isU(H) ? 26 * (H.size || 1) : 20) + 12 * w, r: 6, color: col, held: true, holder: H } : { x: B.x, y: B.y, z: B.z || 0, r: 6, color: col }; });
     },
     holder(b, e) { const D = b.dg; return !!(D && D.on && DG.held(D, e)); },
     cands(b) { // 조준 후보 (그리기·입력용): 팀원(외야 포함) = 패스, 상대 안쪽 = 슛
@@ -504,7 +506,7 @@
     },
     drawOver(ctx, b) {
       const D = b.dg; if (!D || !D.on) return;
-      if (b._v3d) { for (const f of D._bursts || []) b._v3d.stand({ x: f.x, y: f.y + 20, w: 64, h: 64, draw: c => drawBursts(c, b, { _bursts: [f] }) }); return; } // 3D: 받기·맞기 고리를 그 자리에 세움 (공은 direct.js 가 구로)
+      if (b._v3d) { if (D.lastShot) b._v3d.floor(c => drawShot(c, b, D)); for (const f of D._bursts || []) b._v3d.stand({ x: f.x, y: f.y + 20, w: 64, h: 64, draw: c => drawBursts(c, b, { _bursts: [f] }) }); return; } // 3D: 받기·맞기 고리를 그 자리에 세움 (공은 direct.js 가 구로)
       if (!b.cam) return;
       ctx.save(); ctx.imageSmoothingEnabled = false;
       for (const u of b.u) if (mainIn(u)) drawGaze(ctx, u.x, u.y, gz(u), u.team);
@@ -518,7 +520,7 @@
         }
         else drawBall(ctx, B.x, B.y - B.z, 1 + Math.min(0.5, B.z / 60));
       }
-      drawBursts(ctx, b, D);
+      drawBursts(ctx, b, D); drawShot(ctx, b, D);
       ctx.restore();
     },
     drawTop(ctx, b) {
@@ -586,12 +588,12 @@
     } catch (e) { courtC = null; }
     return courtC;
   }
-  function drawBall(ctx, x, y, s, a = 1) { // 공 (예전 반지름 4.6 → 6.6: 폰 화면에서도 잘 보이게)
+  function drawBall(ctx, x, y, s, a = 1) { // 흰 공 (예전 반지름 4.6 → 6.6: 폰 화면에서도 잘 보이게)
     const ga = ctx.globalAlpha; ctx.globalAlpha = ga * a;
     ctx.fillStyle = '#16141e'; ctx.beginPath(); ctx.arc(x, y, 6.6 * s, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#e8473c'; ctx.beginPath(); ctx.arc(x, y, 5.3 * s, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#b8302a'; ctx.beginPath(); ctx.arc(x + 1.2 * s, y + 1.4 * s, 3.4 * s, 0, TAU); ctx.fill(); // 아래쪽 그늘
-    ctx.fillStyle = '#ffd0c4'; ctx.fillRect(Math.round(x - 2.6 * s), Math.round(y - 3 * s), Math.max(1, Math.round(2 * s)), Math.max(1, Math.round(2 * s)));
+    ctx.fillStyle = '#f2eee4'; ctx.beginPath(); ctx.arc(x, y, 5.3 * s, 0, TAU); ctx.fill(); // 흰 공 (3D 와 같음)
+    ctx.fillStyle = '#c9c2b4'; ctx.beginPath(); ctx.arc(x + 1.2 * s, y + 1.4 * s, 3.4 * s, 0, TAU); ctx.fill(); // 아래쪽 그늘
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(x - 2.6 * s), Math.round(y - 3 * s), Math.max(1, Math.round(2 * s)), Math.max(1, Math.round(2 * s)));
     ctx.globalAlpha = ga;
   }
   // ---------- 손맛 연출 (그리기 전용: 공 상태 변화를 보고 판단, 시뮬 값·난수는 읽기만) ----------
@@ -620,6 +622,16 @@
     for (const u of b.u) u._lean = 0;
     for (const B of D.balls) { const w = windOf(b, D, B); if (w > 0 && isU(B.h)) { B.h._lean = w; B.h._leanDir = faceOf(B.h, B); } }
     for (let i = bursts.length - 1; i >= 0; i--) if (b.visualTime - bursts[i].t > 0.3) bursts.splice(i, 1);
+  }
+  function drawShot(ctx, b, D) { // 내 슛 표시 (1초): 던진 순간 상대 자리(작은 점) → 예측해서 노린 자리(원) → 게이지가 흔들린 실제 겨냥(X)과 공 길(점선). 색: 금 = 필살, 하늘 = 정확, 주황 = 많이 흔들림
+    const L = D.lastShot; if (!L) return; const p = (b.visualTime - L.t) / 1.0; if (p >= 1 || p < 0) { if (p >= 1) D.lastShot = null; return; }
+    const col = L.q < 0 ? '#ffd040' : L.q <= 0.35 ? '#9ff0ff' : '#ffb070', a = 1 - p * p;
+    ctx.save(); ctx.globalAlpha = 0.8 * a; ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.5;
+    ctx.setLineDash && ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(L.x0, L.y0); ctx.lineTo(L.ax, L.ay); ctx.stroke(); ctx.setLineDash && ctx.setLineDash([]);
+    ctx.beginPath(); ctx.ellipse(L.px, L.py, 9, 4, 0, 0, TAU); ctx.stroke(); // 예측 자리
+    ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(L.ax - 5, L.ay - 3); ctx.lineTo(L.ax + 5, L.ay + 3); ctx.moveTo(L.ax + 5, L.ay - 3); ctx.lineTo(L.ax - 5, L.ay + 3); ctx.stroke(); // 실제 겨냥
+    ctx.globalAlpha = 0.6 * a; ctx.beginPath(); ctx.arc(L.tx, L.ty, 2.5, 0, TAU); ctx.fill(); // 던진 순간 상대 자리
+    ctx.restore();
   }
   function drawBursts(ctx, b, D) { // 받기·맞기 순간 짧은 고리 + 짧은 선 (글자 없음)
     for (const f of D._bursts || []) { const p = Math.min(1, (b.visualTime - f.t) / 0.3), r = f.r * (0.4 + 0.6 * easeOut(p));
