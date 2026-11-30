@@ -91,7 +91,7 @@ const DirectPlay = (() => {
     if (e.pointerType === 'mouse' && e.button === 0 && S.lockOn === 'mouse' && !e.target.closest(UI_SEL)) { S.flipReq = true; S.pressPt = null; S.mDown = true; e.preventDefault(); return; } // 추적 중 왼쪽 클릭 = 반전 (야구: 조준점이 동료면 송구, 잠금 여부와 무관)
     if (e.pointerType === 'touch' || e.pointerType === 'pen') { // 모바일: 손가락마다 따로 — 짧게 탭 = 반전/클릭(손 뗄 때), 끌기 = 시점 회전 (한 손가락으로 끄는 중 다른 손가락 탭도 탭)
       if (e.target.closest(UI_SEL)) return;
-      if (!S.joy && steerOn(S.battle) && joyZone(e) && !timing(S.battle)) { S.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; } // 핸들 조종: 왼쪽 아래를 누르면 그 자리에 조이패드
+      if (!S.joy && steerOn(S.battle) && joyZone(e) && !noJoy(S.battle)) { S.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; } // 핸들 조종: 왼쪽 아래를 누르면 그 자리에 조이패드
       const T = { id: e.pointerId, t: now(), x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, used: false }; S.touches.set(e.pointerId, T);
       if (S.battle && timing(S.battle)) { T.used = true; S.flipReq = true; S.pressPt = toCanvas(e); } // 야구 스윙·게이지: 누르는 순간 (손 뗄 때가 아니라)
       return;
@@ -264,7 +264,8 @@ const DirectPlay = (() => {
     else { S.slT = null; S.slK = S.slK == null ? 1 : Math.min(1, S.slK + (1 - S.slK) * (1 - Math.exp(-14 * dt)) + 0.002); }
     return S.slK;
   }
-  function timing(b) { const c = bsbCtx(b, player(b)) || bkCtx(b, player(b)) || dgCtx(b); return c === 'sw' || c === 'pa' || c === 'bj' || c === 'bs' || c === 'gauge' || c === 'inc'; } // 피구 게이지·캐치: 누르는 순간
+  function timing(b) { const c = bsbCtx(b, player(b)) || bkCtx(b, player(b)) || dgCtx(b); return c === 'sw' || c === 'pa' || c === 'bj' || c === 'bs' || c === 'gauge' || c === 'inc' || c === 'hold'; }
+  function noJoy(b) { const c = bsbCtx(b, player(b)) || bkCtx(b, player(b)); return c === 'sw' || c === 'pa' || c === 'bj' || c === 'bs'; } // 조이패드 대신 그 동작 (야구 스윙·투구, 농구 점프·슛). 피구는 왼쪽 아래 = 조이패드, 그 밖 = 던지기·잡기 // 피구 게이지·캐치: 누르는 순간
   // 농구장 수동 슛 상황 (입력 전용 판단, 시뮬은 BB.act 가 다시 확인): 'bj' 점프 · 'bs' 공중 슛 · 'bw' 슛 뒤 (누름은 소비, 반전 없음)
   function bkCtx(b, P) { const D = b && b.bb; if (!D || !b.bbMan || b.over || !P) return null; const sh = D.sh; if (!sh || sh.u !== P) return null; return sh.st === 'ready' ? 'bj' : sh.st === 'air' ? 'bs' : 'bw'; }
   const bkBall = b => b.bb && window.StageExt7 ? StageExt7.BB.ball3(b) : null;
@@ -310,13 +311,16 @@ const DirectPlay = (() => {
     if (DGX(b) && !b.dgMan && player(b)) return { u: player(b), kind: 'dgman' }; // 피구: 직접 플레이 켜기 (첫 프레임, 기록됨)
     if (steerOn(b)) { const P0 = player(b); if (P0 && !P0.manual) return { u: P0, kind: 'manual' }; } // 직접 조종 켜기 (첫 프레임, 기록됨)
     { const sv = steerWant(b); if (sv !== undefined) { S.lastSteer = sv; S.lastSteerT = now(); const P = player(b); if (P) return { u: P, kind: 'steer', val: sv }; } } // 핸들 조종: 가고 싶은 방향이 바뀌면 (리플레이에 기록)
-    if (!S.flipReq) { if (S.relReq) { S.relReq = false; const P = player(b); if (S.active && !b.over && bsbCtx(b, P) === 'pr') return { u: P, kind: 'pr' }; } return null; } // 놓음 (누름과 같은 프레임이면 다음 프레임에)
+    if (!S.flipReq) { if (S.relReq) { S.relReq = false; const P = player(b); if (S.active && !b.over && bsbCtx(b, P) === 'pr') return { u: P, kind: 'pr' };
+        if (S.active && !b.over && dgCtx(b) === 'gauge') { const a = S.dgAim; return a && !a.foe ? { u: P, kind: 'dpass', val: a.key } : { u: P, kind: 'dshot', val: dgAimPt() }; } } // 피구: 떼면 조준점으로 던지기 (조준점이 팀원이면 패스)
+      return null; } // 놓음 (누름과 같은 프레임이면 다음 프레임에)
     S.flipReq = false; const pt = S.pressPt; S.pressPt = null;
     if (!S.active || b.over) return null;
     const P = player(b), c = bsbCtx(b, P), k = bkCtx(b, P), dc = dgCtx(b);
     if (!dc && DGX(b) && now() - (S.incT || -9) < 0.35) return { u: P, kind: 'dcatch' }; // 방금까지 공이 오던 중(붉은 공): 늦게 눌러도 방향 반전 대신 잡기 시도
     if (dc === 'gauge') return { u: P, kind: 'dshot', val: dgAimPt() }; // 피구: 게이지 멈춤 + 조준점이 가리킨 자리 (그곳으로 던짐, 리플레이에 기록)
-    if (dc === 'hold') { let a = S.dgAim; if (pt && !S.locked && S.dproj) { a = null; let bd = 34; for (const f of S.dproj) { const d = Math.hypot(f.x - pt.x, f.y - pt.y) - (f.foe ? 6 : 0); if (d < bd) { bd = d; a = f; } } } if (a) return { u: P, kind: a.foe ? 'dgauge' : 'dpass', val: a.key }; } // 조준한 상대 = 게이지, 팀원 = 패스 (겹치면 상대 우선)
+    if (dc === 'hold') return { u: P, kind: 'dhold' }; // 피구: 공을 쥐고 누름 = 게이지 시작 (떼면 던짐)
+    if (dc === 'hold_old') { let a = S.dgAim; if (pt && !S.locked && S.dproj) { a = null; let bd = 34; for (const f of S.dproj) { const d = Math.hypot(f.x - pt.x, f.y - pt.y) - (f.foe ? 6 : 0); if (d < bd) { bd = d; a = f; } } } if (a) return { u: P, kind: a.foe ? 'dgauge' : 'dpass', val: a.key }; } // 조준한 상대 = 게이지, 팀원 = 패스 (겹치면 상대 우선)
     if (dc === 'inc') return { u: P, kind: 'dcatch' }; // 오는 공: 캐치 시도 (타이밍 밖 = 실패)
     if (k) return k === 'bw' ? null : { u: P, kind: k }; // 농구 슛 자세: 누름 = 점프/슛 (반전 아님)
     if (c === 'sw') return { u: P, kind: c };
@@ -1311,7 +1315,7 @@ const DirectPlay = (() => {
   }
   function fresh() { tex = lift = rest = base = null; tctx = lctx = rctx = bx = null; baseF = null; lo = lox = null; capC = capX = null; capK = ''; capR = null; for (const P of [bigPool, opool, ppool, pool, fpool, mpool]) P.length = 0; } // 녹화: 중간 캔버스 새로 만들기
   function relock() { setActive(true); if (S.mouseUser) lock(); } // 튜토리얼을 닫는 클릭 안에서 잠금 (main.js)
-  return { supported, begin, relock, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
+  return { get mouseUser() { return !!S.mouseUser; }, supported, begin, relock, fresh, setActive, blocking, takeFlip, flipped, takeAct, acted, player, draw, timeK, EXCLUDE, FLIP_CD, get active() { return S.active; },
     get aimPt() { if (!S.view) return null; const G = DGX(S.battle), q = G && S.dgBall != null ? G.ball3(S.battle)[S.dgBall] : null, p = q ? proj(q.x, q.y, (q.z || 0) + q.r) : null; return { x: W / 2, y: S.view.y + S.view.h * 0.45, lk: S.dgLk || null, ball: S.dgBall, bs: p ? { x: p.x, y: p.y } : null }; }, // 확인용 (읽기 전용)
     get dproj() { return S.dproj ? S.dproj.map(f => ({ ...f })) : null; }, // 피구 조준 후보 화면 좌표 (확인용, 읽기 전용)
     setQuality(lv) { Q.lv = Q.base = clamp(lv | 0, 0, 2); }, get quality() { return { lv: Q.lv, base: Q.base, ms: +Q.ms.toFixed(2) }; }, // setQuality: 확인용 // 확인용 (읽기 전용)

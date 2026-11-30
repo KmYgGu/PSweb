@@ -34,7 +34,7 @@
       dmg: { k: 0.045, perT: 1 / 40, perMate: 0.3, mates: 3 }, // 주인공 피해 = 최대체력 × k × (1 + 경과초 × perT) × (1 + perMate × (mates − 안쪽 팀원 수))
       slip: { v: 130, side: 50, t: 0.7 }, bounce: { v: 60, k: 8 }, vMax: 650, ballR: 4.6, // slip: 놓친 공 미끄러짐 속도·옆 흔들림·못 줍는 시간, bounce: 팀원 충돌 튕김 속도, ballR: 공 반지름 (공끼리 충돌)
       smart: { lead: 0.9, jit: 5, passGain: 1.0, passP: 0.6, passMax: 2 }, // lead: 동선 예측 비율, jit: 조준 흔들림(px), passGain: 동료 쪽 노출 점수가 이만큼 높으면 패스 (passP 확률, 연속 패스 passMax 회까지)
-      dp: { accSpd: 0.35, catchR: 8, auto: 3.0, gPer: 1.2, gWin: 0.1, gMax: 2.4, catchWin: 0.22, spCost: 0.1, spMin: 0.09, spSpd: 1.7, jitQ: 36 }, // 직접 플레이: auto 공 쥐고 입력 없으면 AI 던짐(초), 게이지 왕복 주기·정중앙 폭(±, 바늘 −1~1)·최대 시간, 캐치 가능 시간(도착 전 초), 필살 슛 체력 비용·최소 체력·속도 배율, 빗나감 흔들림(px × 바늘 거리)
+      dp: { accSpd: 0.35, catchR: 8, auto: 4.0, gPer: 1.2, gWin: 0.1, gMax: 4, catchWin: 0.22, spCost: 0.1, spMin: 0.09, spSpd: 1.7, jitQ: 36 }, // 직접 플레이: auto 공 쥐고 입력 없으면 AI 던짐(초), 게이지 왕복 주기·정중앙 폭(±, 바늘 −1~1)·최대 시간, 캐치 가능 시간(도착 전 초), 필살 슛 체력 비용·최소 체력·속도 배율, 빗나감 흔들림(px × 바늘 거리)
       addT: [75, 150], maxBalls: 3, downT: 1.2, // downT: 체력 0 → 넘어졌다 일어나는 시간
     },
   };
@@ -434,22 +434,24 @@
       const e = DG.pe(b, D); if (!e) return false;
       if (kind === 'dshot') { if (!D.gauge) return false; DG.dpShoot(b, D, Math.abs(DG.gpos(D.gauge.t)), Array.isArray(val) ? val : null); return true; } // val = 조준점이 가리킨 자리 [x, y] (없으면 예전 리플레이: 예측 + 흔들림)
       if (kind === 'dcatch') { const I = DG.inc(b, D, e); if (!I) return false; if (I.ok) { I.B.dpC = e; b.stats.dpCatch++; } else { I.B.dpF = e; b.stats.dpCatchFail++; } return true; }
-      const B = DG.held(D, e); if (!B || D.gauge || stunned(e)) return false;
+      const B = DG.held(D, e); if (!B || stunned(e)) return false;
+      if (kind === 'dhold') { if (D.gauge) return false; D.gauge = { B, tgt: null, t: 0 }; b.stats.dpGauge++; return true; } // 누름 = 게이지 시작 (대상 없이, 떼면 조준점으로)
+      if (D.gauge && kind !== 'dpass') return false;
       const T = DG.ent(b, D, val); if (!T || T === e) return false;
-      if (kind === 'dpass') { if (T.team !== e.team || (isU(T) ? !mainIn(T) : T.exiting)) return false; DG.launch(B, e, T.x, T.y, S0.passSpd, 'pass', T); b.stats.dpPass++; return true; }
+      if (kind === 'dpass') { D.gauge = null; /* 뗄 때 조준점이 팀원 = 패스 (게이지 취소) */ if (T.team !== e.team || (isU(T) ? !mainIn(T) : T.exiting)) return false; DG.launch(B, e, T.x, T.y, S0.passSpd, 'pass', T); b.stats.dpPass++; return true; }
       if (kind === 'dgauge') { if (T.team === e.team || !(isU(T) ? mainIn(T) : !T.out)) return false; D.gauge = { B, tgt: T, t: 0 }; b.stats.dpGauge++; return true; }
       return false;
     },
     dpShoot(b, D, q, pt) { // 게이지 멈춤: q = 바늘이 가운데에서 떨어진 정도 (0 = 정중앙). pt = 조준점이 가리킨 자리 → 보정 없이 그곳으로, 정확할수록 빠름
       const g = D.gauge; D.gauge = null; if (!g) return; const B = g.B, H = B.h; if (B.st !== 'held' || !H) return;
-      let T = g.tgt; if (!T || !(isU(T) ? mainIn(T) : !T.out)) { const O = insiders(b, D, 1 - H.team); T = null; let bd = 1e9; for (const o of O) { const d = hyp(o.x - H.x, o.y - H.y); if (d < bd) { bd = d; T = o; } } }
-      if (!T) return;
+      let T = g.tgt; if (!pt && (!T || !(isU(T) ? mainIn(T) : !T.out))) { const O = insiders(b, D, 1 - H.team); T = null; let bd = 1e9; for (const o of O) { const d = hyp(o.x - H.x, o.y - H.y); if (d < bd) { bd = d; T = o; } } }
+      if (!T && !pt) return; // 조준점(pt)이 있으면 대상 없이도 던짐
       const M = D.man, K = S0.dp, sp0 = q <= K.gWin && M && M.hp >= M.maxHp * K.spMin; // 정중앙 + 체력 9% 이상 → 필살 슛
       const PB = S0.passBoost, sp = S0.throwSpd * (sp0 ? K.spSpd : (1 + Math.min(PB.max, PB.per * B.passN)) * (pt ? 1 + K.accSpd * (1 - Math.min(1, q)) : 1));
       if (pt) { // 조준한 곳으로 그대로 (예측·흔들림 없음)
         const ax = clamp(+pt[0], 8, S0.world.w - 8), ay = clamp(+pt[1], 72, S0.world.h - 8);
-        DG.launch(B, H, ax, ay, sp, 'throw', null); B.aim = T; b.stats.dgThrow++; b.stats.dpShot++;
-        D.lastShot = { x0: H.x, y0: H.y, px: ax, py: ay, ax, ay, tx: T.x, ty: T.y, tgt: T, q: sp0 ? -1 : q, t: b.visualTime };
+        DG.launch(B, H, ax, ay, sp, 'throw', null); B.aim = T || null; b.stats.dgThrow++; b.stats.dpShot++;
+        D.lastShot = { x0: H.x, y0: H.y, px: ax, py: ay, ax, ay, tx: T ? T.x : ax, ty: T ? T.y : ay, tgt: T, q: sp0 ? -1 : q, t: b.visualTime };
       } else {
       let px = T.x, py = T.y; for (let k = 0; k < 3; k++) { const tt = hyp(px - H.x, py - H.y) / sp; px = T.x + (T.dvx || 0) * tt * S0.smart.lead; py = T.y + (T.dvy || 0) * tt * S0.smart.lead; }
       const z = zoneClamp(T.team, px, py), j = sp0 ? 0 : S0.smart.jit + K.jitQ * Math.min(1, q);
@@ -544,12 +546,12 @@
         ctx.globalAlpha = 0.85; ctx.fillStyle = '#0e1018'; ctx.fillRect(x0 - 4, y - 18, w + 8, 34); ctx.globalAlpha = 1;
         ctx.fillStyle = '#3a3e4c'; ctx.fillRect(x0, y - 4, w, 10); ctx.fillStyle = sp ? '#ffd040' : '#c8d0e0'; ctx.fillRect(cx - w / 2 * K.gWin, y - 6, w * K.gWin, 14);
         ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(cx + v * w / 2) - 1, y - 9, 3, 20);
-        ctx.font = `bold 9px ${FONT}`; const t = sp ? '정중앙 = 필살 슛 (체력 10%)' : '정중앙 = 정확한 슛 (체력 부족: 필살 불가)'; ctx.strokeText(t, cx, y - 12); ctx.fillStyle = sp ? '#ffe27a' : '#d8dce8'; ctx.fillText(t, cx, y - 12); return; }
+        ctx.font = `bold 9px ${FONT}`; const t = sp ? '떼면 던지기 · 가운데일수록 빠름 · 정중앙 = 필살 슛 (체력 10%)' : '떼면 던지기 · 가운데일수록 빠름'; ctx.strokeText(t, cx, y - 12); ctx.fillStyle = sp ? '#ffe27a' : '#d8dce8'; ctx.fillText(t, cx, y - 12); return; }
       const I = DG.inc(b, D, e), y = V.y + V.h * 0.3;
       if (I) { const t = I.B.sp ? '필살 슛! 잡을 수 없음' : I.pass ? (I.ok ? '지금 클릭! 캐치' : '패스!') : (I.ok ? '지금 클릭! 캐치' : '공이 온다!');
         ctx.font = `bold ${I.ok ? 16 : 13}px ${FONT}`; ctx.strokeText(t, cx, y); ctx.fillStyle = I.ok ? '#ff6a5a' : I.pass ? '#9ff0ff' : '#ffe27a'; ctx.fillText(t, cx, y); return; }
       const B = DG.held(D, e);
-      if (B) { const left = Math.max(0, K.auto - B.wait); ctx.font = `bold 9px ${FONT}`; const t = `조준: 상대 = 슛 게이지 · 팀원 = 패스 · 우클릭 유지/🎯 목표 집중 = 자동 조준 (${left.toFixed(1)}초 뒤 자동)`;
+      if (B) { const left = Math.max(0, K.auto - B.wait), mob = !(window.DirectPlay && DirectPlay.mouseUser); ctx.font = `bold 9px ${FONT}`; const t = mob ? `화면을 누르고 있으면 게이지 · 떼면 조준점으로 던지기 (조준점이 팀원이면 패스) · ${left.toFixed(1)}초 뒤 자동` : `누르고 있으면 게이지 · 떼면 조준점으로 던지기 (조준점이 팀원이면 패스) · 우클릭 = 자동 조준 · ${left.toFixed(1)}초 뒤 자동`;
         const w = Math.min(V.w - 8, ctx.measureText(t).width + 12); ctx.globalAlpha = 0.8; ctx.fillStyle = '#0e1018'; ctx.fillRect(cx - w / 2, V.y + V.h - 30, w, 15); ctx.globalAlpha = 1; ctx.fillStyle = '#ffe27a'; ctx.fillText(t, cx, V.y + V.h - 22.5, V.w - 12); }
     },
     hudTop(ctx, b, D, V, C) {
