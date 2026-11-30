@@ -757,8 +757,8 @@
     const r = _bw.call(this, u); const D = this.dg;
     if (D && D.on && !u.action && !u.dead && !u.dgOut) {
       const m = 4 + (u.pad || 0) * 0.5;
-      if (u.team === 0 && u.x > CX - m && u.x < CX + 10) { u.x = CX - m; u.dir = Math.PI - u.dir; }
-      else if (u.team === 1 && u.x < CX + m && u.x > CX - 10) { u.x = CX + m; u.dir = Math.PI - u.dir; }
+      if (u.team === 0 && u.x > CX - m && u.x < CX + 10) { u.x = CX - m; u.dir = Math.PI - u.dir; u.bnc = (u.bnc || 0) + 1; } // bnc: 튕김 표시 (직접 플레이 반전·핸들 조종이 튕김으로 받아들임)
+      else if (u.team === 1 && u.x < CX + m && u.x > CX - 10) { u.x = CX + m; u.dir = Math.PI - u.dir; u.bnc = (u.bnc || 0) + 1; }
     }
     return r;
   };

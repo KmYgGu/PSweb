@@ -40,6 +40,7 @@ const DirectPlay = (() => {
       desc: (v, set) => set ? (v ? '휴대폰을 좌우로 돌리면 시점이 돌아가요.' : '시점은 자동으로 상대를 따라가요.') : '아직 고르지 않았어요. 처음 직접 플레이할 때 물어봐요.' },
     { key: 'gyroSens', label: '자이로 감도', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
     { key: 'dragSens', label: '화면 끌기 감도 (모바일 직접 플레이)', type: 'range', def: 1, min: 0.4, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
+    { key: 'steerMode', label: '핸들 조종 (시험, 직접 플레이)', type: 'toggle', def: false, desc: v => v ? 'PC: WASD·방향키 / 모바일: 화면 왼쪽 아래를 누르면 생기는 조이패드로 가고 싶은 방향을 정해요. 기본 아레나·피구장만.' : '끄면 예전처럼 클릭·탭 = 방향 반전만.' },
     { key: 'mouseSens', label: '마우스 감도 (PC 직접 플레이)', type: 'range', def: 1, min: 0.3, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
   ]);
 
@@ -47,7 +48,7 @@ const DirectPlay = (() => {
   const S = {
     active: false, battle: null, init: false, px: 0, py: 0, autoYaw: 0, userYaw: 0, userPitch: 0, inYaw: 0, inPitch: 0, lastInp: -9,
     flipReq: false, lastFlipT: -9, flash: 0, locked: false, space: false, mouseUser: false, popup: null, gyroSeen: 0, motionT: 0, ori: null, prevAlpha: null, gyroT0: 0, gcal: { n: 0, y: 0, p: 0 }, lockT: 0,
-    looks: new WeakMap(), pf: { back: true, facing: 1 }, touches: new Map(), dragId: null, dragT: -9, goal: false, rpView: false,
+    looks: new WeakMap(), pf: { back: true, facing: 1 }, touches: new Map(), keys: {}, joy: null, lastSteer: null, lastSteerT: 0, dragId: null, dragT: -9, goal: false, rpView: false,
   };
   // 3D 그리기 품질 (화면 전용): 0 = 원래대로, 1 = 모바일 기본, 2 = 느린 기기. 바닥 띠·벽 조각을 굵게 잡아 그리기 호출 수를 줄임
   // 전투 중에는 낮추기만 함 (오르내리면 바닥이 눈에 띄게 바뀜), 다음 전투에서 기본값으로 돌아감
@@ -90,6 +91,7 @@ const DirectPlay = (() => {
     if (e.pointerType === 'mouse' && e.button === 0 && S.lockOn === 'mouse' && !e.target.closest(UI_SEL)) { S.flipReq = true; S.pressPt = null; S.mDown = true; e.preventDefault(); return; } // 추적 중 왼쪽 클릭 = 반전 (야구: 조준점이 동료면 송구, 잠금 여부와 무관)
     if (e.pointerType === 'touch' || e.pointerType === 'pen') { // 모바일: 손가락마다 따로 — 짧게 탭 = 반전/클릭(손 뗄 때), 끌기 = 시점 회전 (한 손가락으로 끄는 중 다른 손가락 탭도 탭)
       if (e.target.closest(UI_SEL)) return;
+      if (!S.joy && steerOn(S.battle) && joyZone(e)) { S.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; } // 핸들 조종: 왼쪽 아래를 누르면 그 자리에 조이패드
       const T = { id: e.pointerId, t: now(), x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, used: false }; S.touches.set(e.pointerId, T);
       if (S.battle && timing(S.battle)) { T.used = true; S.flipReq = true; S.pressPt = toCanvas(e); } // 야구 스윙·게이지: 누르는 순간 (손 뗄 때가 아니라)
       return;
@@ -106,6 +108,7 @@ const DirectPlay = (() => {
   }
   document.addEventListener('pointerdown', onDown);
   function onUp(e) {
+    if (S.joy && S.joy.id === e.pointerId) { S.joy = null; return; }
     if (e.pointerType === 'mouse' && e.button === 2 && S.lockOn === 'mouse') S.lockOn = null;
     if (e.pointerType === 'mouse' && e.button === 0 && S.mDown) { S.mDown = false; S.relReq = true; } // 왼쪽 버튼 놓음 (야구 투구: 놓으면 던짐)
     const T = S.touches.get(e.pointerId);
@@ -117,7 +120,11 @@ const DirectPlay = (() => {
   document.addEventListener('pointerup', onUp); document.addEventListener('pointercancel', onUp);
   document.addEventListener('pointermove', e => { // 다른 버튼을 누른 채 누른/뗀 마우스 버튼 (포인터 이벤트는 pointerdown 대신 pointermove 로 알림) → 우클릭 유지 중 좌클릭
     if (e.pointerType === 'mouse' && e.button >= 0) { const bit = e.button === 0 ? 1 : e.button === 2 ? 2 : e.button === 1 ? 4 : 0; if (bit) { if (e.buttons & bit) onDown(e); else onUp(e); } } onDrag(e); });
-  function onDrag(e) { // 모바일 화면 끌기: 지도 끌기처럼 화면 내용이 손가락을 따라감 (오른쪽으로 끌면 시점이 왼쪽으로) — 카메라 전용, 시뮬·리플레이 무관
+  function onDrag(e) {
+    if (S.joy && S.joy.id === e.pointerId) { S.joy.x = e.clientX; S.joy.y = e.clientY; return; } // 조이패드 끌기
+    onDragCam(e);
+  }
+  function onDragCam(e) { // 모바일 화면 끌기: 지도 끌기처럼 화면 내용이 손가락을 따라감 (오른쪽으로 끌면 시점이 왼쪽으로) — 카메라 전용, 시뮬·리플레이 무관
     const T = S.touches.get(e.pointerId); if (!T) return;
     if (!T.moved) { if (Math.hypot(e.clientX - T.x, e.clientY - T.y) <= DRAG_PX) return; T.moved = true; T.lx = e.clientX; T.ly = e.clientY; if (S.dragId == null) S.dragId = e.pointerId; return; }
     if (S.dragId !== e.pointerId || !S.active || S.popup) return;
@@ -138,6 +145,10 @@ const DirectPlay = (() => {
     S.lastInp = now();
   });
   const isSpace = e => e.code === 'Space' || e.key === ' ';
+  const STEER_KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
+  addEventListener('keydown', e => { const k = STEER_KEYS[e.code]; if (k && S.active && steerOn(S.battle)) { S.keys[k] = true; e.preventDefault(); } }, true); // 핸들 조종 키
+  addEventListener('keyup', e => { const k = STEER_KEYS[e.code]; if (k) S.keys[k] = false; }, true);
+  addEventListener('blur', () => { S.keys = {}; S.joy = null; });
   addEventListener('keydown', e => {
     if (!S.active || !isSpace(e)) return;
     e.preventDefault(); if (e.repeat) return;
@@ -196,6 +207,7 @@ const DirectPlay = (() => {
   Settings.on((k, v) => { if (k === 'gyro' && v) gyroReset(); });
   function begin(b, view, noLock) { // noLock: 튜토리얼 창이 먼저 뜨면 마우스 잠금을 미룸 (창을 닫을 때 relock) // main.js startBattle (실전, 직접 플레이 켜짐, 지원 스테이지). view: 리플레이 시점 전용 (카메라만, 자이로·입력 없음)
     if (!view) gyroReset();
+    S.keys = {}; S.joy = null; S.lastSteer = null; S.lastSteerT = 0; // 핸들 조종 초기화
     S.battle = b; S.init = false; S.userYaw = S.userPitch = S.inYaw = S.inPitch = 0; S.lastFlipT = -9; S.flipReq = false; S.flash = 0; S.looks = new WeakMap(); S.lockOn = null; S.rpView = !!view; S.touches.clear(); S.dragId = null; S.ov = 0; S.ovT = null; S.oY = S.oP = S.oH = S.oX = S.oY2 = null; S.zm = 1; S.slK = 1; S.slT = null;
     if (view) return;
     if (touchDevice() && hasGyroApi() && !Settings.has('gyro')) askGyro();
@@ -268,11 +280,36 @@ const DirectPlay = (() => {
     const dx = C.F[0] + a * C.R[0] + q * C.U[0], dy = C.F[1] + a * C.R[1] + q * C.U[1], dz = C.F[2] + q * C.U[2], r = v => Math.round(v * 10) / 10;
     const t = dz < -1e-4 ? (16 - C.z) / dz : 900 / Math.max(1e-4, Math.hypot(dx, dy)); return [r(C.x + dx * t), r(C.y + dy * t)];
   }
+  const STEER_STAGES = new Set(['arena', 'dodge']); // 핸들 조종 시험 스테이지
+  function steerOn(b) { return !!(b && S.active && !S.rpView && Settings.get('steerMode') === true && STEER_STAGES.has(b.stageId)); }
+  const JOY_R = 46; // 조이패드 반지름 (화면 px)
+  function joyZone(e) { const el = stageEl(), r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null; if (!r) return false; return e.clientX < r.left + r.width * 0.5 && e.clientY > r.top + r.height * 0.4; } // 화면 왼쪽 아래
+  function steerWant(b) { // 키·조이패드 → 카메라 기준 가고 싶은 월드 각 (0.02 단위). 바뀌지 않았으면 undefined
+    let f = 0, r = 0;
+    if (steerOn(b)) {
+      const K = S.keys; f = (K.f ? 1 : 0) - (K.b ? 1 : 0); r = (K.r ? 1 : 0) - (K.l ? 1 : 0);
+      const J = S.joy; if (J) { const dx = J.x - J.x0, dy = J.y - J.y0, L = Math.hypot(dx, dy); if (L > 12) { f = -dy / L; r = dx / L; } }
+    }
+    let want = null;
+    if (f || r) { const fx = C.F[0], fy = C.F[1], fl = Math.hypot(fx, fy) || 1, rx = C.R[0], ry = C.R[1], rl = Math.hypot(rx, ry) || 1; want = Math.round(Math.atan2(fy / fl * f + ry / rl * r, fx / fl * f + rx / rl * r) / 0.02) * 0.02; want = Math.round(want * 100) / 100; }
+    const last = S.lastSteer ?? null;
+    if (want === null && last === null) return undefined;
+    if (want === null || last === null) return want;
+    let d = want - last; d = Math.atan2(Math.sin(d), Math.cos(d));
+    return Math.abs(d) > 0.05 && now() - (S.lastSteerT || 0) > 0.05 ? want : undefined;
+  }
+  function drawJoy(ctx) { // 조이패드 (손가락 자리)
+    const J = S.joy, cv = S.cv; if (!J || !cv || !cv.getBoundingClientRect) return; const r = cv.getBoundingClientRect(); if (!r.width) return; const k = W / r.width;
+    const x0 = (J.x0 - r.left) * k, y0 = (J.y0 - r.top) * k; let dx = (J.x - J.x0) * k, dy = (J.y - J.y0) * k; const L = Math.hypot(dx, dy), R = JOY_R * k; if (L > R) { dx *= R / L; dy *= R / L; }
+    ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#0e1018'; ctx.beginPath(); ctx.arc(x0, y0, R, 0, TAU); ctx.fill(); ctx.globalAlpha = 0.6; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.globalAlpha = 0.85; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x0 + dx, y0 + dy, R * 0.42, 0, TAU); ctx.fill(); ctx.restore();
+  }
   function takeAct(b) { // 입력 → { u, kind?, val? } (kind 없음 = 반전). main.js 가 스텝 사이에 적용하고 리플레이에 기록
     if (DGX(b) && dgCtx(b) === 'inc') S.incT = now(); // 피구: 공이 오는 중인 마지막 시각 (늦은 클릭이 반전이 되지 않게)
     if (b.bsb && b.bsb.on && !b.bsbMan) return { u: player(b), kind: 'man' }; // 야구장 직접 플레이: 수동 조작 켜기 (첫 프레임, 기록됨)
     if (b.bb && !b.bbMan && player(b)) return { u: player(b), kind: 'bbman' }; // 농구장: 수동 슛 켜기 (첫 프레임, 기록됨)
     if (DGX(b) && !b.dgMan && player(b)) return { u: player(b), kind: 'dgman' }; // 피구: 직접 플레이 켜기 (첫 프레임, 기록됨)
+    { const sv = steerWant(b); if (sv !== undefined) { S.lastSteer = sv; S.lastSteerT = now(); const P = player(b); if (P) return { u: P, kind: 'steer', val: sv }; } } // 핸들 조종: 가고 싶은 방향이 바뀌면 (리플레이에 기록)
     if (!S.flipReq) { if (S.relReq) { S.relReq = false; const P = player(b); if (S.active && !b.over && bsbCtx(b, P) === 'pr') return { u: P, kind: 'pr' }; } return null; } // 놓음 (누름과 같은 프레임이면 다음 프레임에)
     S.flipReq = false; const pt = S.pressPt; S.pressPt = null;
     if (!S.active || b.over) return null;
@@ -1229,6 +1266,7 @@ const DirectPlay = (() => {
     // 결정타 연출 (화면 어둡게 + K.O.)
     if (b.finisher && b.finisher.t < b.finisher.dur) { const p = b.finisher.t / b.finisher.dur; ctx.fillStyle = '#090b18'; ctx.globalAlpha = 0.45 * Math.sin(Math.PI * p) ** 0.5; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
     Render.drawKO(ctx, b, view.y + 60);
+    if (S.joy) drawJoy(ctx); // 핸들 조종 조이패드
     // PC 안내 (마우스 잠금이 풀려 있을 때)
     if (S.active && S.mouseUser && canLock() && !S.locked && !b.over) {
       const msg = S.space ? '스페이스를 떼면 다시 마우스 잠금' : '전장을 클릭하면 마우스로 시점 조작 · 스페이스: 잠금 해제';
