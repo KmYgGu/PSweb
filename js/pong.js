@@ -117,7 +117,7 @@
       if (dist0 <= st) { B.i += d[0]; B.j += d[1]; B.x = tx; B.y = ty; const ni = B.i + d[0], nj = B.j + d[1];
         if (cellBlocked(b, ni, nj) || bombAt(b, ni, nj, B) || unitOn(b, cx(G, ni), cy(G, nj))) { B.mode = 'rest'; B.dir = null; b.dust(B.x, B.y); } }
       else { B.x += dx / dist0 * st; B.y += dy / dist0 * st; } }
-    if (B.t >= B.fuse) explode(b, B);
+    if (B.t >= B.fuse || (B.mode === 'rest' && cellBlocked(b, B.i, B.j))) explode(b, B); // 몬스터볼처럼 벽이 좁혀져 물폭탄 칸이 벽 밖이 되면 그 자리에서 바로 터짐
   }
   // 물폭탄 = 오브젝트: 캐릭터를 밀어내고 진행 방향 반사 (퐁이 가는 쪽이면 밀어 차기 → 글러브 순서로 먼저 시도)
   function blockUnits(b) {
@@ -259,10 +259,13 @@
         for (const u of b.u) if (!u.dead && !u.airborne && !u.hidden && !u.summon && !u.status('pgBubble') && Math.hypot(u.x - it.x, u.y - it.y) < 14 + u.pad) { pickItem(b, it, u); break; } }
       L.bombs = L.bombs.filter(B => !B.dead); L.streams = L.streams.filter(S => S.t < S.dur); L.planes = L.planes.filter(Pl => !Pl.done); L.items = L.items.filter(it => !it.done);
     },
-    drawUnder(ctx, b) { const L = b.pong; if (!L || b._v3d) return; const T = b.time; // 바닥: 물줄기·아이템·놓인 물폭탄 (캐릭터 아래)
-      for (const S of L.streams) drawStream(ctx, S, T);
-      for (const it of L.items) if (it.t >= it.fall) drawItem(ctx, it, T);
-      for (const B of L.bombs) if (B.mode !== 'fly') { ctx.save(); ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(B.x, B.y, 9 * CS / 28, 3 * CS / 28, 0, 0, TAU); ctx.fill(); ctx.restore(); drawBomb(ctx, B.x, B.y, B, T); } },
+    // 바닥 물체: 캐릭터와 함께 y 순서로 그림 (sortItems 는 몬스터볼 캡슐 바닥 등 스테이지 바닥 그림 뒤에 그려짐 — drawUnder 로 그리면 캡슐에 가려짐)
+    //  물줄기는 맨 먼저(y 아주 작게) → 캐릭터 아래, 아이템·놓인 물폭탄은 제 y 위치. 직접 플레이(3D)는 drawOver 에서 따로 세움
+    sortItems(b) { const L = b.pong; if (!L || b._v3d) return []; const T = b.time, out = [];
+      for (const S of L.streams) out.push({ y: -1e6, draw: c => drawStream(c, S, T) });
+      for (const it of L.items) if (it.t >= it.fall) out.push({ y: it.y, draw: c => drawItem(c, it, T) });
+      for (const B of L.bombs) if (B.mode !== 'fly') out.push({ y: B.y, draw: c => { c.save(); c.globalAlpha = 0.3; c.fillStyle = '#000'; c.beginPath(); c.ellipse(B.x, B.y, 9 * CS / 28, 3 * CS / 28, 0, 0, TAU); c.fill(); c.restore(); drawBomb(c, B.x, B.y, B, T); } });
+      return out; },
     drawOver(ctx, b) { const L = b.pong, T = b.time, V = b._v3d;
       if (L) {
         if (V) { for (const S of L.streams) V.floor(c => drawStream(c, S, T)); for (const it of L.items) V.stand({ x: it.x, y: it.y, w: 30, h: 90, draw: c => drawItem(c, it, T) });
