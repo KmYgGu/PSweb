@@ -40,7 +40,7 @@ const DirectPlay = (() => {
       desc: (v, set) => set ? (v ? '휴대폰을 좌우로 돌리면 시점이 돌아가요.' : '시점은 자동으로 상대를 따라가요.') : '아직 고르지 않았어요. 처음 직접 플레이할 때 물어봐요.' },
     { key: 'gyroSens', label: '자이로 감도', type: 'range', def: 1, min: 0.4, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '×' },
     { key: 'dragSens', label: '화면 끌기 감도 (모바일 직접 플레이)', type: 'range', def: 1, min: 0.4, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
-    { key: 'steerMode', label: '직접 조종 (시험, 직접 플레이)', type: 'toggle', def: false, desc: v => v ? 'PC: WASD·방향키 / 모바일: 화면 왼쪽 아래를 누르면 생기는 조이패드로 캐릭터를 직접 움직여요. 손을 떼면 멈춰요. 기본 아레나·피구장만.' : '끄면 예전처럼 자동으로 달리고, 클릭·탭 = 방향 반전.' },
+    { key: 'steerMode', label: '직접 조종 (시험, 직접 플레이)', type: 'toggle', def: false, desc: v => v ? 'PC: WASD·방향키 / 모바일: 화면 왼쪽 아래를 누르면 생기는 조이패드로 캐릭터를 직접 움직여요. 손을 떼면 미끄러지듯 멈춰요. 모든 직접 플레이 맵.' : '끄면 예전처럼 자동으로 달리고, 클릭·탭 = 방향 반전.' },
     { key: 'mouseSens', label: '마우스 감도 (PC 직접 플레이)', type: 'range', def: 1, min: 0.3, max: 3, step: 0.1, fmt: v => v.toFixed(1) + '×' },
   ]);
 
@@ -91,7 +91,7 @@ const DirectPlay = (() => {
     if (e.pointerType === 'mouse' && e.button === 0 && S.lockOn === 'mouse' && !e.target.closest(UI_SEL)) { S.flipReq = true; S.pressPt = null; S.mDown = true; e.preventDefault(); return; } // 추적 중 왼쪽 클릭 = 반전 (야구: 조준점이 동료면 송구, 잠금 여부와 무관)
     if (e.pointerType === 'touch' || e.pointerType === 'pen') { // 모바일: 손가락마다 따로 — 짧게 탭 = 반전/클릭(손 뗄 때), 끌기 = 시점 회전 (한 손가락으로 끄는 중 다른 손가락 탭도 탭)
       if (e.target.closest(UI_SEL)) return;
-      if (!S.joy && steerOn(S.battle) && joyZone(e)) { S.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; } // 핸들 조종: 왼쪽 아래를 누르면 그 자리에 조이패드
+      if (!S.joy && steerOn(S.battle) && joyZone(e) && !timing(S.battle)) { S.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; } // 핸들 조종: 왼쪽 아래를 누르면 그 자리에 조이패드
       const T = { id: e.pointerId, t: now(), x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, used: false }; S.touches.set(e.pointerId, T);
       if (S.battle && timing(S.battle)) { T.used = true; S.flipReq = true; S.pressPt = toCanvas(e); } // 야구 스윙·게이지: 누르는 순간 (손 뗄 때가 아니라)
       return;
@@ -280,8 +280,7 @@ const DirectPlay = (() => {
     const dx = C.F[0] + a * C.R[0] + q * C.U[0], dy = C.F[1] + a * C.R[1] + q * C.U[1], dz = C.F[2] + q * C.U[2], r = v => Math.round(v * 10) / 10;
     const t = dz < -1e-4 ? (16 - C.z) / dz : 900 / Math.max(1e-4, Math.hypot(dx, dy)); return [r(C.x + dx * t), r(C.y + dy * t)];
   }
-  const STEER_STAGES = new Set(['arena', 'dodge']); // 직접 조종 시험 스테이지
-  function steerOn(b) { return !!(b && S.active && !S.rpView && Settings.get('steerMode') === true && STEER_STAGES.has(b.stageId)); }
+  function steerOn(b) { return !!(b && S.active && !S.rpView && Settings.get('steerMode') === true); } // 직접 조종: 직접 플레이가 되는 모든 맵
   const JOY_R = 46; // 조이패드 반지름 (화면 px)
   function joyZone(e) { const el = stageEl(), r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null; if (!r) return false; return e.clientX < r.left + r.width * 0.5 && e.clientY > r.top + r.height * 0.4; } // 화면 왼쪽 아래
   function steerWant(b) { // 키·조이패드 → 카메라 기준 가고 싶은 월드 각 (0.02 단위). 바뀌지 않았으면 undefined
