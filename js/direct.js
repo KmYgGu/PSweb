@@ -124,7 +124,7 @@ const DirectPlay = (() => {
     const cv = S.cv, r = cv && cv.getBoundingClientRect ? cv.getBoundingClientRect() : null, sc = r && r.width ? W / r.width : 1; // 화면 px → 논리 px
     const dx = (e.clientX - T.lx) * sc, dy = (e.clientY - T.ly) * sc; T.lx = e.clientX; T.ly = e.clientY;
     const k = (Settings.get('dragSens') || 1) / (CAM.f * (S.zm || 1));
-    S.inYaw -= dx * k * 1.5; S.inPitch -= dy * k; S.lastInp = now(); S.dragT = now(); // 위아래는 기존 올려다보기 한계(PITCH_UP)·내려다보기 한계 안에서
+    S.inYaw += dx * k * 1.5; S.inPitch += dy * k; S.lastInp = now(); S.dragT = now(); // 끄는 방향 = 보는 방향 (마우스와 같은 부호: 위로 끌면 위를, 왼쪽으로 끌면 왼쪽을 봄) // 위아래는 기존 올려다보기 한계(PITCH_UP)·내려다보기 한계 안에서
   }
   document.addEventListener('contextmenu', e => { if (S.active && !e.target.closest(UI_SEL)) e.preventDefault(); }); // 오른쪽 버튼·길게 누르기 메뉴 막기 (전장만)
   addEventListener('blur', () => { S.lockOn = null; S.touches.clear(); S.dragId = null; });
