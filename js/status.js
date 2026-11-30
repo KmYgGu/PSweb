@@ -81,6 +81,19 @@ const STATUS_DEFS = {
     name: '기 저하', color: '#9fe0c8', tint: '#4a8a78', tintA: 0.22, particle: '#b8f0dc',
     dmgDealt: 0.7,
   },
+  // 출혈: 슬래셔 연속베기 마지막 타. 독과 달리 걸린 캐릭터가 움직인 거리에 비례해 tick 초마다 피해 (가만히 있으면 피해 없음)
+  //  power = 1px 이동당 피해. 한 스텝에 40px 넘게 바뀐 위치(순간이동 등)는 이동으로 치지 않음. 넉백·끌려감도 이동으로 침
+  slBleed: {
+    name: '출혈', color: '#ff4a5a', tint: '#c0101e', tintA: 0.22,
+    tick: 0.25,
+    onApply(u, b, s) { s.lx = u.x; s.ly = u.y; s.acc = 0; s.drip = 0; },
+    onUpdate(u, b, s, dt) {
+      const d = Math.hypot(u.x - (s.lx ?? u.x), u.y - (s.ly ?? u.y)); s.lx = u.x; s.ly = u.y;
+      if (d < 40) { s.acc = (s.acc || 0) + d; s.drip = (s.drip || 0) + d; }
+      if (s.drip >= 14) { s.drip = 0; b.parts.push({ x: u.x + rand(-6, 6), y: u.y - rand(8, 26), vx: rand(-10, 10), vy: rand(-20, 0), g: 260, life: 0.45, max: 0.45, color: '#d8101e', size: 2 }); } // 움직일 때만 피가 떨어짐
+    },
+    onTick(u, b, s) { if ((s.acc || 0) < 0.5) return; const dmg = s.acc * (s.power || 0.1); s.acc = 0; b.damage(s.src, u, dmg, { dot: true, noCrit: true, quiet: true, color: '#ff5a64' }); },
+  },
   // 새 상태 예) 화상
   // burn: { name: '화상', color: '#ff9a5a', tint: '#ff7a3a', tintA: 0.25, particle: '#ffb07a', tick: 0.4,
   //         onTick(u, b, s) { b.damage(s.src, u, s.power || 5, { dot: true, noCrit: true, quiet: true }); } },

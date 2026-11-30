@@ -1783,7 +1783,7 @@ const Render = (() => {
     if (LIE) fdef = u.fdef; // 상황별 그림 대신 기본(변신 중이면 변신) 그림의 뒷모습
     let s = Sprites.get(fdef);
     const TB = u.air && u.air.tumble; // 공중에서 굴러감: 앞/뒷모습 번갈아
-    const SPF = b.bey && !u.dead ? [[0, 1], [1, 1], [1, -1], [0, -1]][(Math.floor(b.time * 10) + u.team * 2 + (u.slot || 0)) % 4] : u.jkSpin != null && !u.dead ? [[0, 1], [1, 1], [1, -1], [0, -1]][Math.min(3, Math.floor(u.jkSpin * 4))] : null // 잭오랜턴 스텝: 같은 프레임 순환으로 한 바퀴 (u.jkSpin = 진행도 0..1) // 메탈 팽이: 앞·오른쪽 → 뒤·오른쪽 → 뒤·왼쪽 → 앞·왼쪽 프레임 순환 (10fps)
+    const SPF = b.bey && !u.dead ? [[0, 1], [1, 1], [1, -1], [0, -1]][(Math.floor(b.time * 10) + u.team * 2 + (u.slot || 0)) % 4] : u.jkSpin != null && !u.dead ? [[0, 1], [1, 1], [1, -1], [0, -1]][Math.min(3, Math.floor(u.jkSpin * 4))] : u.slSpin != null && !u.dead ? [[0, 1], [1, 1], [1, -1], [0, -1]][Math.floor(u.slSpin) % 4] : null // 잭오랜턴 스텝: 같은 프레임 순환으로 한 바퀴 (u.jkSpin = 진행도 0..1) // 메탈 팽이: 앞·오른쪽 → 뒤·오른쪽 → 뒤·왼쪽 → 앞·왼쪽 프레임 순환 (10fps)
     const wantBack = LIE ? true : SPF ? !!SPF[0] : TB ? Math.floor(u.air.t * 10) % 2 === 1 : u.lookUp;
     if (s.back && wantBack) s = s.back; // 상대보다 아래에 있으면 뒷모습
     const sx = spriteSX(u.def, !!(s.back === undefined && wantBack && Sprites.get(fdef).back), SPF ? SPF[1] : u.facing);
@@ -1852,10 +1852,11 @@ const Render = (() => {
     if (TB) rot = 1.25 + Math.sin(u.air.t * 18) * 0.35; // 눕혀진 채 빙글빙글
     const kn = !u.dead && u.statuses.find(s => s.knock); // 넘어짐 (충격파 기절)
     if (kn) { const el = kn.dur - kn.t, up = kn.t; rot = (u.knockSide || 1) * sx * Math.PI / 2 * Math.min(1, el * 8, up * 6); ctx.translate(0, -2); }
+    const SLL = u.slLie && !u.dead && !kn ? s.dh * 0.4 : 0; if (SLL) { rot = u.slLie * sx * Math.PI / 2; ctx.translate(0, -SLL); } // 슬래셔 광속돌진: 몸 가운데를 축으로 눕힘 (u.slLie = 머리 방향 ±1, js/slasher.js)
     if (LIE && !kn) { const st = LIE, el = st.dur - st.t, up = st.t; rot = st.aoLie * sx * Math.PI / 2 * Math.min(1, el * 8, up * 6); ctx.translate(0, -2); } // 옆으로 누움 (아오오니 반대쪽으로), 끝날 때 일어남
     const XF = LIE ? null : u.def.drawXform || (u.pose === 'slam' && u.poseT > 0 && window.AOONI ? AOONI.slamXf : null); // 흡수한 지면 내리치기(슈르프): 그림은 그대로, 아오오니 동작만
     ctx.scale(XF ? XF(ctx, u, b, sx) : sx, 1); // 캐릭터별 위치·변형 애니메이션 (화면 전용)
-    ctx.rotate(rot);
+    ctx.rotate(rot); if (SLL) ctx.translate(0, SLL);
     const fr = u.moving && !stone ? Math.floor(u.walk * s.fps / 6) : 0;
     if (u.def.drawUnder && !u.dead) u.def.drawUnder(ctx, u, b, s); // 캐릭터별 몸 뒤 장식 (브로리 오라 등)
     const hamOn = u.def.hammer && !stageHolds(b, u); // 야구장 타석: 해머를 방망이처럼 손에 듦 (baseball.js drawBat)
@@ -2165,6 +2166,7 @@ const Render = (() => {
     tachi: { w: 44, h: 9, style: 'swing', trail: '#ff6070', draw(g) { R(g, 0, 4, 9, 3, '#1e1418'); for (let i = 1; i < 9; i += 3) R(g, i, 4, 1, 3, '#a02030'); R(g, 9, 2, 2, 6, '#c8a050'); for (let i = 0; i < 31; i++) { const y = 3 - Math.round(Math.sin(i / 31 * 1.4) * 2.5); R(g, 11 + i, y + 1, 1, 2, '#d8dce8'); R(g, 11 + i, y + 1, 1, 1, '#ffffff'); R(g, 11 + i, y + 3, 1, 1, '#6a3040'); } } },
     toyHammer: { w: 26, h: 16, style: 'swing', trail: '#ffe060', draw(g) { R(g, 0, 7, 16, 2, '#e8c050'); R(g, 0, 7, 16, 1, '#fff0a0'); R(g, 14, 1, 11, 14, '#e83a3a'); R(g, 14, 1, 11, 3, '#ff8080'); R(g, 14, 1, 2, 14, '#f0f0f0'); R(g, 23, 1, 2, 14, '#f0f0f0'); R(g, 24, 12, 1, 3, '#a02020'); } },
     jackCane: { w: 40, h: 12, style: 'swing', trail: '#ff9a6a', arc: [1.15, -1.4], draw(g) { R(g, 0, 8, 33, 2, '#523952'); R(g, 0, 8, 33, 1, '#8e577e'); R(g, 0, 7, 3, 4, '#2c1e1d'); R(g, 26, 6, 3, 5, '#ae3525'); R(g, 26, 6, 3, 1, '#d8604a'); R(g, 32, 3, 3, 7, '#523952'); R(g, 33, 1, 5, 3, '#523952'); R(g, 33, 1, 4, 1, '#8e577e'); R(g, 37, 2, 3, 5, '#523952'); R(g, 36, 6, 2, 2, '#523952'); R(g, 38, 3, 1, 3, '#8e577e'); } }, // 잭오랜턴 지팡이 (아래 → 위로 올려 베기)
+    scythe: { w: 42, h: 24, style: 'swing', trail: '#ff3a3a', heavy: true, draw(g) { R(g, 0, 19, 32, 2, '#2a1418'); R(g, 0, 19, 32, 1, '#5a2a30'); R(g, 0, 18, 3, 4, '#14080c'); R(g, 14, 18, 2, 4, '#a01820'); R(g, 30, 16, 5, 7, '#3a1a20'); R(g, 31, 17, 2, 2, '#ff3040'); for (let i = 0; i <= 26; i++) { const t = i / 26, x = Math.round(38 - 30 * t), y = Math.round(17 - 15 * Math.sin(t * Math.PI / 2)), th = Math.max(1, Math.round(5 * (1 - t))); R(g, x, y - th, 2, th, '#4a1418'); R(g, x, y, 2, 1, '#e03038'); if (th > 2) R(g, x, y - th, 2, 1, '#2a0a10'); if (i % 4 === 1) R(g, x, y - th - 1, 1, 1, '#ff4a2a'); } } }, // 슬래셔 검붉은 낫 (자루 → 끝에서 위·뒤로 휘는 날, 등에 불씨)
     rifleButt: { w: 38, h: 9, style: 'swing', trail: '#ffb0a0', heavy: true, draw(g) { R(g, 0, 3, 12, 2, '#3a3438'); R(g, 0, 3, 12, 1, '#6a6068'); R(g, 10, 5, 3, 3, '#2a2428'); R(g, 12, 2, 14, 4, '#b8242a'); R(g, 12, 2, 14, 1, '#e8545a'); R(g, 17, 6, 3, 3, '#7a1a1e'); R(g, 26, 2, 9, 6, '#a01e24'); R(g, 26, 2, 9, 1, '#d84a50'); R(g, 35, 1, 3, 8, '#5a1216'); R(g, 36, 2, 1, 6, '#c8b8b0'); } }, // 육군보병 개머리판 (끝 = 개머리)
     ninjato: { w: 36, h: 7, style: 'swing', trail: '#a8e0ff', draw(g) { R(g, 0, 2, 9, 3, '#20283a'); for (let i = 1; i < 9; i += 2) R(g, i, 2, 1, 3, '#4a6aa0'); R(g, 9, 0, 3, 7, '#30303a'); R(g, 12, 2, 22, 3, '#cfd8e4'); R(g, 12, 2, 22, 1, '#ffffff'); R(g, 34, 3, 2, 1, '#ffffff'); R(g, 13, 4, 20, 1, '#6aa8ff'); } },
     // 오리 박치기: 무기 없음 → 오리 몸 전체가 공격 방향으로 머리부터 들이받음(lungeOff) + 머리 앞 픽셀 충격 버스트

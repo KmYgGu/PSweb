@@ -639,8 +639,8 @@
   const P_KIND = { stun: 'spinZ', confusion: 'spinY', paralysis: 'shiver', mcShock: 'shiver', trSwinging: 'whirl', lzFlat: 'flat',
     petrify: 'stone', gStop: 'stone', dioFrozen: 'frozen', gFrozen: 'frozen', lmFrozen: 'frozen', clsFreeze: 'frozen', snStill: 'frozen', arHalt: 'frozen',
     gSleep: 'sleep', snSleep: 'sleep', poison: 'sway', control: 'sway', pin: 'squeeze', bind: 'squeeze', clawed: 'squeeze', trGrabbed: 'squeeze', clsCaught: 'squeeze',
-    daoBubble: 'float', flinch: 'flinch', weaken: 'droop', kiDown: 'droop', bzTired: 'droop', slow: 'droop', daoSlow: 'droop', resistDown: 'droop' };
-  const P_PRI = ['pulse', 'droop', 'sway', 'float', 'flinch', 'squeeze', 'sleep', 'spinY', 'shiver', 'frozen', 'stone', 'flat', 'spinZ', 'whirl'];
+    daoBubble: 'float', flinch: 'flinch', slBleed: 'bleed', weaken: 'droop', kiDown: 'droop', bzTired: 'droop', slow: 'droop', daoSlow: 'droop', resistDown: 'droop' };
+  const P_PRI = ['pulse', 'droop', 'sway', 'bleed', 'float', 'flinch', 'squeeze', 'sleep', 'spinY', 'shiver', 'frozen', 'stone', 'flat', 'spinZ', 'whirl'];
   const pTurn = (s, T) => s.dur > 0 ? Math.min(1, Math.max(0, 1 - s.t / s.dur)) : (T * 0.8) % 1; // 지속 시간 동안 0→1 (지속 시간이 없으면 계속 돎)
   const P_ANIM = { // tf(상태, 전투 시간) → CSS transform. o: 기준점, fl: 필터
     spinZ: { tf: (s, T) => `rotate(${Math.round(360 * pTurn(s, T))}deg)` }, // 기절: 남은 시간에 맞춰 시계 방향 한 바퀴
@@ -656,6 +656,7 @@
     float: { tf: (s, T) => `translateY(${(Math.sin(T * 3) * 3).toFixed(1)}px) scale(.9)` }, // 물방울 감옥: 둥둥
     flinch: { tf: (s, T) => `scale(${(0.86 + 0.04 * Math.sin(T * 40)).toFixed(3)})` }, // 움찔
     droop: { tf: (s, T) => `translateY(4px) scale(.93) rotate(${(Math.sin(T * 1.6) * 3).toFixed(1)}deg)`, o: '50% 100%', fl: 'brightness(.78)' }, // 쇠약·탈진·둔화: 축 처짐
+    bleed: { tf: (s, T) => { const p = (T * 2) % 1, k = p < 0.18 ? Math.sin(p / 0.18 * Math.PI) : 0; return `translateY(${(k * 2).toFixed(1)}px) rotate(${(-k * 4).toFixed(1)}deg) scale(${(1 - k * 0.05).toFixed(3)})`; }, o: '50% 100%', fl: 'saturate(1.25)' }, // 출혈: 0.5초마다 아픈 듯 움찔 (붉은 덧칠은 tint)
     pulse: { tf: (s, T) => `scale(${(0.95 + 0.04 * Math.sin(T * 6)).toFixed(3)})` },
   };
   function updateHud(dt) {

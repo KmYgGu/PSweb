@@ -82,6 +82,7 @@ const Sfx = (() => {
     dao: { basic: ['c_da_basic'], daoBubble: ['c_da_bubble'], daoMissile: ['c_da_missile'], daoUfo: ['c_da_ufo'], daoMine: ['c_da_mine'], daoDrift: ['c_da_drift'] },
     aooni: { basic: ['c_ao_basic'], aoChase: ['c_ao_chase'], aoSlam: ['c_ao_slam'], aoCloset: ['c_ao_closet'], aoDoor: ['c_ao_door'] },
     jackO: { basic: ['c_jk_basic'], jackStep: ['c_jk_step'], jackTower: ['c_jk_tower'], jackHead: ['c_jk_head'], jackFlame: ['c_jk_flame'], jackLamp: ['c_jk_lamp'] },
+    slasher: { basic: ['c_bz_basic'], slDash: ['c_gj_dash'], slSpin: ['c_bz_scythe'], slStorm: ['c_gj_blade'], slThrow: ['c_bz_split'], slWheel: ['c_lz_roller'] }, // 슬래셔: 전용 소리는 아직 없음 → 낫(베르제뷔트)·돌진/칼날(겐지)·굴림(리자드) 소리를 빌려 씀
   };
   const CSTAT = { poison: ['c_st_poison1', 'c_st_poison2'], paralysis: ['c_st_para'], petrify: ['c_st_petri1', 'c_st_petri2'], heal: ['c_st_heal'] }; // 상태이상 (캐릭터 공통)
   const C_VOL = 0.8, C_GAP = 90, C_MAX = 6; // 캐릭터 소리 전체 음량, 같은 소리 최소 간격(ms), 동시 재생 상한

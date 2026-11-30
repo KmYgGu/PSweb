@@ -177,6 +177,12 @@
     aoSlam: '.nnnn......./.nNNn..nnnn./.nnnn..nNNn./.......nnnn./..k........./.......k..../...nnnn...../...nNNn...../...nnnn...../.g.......g../gggggggggggg/dddddddddddd',
     aoCloset: '.NNNNNNNNNN./.NnnnnNnnnN./.Nn..nNn..N./.Nn..nkn..N./.NnnnwkwnnnN/.Nn..nkn..N./.Nn..yky..N./.Nn..nkn..N./.NnnnnknnnnN/.NNNNNNNNNN./.N........N./............',
     aoDoor: '.....yy...../....yyyy..../...yy..yy.../..NNNNNNNN../..NnnnnnnN../..Nn.nn.nN../..Nn.nn.nN../..NnnnnnyN../..Nn.nn.nN../..Nn.nn.nN../..NnnnnnnN../dddddddddddd',
+    // 슬래셔 (js/slasher.js)
+    slDash: '............/.......RRR../......RxxxR./w.w..RxzzzxR/....Rxz..zxR/ww.wRxz..zxR/....Rxz..zxR/w.w..RxzzzxR/......RxxxR./.......RRR../............/............',
+    slSpin: '...rrrrrr.../.rr......rr./r..........r/r....RR....r/r...RxxR...r/....RxxR...r/r....RR...../r..........r/.rr......rr./...rrrr.rr../.........r../........rRr.',
+    slStorm: '.....w....../....wR..w.../.w..R..wR.../.wR....R..../..R.xxx...../....xzzx..Rw/w...xzzx.R.w/.R..xxx...../..R....R..../.....wR..R../....w.R...w./............',
+    slThrow: '.....rRRR.../....rRxxxR../.......RxxR./........RxR./w.w......RxR/.........RxR/ww.w.....RxR/........RxR./w.w....RxxR./....rRxxxR../.....rRRR.../............',
+    slWheel: '.........k.d/...RRR...kdd/..RxxxR..k.d/.RxRwRxR.kdd/.RxwkwxR.k.d/.RxRwRxR.kdd/..RxxxR..k.d/...RRR...kdd/..g...g..k.d/gggggggggk.d/............/............',
     // 잭오랜턴 (js/jacko.js)
     jackStep: '....zzzz..../..zz....zz../.z...kk...z./z...kxxk...z/....kxxk..../.....kk...z./....xxxx..z./...x.xx.x.z./.z..x..x..z./..z.x..x.z../...zzz.zz.../............',
     jackTower: '..o......o../.....PP...../...kRRRRk.../..kRoRRoRk../..kRRRRRRk../..kRooooRk../...kRRRRk.../o....dd....o/.....dd...../.....dd...../....dddd..../...dddddd...',
