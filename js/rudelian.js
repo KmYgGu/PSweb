@@ -22,7 +22,7 @@
       b.windup(u, S.wind, () => {
         const a0 = Math.random() * TAU, dir = Math.random() < 0.5 ? 1 : -1;
         const L = b.rdFlames || (b.rdFlames = []);
-        for (let k = 0; k < 3; k++) L.push({ src: u, slot: S, cx: P.x, cy: P.y, a: a0 + k * TAU / 3, dir, t: 0, hit: new Set(), hitB: new Set() });
+        for (let k = 0; k < 3; k++) L.push({ src: u, slot: S, cx: P.x, cy: P.y, a: a0 + k * TAU / 3, a0: a0 + k * TAU / 3, dir, t: 0, hit: new Set(), hitB: new Set() });
         b.shock(P.x, P.y, 10, S.R0, '#ff6a3a', 0.5, 5); b.shake(1.5);
       });
     },
@@ -32,7 +32,7 @@
     F.a += F.dir * S.spin * dt * (1.4 - 0.4 * k); // 회전하며 안으로 (안쪽일수록 조금 빨리 돎)
     F.r = S.R0 * k; F.x = F.cx + Math.cos(F.a) * F.r; F.y = F.cy + Math.sin(F.a) * F.r * 0.75;
     F.size = S.s1 + (S.s0 - S.s1) * k;
-    if (Math.random() < 0.8) b.parts.push({ x: F.x + rand(-F.size, F.size) * 0.6, y: F.y - rand(4, F.size * 1.4), vx: rand(-20, 20), vy: rand(-80, -30), life: 0.45, max: 0.45, color: ['#ff3a1a', '#ff8a2a', '#ffd04a'][Math.floor(Math.random() * 3)], size: 2 + 3 * k, glow: true });
+    if (Math.random() < 0.8) void ({ x: F.x + rand(-F.size, F.size) * 0.6, y: F.y - rand(4, F.size * 1.4), vx: rand(-20, 20), vy: rand(-80, -30), color: ['#ff3a1a', '#ff8a2a', '#ffd04a'][Math.floor(Math.random() * 3)] }); // 불씨 입자는 안 그림 — 난수 호출 순서(리플레이)만 그대로 유지
     const u = F.src;
     for (const o of b.u) {
       if (o.dead || o.team === u.team || o.hidden || F.hit.has(o)) continue;
@@ -44,15 +44,42 @@
     for (const bl of b.buildings || []) if (!bl.dead && !F.hitB.has(bl) && b.blockAt(F.x, F.y)) { F.hitB.add(bl); b.hitBuilding(bl, u.st.atk * 2 * k, true, F.x, F.y); }
     return F.t < S.dur;
   }
+  // 스크류 불기둥 (도트): 밝은 불길 3줄이 나선으로 감겨 회전(모여드는 방향과 같은 방향, 작아질수록 빨리), 돌 때마다 높이가 확 솟았다 꺼짐,
+  //  위쪽은 위로 흐르는 불꽃 혀, 바닥은 그을림. 반 해상도 버퍼에 계산 → 2배로 찍음. 게임 RNG 안 씀(좌표·시간 해시)
+  const FPAL = [[34, 4, 6], [74, 10, 10], [130, 20, 14], [196, 44, 22], [240, 96, 30], [255, 150, 52], [255, 208, 96], [255, 246, 200]];
+  const FHEX = FPAL.map(c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''));
+  const ih = (x, y) => { let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const vnoise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, sx = xf * xf * (3 - 2 * xf), sy = yf * yf * (3 - 2 * yf);
+    const a = ih(xi, yi), b = ih(xi + 1, yi), c = ih(xi, yi + 1), d = ih(xi + 1, yi + 1); return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy; };
+  let FBUF = null;
+  function fbuf(w, h) {
+    if (!FBUF) { if (typeof document === 'undefined') return null; FBUF = document.createElement('canvas'); FBUF.width = 64; FBUF.height = 160; }
+    if (FBUF.width < w || FBUF.height < h) { FBUF.width = Math.max(FBUF.width, w); FBUF.height = Math.max(FBUF.height, h); }
+    return FBUF.getContext && FBUF.getContext('2d') ? FBUF : null;
+  }
   function drawFlame(ctx, b, F) {
-    const s = F.size, x = Math.round(F.x), y = Math.round(F.y), fl = 0.85 + 0.15 * Math.sin(b.time * 30 + F.a * 5);
-    ctx.save(); ctx.translate(x, y);
-    const g = ctx.createRadialGradient(0, -s * 0.5, 1, 0, -s * 0.5, s * 1.5); g.addColorStop(0, 'rgba(255,240,170,0.95)'); g.addColorStop(0.35, 'rgba(255,120,30,0.85)'); g.addColorStop(0.75, 'rgba(180,20,10,0.55)'); g.addColorStop(1, 'rgba(80,0,0,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, -s * 0.5, s * 1.2, s * 1.5 * fl, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = 'rgba(255,90,20,0.8)'; for (let i = 0; i < 5; i++) { const ox = Math.sin(b.time * 9 + i * 1.7 + F.a) * s * 0.5; ctx.beginPath(); ctx.moveTo(ox - s * 0.25, -s * 0.2); ctx.lineTo(ox, -s * (1.5 + 0.5 * Math.sin(b.time * 14 + i)) ); ctx.lineTo(ox + s * 0.25, -s * 0.2); ctx.fill(); }
-    ctx.fillStyle = 'rgba(255,230,140,0.9)'; ctx.beginPath(); ctx.ellipse(0, -s * 0.35, s * 0.4, s * 0.55, 0, 0, TAU); ctx.fill();
-    ctx.globalAlpha = 0.35; ctx.fillStyle = '#300000'; ctx.beginPath(); ctx.ellipse(0, 2, s, s * 0.35, 0, 0, TAU); ctx.fill();
-    ctx.restore();
+    const T = b.time, s = F.size, dir = F.dir || 1, PX = 2, k = Math.min(1, Math.max(0, (s - 10) / 38)); // k: 1 큼 → 0 작음
+    const seed = Math.round((F.a0 || 0) * 100), W0 = s * 0.78;
+    const surge = Math.pow(0.5 + 0.5 * Math.sin(T * 17 + seed), 1.6), H = s * 2.7 * (0.6 + 0.85 * surge); // 높이 0.6배 ↔ 1.45배
+    const halfAt = hn => W0 * (1 - 0.32 * Math.min(hn, 1.1) - (hn > 0.75 ? (hn - 0.75) * 1.2 : 0)) * (1 + 0.07 * Math.sin(hn * 11 - T * 16 + seed));
+    const sway = hn => Math.sin(hn * 5 - T * 7 + seed) * s * 0.09 * hn;
+    const x0 = Math.round(F.x), y0 = Math.round(F.y);
+    const ell = (rx, ry, c) => { ctx.fillStyle = c; for (let yy = -ry; yy <= ry; yy += PX) { const w = rx * Math.sqrt(Math.max(0, 1 - (yy / ry) * (yy / ry))); ctx.fillRect(Math.round(x0 - w), Math.round(y0 + yy), Math.round(w * 2), PX); } };
+    ell(s * 1.05, s * 0.34, 'rgba(30,0,0,0.45)'); ell(s * 0.75, s * 0.22, FHEX[2]); ell(s * 0.5, s * 0.14, FHEX[4]); // 바닥 그을림
+    const bw = Math.ceil((W0 * 2 + 10) / PX), bh = Math.ceil((H * 1.18 + 4) / PX), B = fbuf(bw, bh); if (!B) return;
+    const bx = B.getContext('2d'), img = bx.createImageData(bw, bh), d = img.data, spin = dir * (8 + 4 * (1 - k)); // 작아질수록 더 빨리 돎
+    for (let r = 0; r < bh; r++) { const hf = (bh - 1 - r) * PX, hn = hf / H, hw = halfAt(hn), so = sway(hn); if (hw < 1) continue;
+      for (let c = 0; c < bw; c++) { const xf = (c - bw / 2 + 0.5) * PX - so, u = xf / hw; if (u <= -1 || u >= 1) continue;
+        const th = Math.asin(u), z = Math.sqrt(1 - u * u), tn = vnoise(xf * 0.13 + seed, (hf - T * 160) * 0.06); // 위로 흐르는 불꽃 노이즈
+        if (tn < (hn - 0.5) * 1.9 + (1 - z) * 0.55) continue;                                                 // 위쪽 혀 모양 + 가장자리 들쭉날쭉
+        const st = Math.cos(3 * th + dir * hn * 20 - spin * T), band = st > 0.25 ? 1 : st > -0.35 ? 0.15 : -0.55; // 3줄 나선(약 3바퀴 비틀림)
+        const heat = 0.3 + 0.32 * z - 0.3 * hn + 0.36 * band * (0.55 + 0.45 * z) + 0.12 * (tn - 0.5) + (hn < 0.08 ? 0.15 : 0);
+        let idx = Math.max(0, Math.min(7, Math.floor(heat * 8))); if (z < 0.35) idx = Math.min(idx, 2); else if (z < 0.55) idx = Math.min(idx, 4); // 둥근 가장자리
+        const o = (r * bw + c) * 4, col = FPAL[idx]; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255; } }
+    bx.clearRect(0, 0, bw, bh); bx.putImageData(img, 0, 0);
+    const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(B, 0, 0, bw, bh, Math.round(x0 - bw * PX / 2), Math.round(y0 - bh * PX + 2), bw * PX, bh * PX);
+    ctx.imageSmoothingEnabled = sm;
   }
 
   // ---------- 2. 다크 패럴 ----------
@@ -228,7 +255,7 @@
     },
     drawOver(ctx, b) {
       const V = b._v3d; // 직접 플레이: 불꽃 = 제자리에 세움, 섬광 원 = 바닥, 눈 광선 = 눈 높이(40) 3D 띠
-      for (const F of b.rdFlames || []) { if (V) { V.shadow(F.x, F.y, F.size * 0.9, 0.2); V.stand({ x: F.x, y: F.y, w: F.size * 3 + 20, h: F.size * 3.5 + 30, draw: c => drawFlame(c, b, F) }); } else drawFlame(ctx, b, F); }
+      for (const F of b.rdFlames || []) { if (V) { V.shadow(F.x, F.y, F.size * 0.9, 0.2); V.stand({ x: F.x, y: F.y, w: F.size * 3 + 20, h: F.size * 4.8 + 20, draw: c => drawFlame(c, b, F) }); } else drawFlame(ctx, b, F); }
       for (const u of b.u) if (u.rdAura) drawAura(ctx, b, u);
       for (const p of b.proj) if (p.rdPullR) { if (V) { V.floor(c => pullRing(c, b, p)); continue; } pullRing(ctx, b, p); }
       for (const u of b.u) if (u.rdEye && !u.dead) { if (V) { const E = u.rdEye; if (E.L != null) V.beam({ x1: u.x, y1: u.y, x2: u.x + Math.cos(E.a) * E.L, y2: u.y + Math.sin(E.a) * E.L, z: 40, w: 18, draw: (c, L) => drawBeam(c, b, { x: 0, y: 40, rdEye: { L, a: 0 } }) }); }
