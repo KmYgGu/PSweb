@@ -354,7 +354,7 @@ const CHARACTERS = [
     ],
     sprite: { src: 'assets/REINHARDT/front.png', back: 'assets/REINHARDT/back.png', scale: 1, foot: 1, faces: { front: 'left', back: 'left' } },
     portrait: 'assets/REINHARDT/portrait.png',
-    // 대사 (README '대사 시스템' 참고) — 사용자 제공 대사
+    // 대사 (DEVELOPER.md '대사 시스템' 참고) — 사용자 제공 대사
     lines: {
       skill: {
         '방벽': ['방벽 전개!', '방패 활성화!'],
@@ -379,7 +379,7 @@ const CHARACTERS = [
     statusResist: { bind: 0.5 },
     // 기본 공격 2연타: 1타 후 잠깐 물러났다가 다시 파고들어 2타 (combo 액션)
     combo: { hits: 2, retreat: 0.13, retreatSpd: 300, approachSpd: 560, maxT: 0.55, mult2: 0.7 },
-    // 범용 자원 시스템 (README '자원 시스템')
+    // 범용 자원 시스템 (DEVELOPER.md '자원 시스템')
     resources: {
       ember: { name: '화염 매듭', max: 100, display: 'bar', color: '#ff9a4a', gain: { basicHit: 6, counterSuccess: 'max', counterFail: 15 } },
       mark: { name: '표식', max: 3, display: 'pips', color: '#ffcf70' },
@@ -423,7 +423,7 @@ const CHARACTERS = [
     stats: { hp: 840, atk: 35, spd: 305, range: 58, atkRate: 1.05, def: 18, crit: 0.08, critMult: 1.8 },
     attack: { element: 'slash', delivery: 'melee' },
     resist: { slash: 0.9, light: 1.25 },
-    // 오니화 게이지: 적중(dealt)·피격(damaged) 시 충전. 가득 차면 오니화 (README '태도 귀무사')
+    // 오니화 게이지: 적중(dealt)·피격(damaged) 시 충전. 가득 차면 오니화 (DEVELOPER.md '태도 귀무사')
     resources: {
       oni: { name: '오니화', max: 100, display: 'bar', color: '#e8304a', gain: { dealt: 7, damaged: 6 } },
     },

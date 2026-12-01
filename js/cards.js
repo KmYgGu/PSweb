@@ -13,9 +13,9 @@
  *    level: 3,                       // 몬스터만. ≤4 자유 / 5~6 릴리스1 / 7~8 릴리스2 / 9+ 릴리스3
  *    atk: 1200, def: 800,            // 몬스터만. 유희왕 수치 그대로 → 게임 피해 = ATK × DUEL.CFG.ATK_SCALE (0.035)
  *    element: 'dark',                // (선택) 피해 속성 (ELEMENT_DEFS 키). 기본 'dark'
- *    text: '효과 설명',               // 선택 화면/README 용 설명
+ *    text: '효과 설명',               // 선택 화면/DEVELOPER.md 용 설명
  *    lines: ['대사'],                 // (선택) 발동 시 로그에 나오는 대사 (말풍선 없음)
- *    effect(ctx, ev) { ... },        // 효과 본체. ctx = 카드 컨텍스트 API (README '카드 컨텍스트 API')
+ *    effect(ctx, ev) { ... },        // 효과 본체. ctx = 카드 컨텍스트 API (DEVELOPER.md '카드 컨텍스트 API')
  *    trigger: { on: 'oppSkill', when(ctx, ev) { return true; } },  // 함정만: 발동 조건
  *        on: 'oppAttack'(상대 기본 공격 시작) | 'oppSkill'(상대 스킬/카드 사용) | 'damaged'(피격)
  *            | 'projectile'(상대 투사체 접근) | 'lowLp'(매 프레임 검사, when 으로 기준 지정)
@@ -32,7 +32,7 @@
  *    lpCost    LP 지불량                 buffType 이미 같은 버프가 있으면 사용 안 함
  *    keep      릴리스 후보로서의 보존 가치 (높을수록 릴리스로 덜 버림)
  *    when(S, ctx)   false 면 지금은 사용 불가 (보류)
- *    score(S, ctx)  상황 점수 가산 (S = 상황 객체, README 'AI' 참고)
+ *    score(S, ctx)  상황 점수 가산 (S = 상황 객체, DEVELOPER.md 'AI' 참고)
  *    activate(S, ev) 함정: 조건이 맞아도 지금 발동할지 (기본 true)
  * ========================================================= */
 const CARD_DEFS = {};

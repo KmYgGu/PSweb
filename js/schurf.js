@@ -308,7 +308,7 @@
       { id: 'schTransform', name: '변신!', cd: 12, dur: { rabbit: 6, snake: 5, octopus: 5, bear: 7 } },
       { id: 'schFinal', name: '최후의 변신', cd: 1, element: 'fire', delivery: 'ranged' },
     ],
-    sch: { // 수치 (README 참고)
+    sch: { // 수치 (DEVELOPER.md 참고)
       unit: 0.2,
       rabbit: { eva: 0.45, every: 0.9, air: 0.45, h: 26, r: 60, mult: 0.5 },
       snake: { every: 1.2, len: 220, spd: 560, dur: 0.4, mult: 1.0, poisonDur: 4, poisonK: 0.25 },
