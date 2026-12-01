@@ -209,15 +209,55 @@
     ctx.fillStyle = '#1e6ab8'; ctx.fillRect(-2, -r - 3, 4, 3); ctx.fillStyle = '#f2c84a'; ctx.fillRect(-1, -r - 5, 2, 2); // 매듭 + 노란 끈
     ctx.restore();
   }
-  function drawStream(ctx, S, T) { // 십자 물줄기: 파란 띠 + 흰 심 + 끝 물방울
-    const p = S.t / S.dur, a = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3, w = CS * (0.78 - 0.25 * p);
-    ctx.save(); ctx.globalAlpha = a;
-    for (const A of S.arms) { if (!A.n) continue; const ex = S.x + A.di * A.n * CS, ey = S.y + A.dj * A.n * CS;
-      for (const [col, k] of [[WATER, 1], [WATER2, 0.4]]) { ctx.fillStyle = col; const hw = w * k / 2;
-        if (A.di) ctx.fillRect(Math.min(S.x, ex), S.y - hw - 6, Math.abs(ex - S.x), hw * 2); else ctx.fillRect(S.x - hw, Math.min(S.y, ey) - 6, hw * 2, Math.abs(ey - S.y)); }
-      ctx.fillStyle = WATER; ctx.beginPath(); ctx.arc(ex, ey - 6, w / 2, 0, TAU); ctx.fill(); }
-    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(S.x, S.y - 6, w * 0.55, 0, TAU); ctx.fill();
-    ctx.fillStyle = WATER2; for (let k = 0; k < 6; k++) { const an = k / 6 * TAU + T * 3; ctx.fillRect(Math.round(S.x + Math.cos(an) * w * (0.6 + p)), Math.round(S.y - 6 + Math.sin(an) * w * (0.6 + p)), 2, 2); }
+  // 십자 물줄기 (도트): 섬광·거품 고리·솟는 물기둥 → 0.07초 만에 쭉 뻗는 4겹 물줄기(출렁임·바깥으로 흐르는 흰 줄·옆 물보라)
+  //  → 끝은 거품 머리 + 부채꼴 물보라 → 사라질 땐 터진 곳부터 끝부분 쪽으로 걷혀 나감. 게임 RNG 안 씀(좌표·시간 해시)
+  const SPAL = { deep: '#1d5fae', edge: '#2f8de0', body: '#5ec8ff', lite: '#a6e6ff', foam: '#e6f9ff', white: '#ffffff', shadow: 'rgba(10,40,80,0.22)' };
+  const sh1 = n => { n = (n ^ 61) ^ (n >>> 16); n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return (n >>> 0) / 4294967296; };
+  const c01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+  function drawStream(ctx, S, T) {
+    const t = S.t, p = t / S.dur, LIFT = 6, ST = 2; // ST: 픽셀 블록 크기
+    const grow = 1 - Math.pow(1 - c01(t / 0.07), 3);
+    const thick = t < 0.05 ? 0.55 + 0.45 * t / 0.05 : p < 0.55 ? 1 - 0.12 * (p - 0.11) / 0.44 : Math.max(0, 0.88 - 0.45 * (p - 0.55) / 0.45);
+    const tail = p < 0.55 ? 0 : Math.min(1, Math.pow((p - 0.55) / 0.42, 1.3)); // 중심 → 끝으로 걷힘
+    const HW = CS * 0.42 * thick, sx = Math.round(S.x), sy = Math.round(S.y), cy = sy - LIFT;
+    const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+    ctx.save();
+    for (const A of S.arms) { if (!A.n) continue; const L = A.n * CS * grow, s0 = L * tail; ctx.fillStyle = SPAL.shadow; // 바닥 그림자
+      if (A.di) ctx.fillRect(Math.round(sx + A.di * (A.di > 0 ? s0 : L)), sy - HW * 0.5, Math.round(L - s0), Math.round(HW));
+      else ctx.fillRect(sx - HW * 0.6, Math.round(sy + A.dj * (A.dj > 0 ? s0 : L)), Math.round(HW * 1.2), Math.round(L - s0)); }
+    for (let ai = 0; ai < S.arms.length; ai++) { const A = S.arms[ai]; if (!A.n) continue;
+      const L = A.n * CS * grow, s0 = L * tail, horiz = !!A.di, dir = A.di || A.dj;
+      const R = (u, v, lu, lv, c) => { const X = horiz ? sx + dir * u - (dir < 0 ? lu : 0) : sx + v, Y = horiz ? cy + v : cy + dir * u - (dir < 0 ? lu : 0);
+        px(X, Y, horiz ? lu : lv, horiz ? lv : lu, c); };
+      for (let u = Math.floor(s0 / ST) * ST; u < L; u += ST) { const k = u / ST | 0;
+        const taper = (1 + 0.25 * c01(1 - (L - u) / 12)) * (tail > 0 ? 0.35 + 0.65 * c01((u - s0) / 14) : 1);
+        const wave = Math.sin(u * 0.32 - t * 46) * 1.6 + Math.sin(u * 0.11 - t * 23 + ai) * 1.2;
+        const hw = Math.max(1, HW * taper + wave * thick), jit = (sh1(k * 17 + (t * 30 | 0) * 911 + ai) - 0.5) * 2 * thick;
+        R(u, -hw - 1 + jit, ST, (hw + 1) * 2 - jit, SPAL.deep); R(u, -hw, ST, hw * 2, SPAL.edge); R(u, -hw * 0.78, ST, hw * 1.45, SPAL.body);
+        R(u, -hw * 0.5 - wave * 0.4, ST, hw * 0.75, SPAL.lite); if (thick > 0.3) R(u, -hw * 0.22 - wave * 0.4, ST, Math.max(2, hw * 0.3), SPAL.foam); }
+      for (let q = 0; q < 7; q++) { const lane = (sh1(q * 53 + ai) - 0.5) * 1.1, len = 6 + 8 * sh1(q + ai * 5); // 흐르는 흰 줄
+        const u = ((sh1(q * 97 + ai * 13) * 200 + t * 520) % (L + 30)) - 10; if (u < s0 || u + len > L - 4) continue; R(u, lane * HW - 1, len, 2, SPAL.white); }
+      if (thick > 0.15) for (let q = 0; q < 10; q++) { const sd = q * 71 + ai * 977, u = sh1(sd) * L; if (u < s0) continue; // 옆 물보라
+        const life = (t * 6 + sh1(sd + 1)) % 1, v = (sh1(sd + 2) < 0.5 ? -1 : 1) * (HW + 2 + life * 9); R(u + life * 10, v - 1, 2, 2, life < 0.5 ? SPAL.foam : SPAL.lite); }
+      if (s0 < L - 2 && thick > 0.05) { const ex = horiz ? sx + dir * L : sx, ey = horiz ? cy : cy + dir * L; // 끝: 거품 머리 + 부채꼴 물보라
+        const r = HW * (1.3 + 0.1 * Math.sin(t * 50 + ai)), fr = (t * 30 | 0) * 53 + ai * 7;
+        for (const [rr, c, j] of [[r, SPAL.body, 5], [r * 0.75, SPAL.lite, 4], [r * 0.42, SPAL.white, 2]])
+          for (let a = -rr; a <= rr; a += ST) { const b2 = Math.sqrt(Math.max(0, rr * rr - a * a)) * 0.45 + sh1(fr + (a | 0) * 3 + j) * j, o = dir * b2 * 0.5;
+            if (horiz) px(ex - b2 + o, ey + a, b2 * 2, ST, c); else px(ex + a, ey - b2 + o, ST, b2 * 2, c); }
+        for (let q = 0; q < 14; q++) { const sd = q * 389 + ai * 41, life = (t * 4.5 + sh1(sd)) % 1, spread = (sh1(sd + 3) - 0.5) * 2.4;
+          const fw = 2 + life * 20 * (0.6 + sh1(sd + 4)), fs = spread * (HW * 0.6 + life * 14);
+          px(horiz ? ex + dir * fw : ex + fs, horiz ? ey + fs : ey + dir * fw, 2, 2, life < 0.4 ? SPAL.white : life < 0.75 ? SPAL.lite : SPAL.body); } }
+    }
+    if (t < 0.09) { const r = CS * 0.35 + CS * 0.5 * t / 0.09, c = t < 0.03 ? SPAL.white : SPAL.foam; // 중심 섬광
+      for (let yy = -r * 0.8; yy <= r * 0.8; yy += ST) { const ww = Math.sqrt(Math.max(0, r * r - (yy / 0.8) * (yy / 0.8))); px(sx - ww, cy + yy, ww * 2, ST, c); } }
+    if (t < 0.3) { const rr = CS * (0.3 + 1.1 * Math.pow(c01(t / 0.3), 0.6)); // 거품 고리
+      for (let q = 0; q < 28; q++) { if ((q + (t * 40 | 0)) % 3 === 0) continue; const an = q / 28 * TAU;
+        px(sx + Math.cos(an) * rr - 1, cy + Math.sin(an) * rr * 0.55 - 1, 2, 2, t < 0.15 ? SPAL.white : SPAL.lite); } }
+    if (thick > 0.05 && tail < 0.05) { const r = HW * 1.25 * (1 + 0.08 * Math.sin(t * 60)); // 중심 물덩이 + 솟는 물기둥
+      for (const [rr, c] of [[r + 2, SPAL.deep], [r, SPAL.body], [r * 0.7, SPAL.foam], [r * 0.38, SPAL.white]])
+        for (let yy = -rr; yy <= rr; yy += ST) { const ww = Math.sqrt(Math.max(0, rr * rr - yy * yy)); px(sx - ww, cy + yy, ww * 2, ST, c); }
+      const up = CS * 0.9 * Math.sin(Math.PI * c01(t / 0.3));
+      for (let yy = 0; yy < up; yy += ST) { const w2 = HW * 0.55 * (1 - yy / (up + 1)) + 1; px(sx - w2, cy - r * 0.4 - yy, w2 * 2, ST, yy % 6 < 2 ? SPAL.foam : SPAL.lite); } }
     ctx.restore();
   }
   function drawItem(ctx, it, T) { // 비눗방울 안의 아이템 아이콘 (떨어지는 중이면 위에서)
