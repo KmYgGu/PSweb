@@ -11,6 +11,8 @@
   const angTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
   const foeOf = (b, u) => { const L = b.u.filter(o => o.team !== u.team && !o.summon && !o.dead); if (!L.length) return b.enemy(u); let m = L[0]; for (const o of L) if (dist(u, o) < dist(u, m)) m = o; return m; };
   const segD = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1, t = clamp(((px - ax) * dx + (py - ay) * dy) / L, 0, 1); return [Math.hypot(px - ax - dx * t, py - ay - dy * t), t]; };
+  // 전자기장 번개 판정 폭: 그림의 지그재그 진폭(최대 48, 거리×0.24)과 꺾임 굵기에 맞춤 — 가운데(t=0.5)일수록 넓고 양 끝은 좁음
+  const emReach = (L, t) => 10 + Math.min(48, L * 0.24) * (0.4 + 0.6 * Math.sin(Math.PI * t));
   const inArena = (x, y) => x > AR.x + 6 && x < AR.x + AR.w - 6 && y > AR.y + 24 && y < AR.y + AR.h - 4;
   const MAG = u => (u.def.mc && u.def.mc.mag) || 6; // 슈르프 등 다른 캐릭터가 흡수해도 탄창 6
   const M = u => u.mc || (u.mc = { ammo: MAG(u), axe: { state: 'hand' }, rl: null, ric: [] });
@@ -41,7 +43,7 @@
   SKILLS.mcRecall = {
     desc: '전자기 팔찌로 떨어진 도끼를 회수합니다. 도끼가 제자리에서 잠시 돌다가 빠르게 회전하며 돌아오고, 도끼와 미츄헨 사이에 있는 상대는 전자기장에 감전된 뒤 도끼에 맞습니다.',
     canUse: (u, e, d, b) => { const A = M(u).axe; if (A.state !== 'ground') return false; const e2 = foeOf(b, u); if (!e2) return true;
-      const [sd, t] = segD(e2.x, e2.y, A.x, A.y, u.x, u.y); return (sd < 22 + e2.pad && t > 0.1 && t < 0.9) || b.time - A.landT > 2.2 || Math.hypot(A.x - u.x, A.y - u.y) > 200; },
+      const [sd, t] = segD(e2.x, e2.y, A.x, A.y, u.x, u.y); return (sd < emReach(Math.hypot(A.x - u.x, A.y - u.y), t) + 10 + e2.pad && t > 0.1 && t < 0.9) || b.time - A.landT > 2.2 || Math.hypot(A.x - u.x, A.y - u.y) > 200; },
     use(u, e, b, slot) { const A = M(u).axe; A.state = 'spin'; A.t = 0; A.S = slot; A.hit = new Set(); b.ring(A.x, A.y - 8, 3, 20, 0.3, '#9ff0ff'); },
   };
   // ---------- 3. 속사 ----------
@@ -107,7 +109,7 @@
       A.t += dt; A.spin += dt * 14;
       if (A.t >= S.spinT) { A.state = 'back';
         for (const o of b.foes(u)) { if (o.hidden || o.dead) continue; const [sd, t] = segD(o.x, o.y, A.x, A.y, u.x, u.y); // 전자기장: 도끼–미츄헨 사이
-          if (sd < 12 + o.pad && t > 0.05 && t < 0.95) { b.applyStatus(o, 'mcShock', S.shock, u); b.damage(u, o, u.st.atk * S.emMult, { element: 'elec', delivery: 'ranged', color: '#9ff0ff' }); b.sparks(o.x, o.y - 18, '#c8faff', 10, 160); } }
+          if (sd < emReach(Math.hypot(A.x - u.x, A.y - u.y), t) + o.pad && t > 0.05 && t < 0.95) { b.applyStatus(o, 'mcShock', S.shock, u); b.damage(u, o, u.st.atk * S.emMult, { element: 'elec', delivery: 'ranged', color: '#9ff0ff' }); b.sparks(o.x, o.y - 18, '#c8faff', 10, 160); } }
         A.emT = 0.25; }
     } else if (A.state === 'back') {
       A.spin += dt * 30; if (A.emT > 0) A.emT -= dt;
@@ -138,6 +140,39 @@
   function mcRic(ctx, r) { ctx.save(); ctx.strokeStyle = '#ffe9a0'; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.5; ctx.beginPath(); r.trail.forEach(([x, y], i) => i ? ctx.lineTo(x, y - 18) : ctx.moveTo(x, y - 18)); ctx.lineTo(r.x, r.y - 18); ctx.stroke();
     ctx.globalAlpha = 1; ctx.fillStyle = '#fff4c0'; ctx.fillRect(Math.round(r.x) - 1, Math.round(r.y - 18) - 1, 3, 3); ctx.restore();
   }
+  // 전자기장 번개 (펜툴처럼 깔끔한 벡터): 각진 꺾임점만 이은 한 줄, 꺾이는 점이 굵고(3~4.6배) 마디 사이·양 끝은 가늘어짐, 남색 빛→파랑→하늘→흰 심.
+  //  모양은 1/30초마다 새로, 가끔 번쩍. 난수 안 씀(시간 해시). 진폭은 emReach(판정 폭)와 같은 식
+  const ZP = { glow: '#163a9a', blue: '#2a7cff', cyan: '#5ee6ff', white: '#ffffff' };
+  const zh = (a, c) => { let n = Math.imul(a | 0, 374761393) + Math.imul(c | 0, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  function emBolt(ctx, x0, y0, x1, y1, T, pw) {
+    const tick = Math.floor(T * 30), L = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / L, uy = (y1 - y0) / L, nx = -uy, ny = ux;
+    const amp = Math.min(48, L * 0.24) * (0.55 + 0.45 * pw), n = Math.max(5, Math.min(12, Math.round(L / 26)));
+    const P = [[x0, y0]]; let side = zh(tick, 1) < 0.5 ? 1 : -1;
+    for (let i = 1; i < n; i++) { const f = i / n; if (zh(tick * 7 + 2, i) < 0.72) side = -side; // 대체로 번갈아, 가끔 같은 쪽
+      const big = zh(tick * 7 + 3, i) < 0.3, o = side * amp * (big ? 0.8 + 0.4 * zh(tick, i + 30) : 0.15 + 0.45 * zh(tick, i + 60)) * (0.4 + 0.6 * Math.sin(Math.PI * f));
+      const along = (zh(tick * 3 + 5, i) - 0.5) * L / n * 0.8;
+      P.push([x0 + (x1 - x0) * f + ux * along + nx * o, y0 + (y1 - y0) * f + uy * along + ny * o]); }
+    P.push([x1, y1]);
+    const base = 2.2 + 1.6 * pw, Wv = P.map((_, i) => { const f = i / (P.length - 1), end = Math.min(1, Math.sin(Math.PI * f) * 2.2 + 0.25);
+      return base * (i > 0 && i < P.length - 1 ? 3 + 1.6 * zh(tick * 13 + 3, i) : 0.6) * end; });
+    const ribbon = (scale, add) => { const Lp = [], Rp = [];
+      for (let i = 0; i < P.length; i++) { const a = P[Math.max(0, i - 1)], c = P[Math.min(P.length - 1, i + 1)], p = P[i];
+        const d1x = p[0] - a[0], d1y = p[1] - a[1], d2x = c[0] - p[0], d2y = c[1] - p[1], l1 = Math.hypot(d1x, d1y) || 1, l2 = Math.hypot(d2x, d2y) || 1;
+        const n1x = i ? -d1y / l1 : -d2y / l2, n1y = i ? d1x / l1 : d2x / l2, n2x = i < P.length - 1 ? -d2y / l2 : n1x, n2y = i < P.length - 1 ? d2x / l2 : n1y;
+        let mx = n1x + n2x, my = n1y + n2y; const ml = Math.hypot(mx, my) || 1; mx /= ml; my /= ml;
+        const w = (Wv[i] * scale + add) / 2 / Math.max(0.3, mx * n1x + my * n1y); // 뾰족한 마이터 모서리
+        Lp.push([p[0] + mx * w, p[1] + my * w]); Rp.push([p[0] - mx * w, p[1] - my * w]); }
+      ctx.beginPath(); ctx.moveTo(Lp[0][0], Lp[0][1]); for (const q of Lp.slice(1)) ctx.lineTo(q[0], q[1]);
+      for (const q of Rp.reverse()) ctx.lineTo(q[0], q[1]); ctx.closePath(); ctx.fill(); };
+    ctx.save(); const flash = zh(tick, 999) < 0.12 + 0.2 * pw;
+    ctx.globalAlpha = 0.35; ctx.fillStyle = ZP.glow; ribbon(1, 9);
+    ctx.globalAlpha = 1; ctx.fillStyle = ZP.blue; ribbon(1, 4); ctx.fillStyle = ZP.cyan; ribbon(1, 1.5); ctx.fillStyle = ZP.white; ribbon(flash ? 0.8 : 0.45, 0);
+    for (const [cx, cy, r0] of [[x0, y0, 4.5], [x1, y1, 6]]) { const r = r0 * (0.8 + 0.4 * pw) + (tick % 2); // 양 끝 방전
+      ctx.globalAlpha = 0.35; ctx.fillStyle = ZP.glow; ctx.beginPath(); ctx.arc(cx, cy, r + 4, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1; ctx.fillStyle = ZP.cyan; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+      ctx.fillStyle = ZP.white; ctx.beginPath(); ctx.arc(cx, cy, r * 0.55, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  }
   function drawAxeIcon(ctx, x, y, a) { ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(a);
     ctx.fillStyle = '#6a4428'; ctx.fillRect(-7, -1, 14, 2); ctx.fillStyle = '#8a8f9c'; ctx.fillRect(3, -6, 5, 12); ctx.fillStyle = '#e0e6f0'; ctx.fillRect(7, -6, 1, 12); ctx.fillStyle = '#a02020'; ctx.fillRect(4, -1, 2, 2); ctx.restore(); }
 
@@ -156,14 +191,11 @@
     drawOver(ctx, b) {
       const V = b._v3d; // 직접 플레이: 도끼 = 제자리(높이 z)에 세움 + 그림자, 전자기장 선 = 손(18)→도끼(10) 3D 띠, 도탄 = 몸 높이에 세움
       for (const u of b.u) { if (!u.mc) continue; const Mc = u.mc, A = Mc.axe;
-        if (V && (A.state === 'spin' || (A.state === 'back' && A.emT > 0))) { const x0 = u.x - u.facing * 6;
-          V.beam({ x1: x0, y1: u.y, x2: A.x, y2: A.y, z1: 18, z2: 10, w: 14, draw: (c, L) => { c.strokeStyle = '#9ff0ff'; c.globalAlpha = 0.5 + 0.4 * Math.sin(b.time * 50); c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, 0);
-            for (let i = 1; i < 8; i++) { const j = Math.sin(b.time * 60 + i * 2.3) * 4; c.lineTo(L * i / 8, -j); } c.lineTo(L, 0); c.stroke(); c.globalAlpha = 0.25; c.lineWidth = 5; c.stroke(); } }); }
-        else if (A.state === 'spin' || (A.state === 'back' && A.emT > 0)) { // 전자기장 선
-          ctx.save(); ctx.strokeStyle = '#9ff0ff'; ctx.globalAlpha = 0.5 + 0.4 * Math.sin(b.time * 50); ctx.lineWidth = 1.5; ctx.beginPath();
-          const x0 = u.x - u.facing * 6, y0 = u.y - 18, x1 = A.x, y1 = A.y - 10, n = 8; ctx.moveTo(x0, y0);
-          for (let i = 1; i < n; i++) { const k = i / n, j = Math.sin(b.time * 60 + i * 2.3) * 4; ctx.lineTo(x0 + (x1 - x0) * k + j, y0 + (y1 - y0) * k - j); } ctx.lineTo(x1, y1); ctx.stroke();
-          ctx.globalAlpha = 0.25; ctx.lineWidth = 5; ctx.stroke(); ctx.restore(); }
+        const emOn = A.state === 'spin' || (A.state === 'back' && A.emT > 0);
+        const emPw = A.state === 'spin' ? 0.35 + 0.65 * Math.min(1, A.t / ((A.S && A.S.spinT) || 0.45)) : 0.6 + 0.4 * Math.max(0, A.emT) / 0.25; // 돌며 차오르고 귀환 순간 최대
+        if (V && emOn) { const x0 = u.x - u.facing * 6;
+          V.beam({ x1: x0, y1: u.y, x2: A.x, y2: A.y, z1: 18, z2: 10, w: 140, draw: (c, L) => emBolt(c, 0, 0, L, 0, b.time, emPw) }); }
+        else if (emOn) emBolt(ctx, u.x - u.facing * 6, u.y - 18, A.x, A.y - 10, b.time, emPw); // 전자기장 번개
         if (A.state !== 'hand' && V) { const z = A.state === 'ground' ? 3 : 12, sp = A.state === 'ground' ? 0.6 : A.spin; V.shadow(A.x, A.y + 1, 7); V.stand({ x: A.x, y: A.y, z, w: 50, h: 60, draw: c => drawAxeIcon(c, A.x, A.y, sp) }); }
         else if (A.state !== 'hand') { const z = A.state === 'ground' ? 3 : 12, sp = A.state === 'ground' ? 0.6 : A.spin;
           ctx.save(); ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(A.x, A.y + 1, 7, 2.5, 0, 0, TAU); ctx.fill(); ctx.restore(); drawAxeIcon(ctx, A.x, A.y - z, sp); }
