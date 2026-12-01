@@ -17,7 +17,49 @@
   const MAG = u => (u.def.mc && u.def.mc.mag) || 6; // 슈르프 등 다른 캐릭터가 흡수해도 탄창 6
   const M = u => u.mc || (u.mc = { ammo: MAG(u), axe: { state: 'hand' }, rl: null, ric: [] });
 
-  STATUS_DEFS.mcShock = { name: '감전', color: '#9ff0ff', tint: '#c8faff', tintA: 0.45, particle: '#e8ffff', blocksAct: true, spdMul: 0.35, onApply(u) { u.action = null; } };
+  STATUS_DEFS.mcShock = { name: '감전', color: '#9ff0ff', particle: '#e8ffff', blocksAct: true, spdMul: 0.35, onApply(u) { u.action = null; },
+    drawUnder: (ctx, u, b, s, fr, al) => shockFx(ctx, u, b, s, fr, al, false), drawOver: (ctx, u, b, s, fr, al) => shockFx(ctx, u, b, s, fr, al, true) };
+
+  // 감전 연출 (그리기 전용, 캐릭터 그림 좌표 = 발 원점): 몸 뒤로 크기·폭·각도가 제각각인 깨진 빛 조각, 캐릭터 외곽을 따라 노란·흰 테,
+  //  몸은 번쩍 밝아짐 ↔ 5프레임에 한 번 까맣게 탐, 그림 테두리에서 바깥으로 튀는 짧은 각진 번개. 난수 안 씀(시간 해시)
+  const shEdges = new WeakMap();
+  function edgesOf(s) { // 그림 외곽 점 + 바깥 방향 (file:// 등으로 픽셀을 못 읽으면 null → 타원 둘레로 대신)
+    if (shEdges.has(s)) return shEdges.get(s); let E = null;
+    try { const w = s.fw, h = s.fh, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(s.img, 0, 0, w, h, 0, 0, w, h);
+      const d = x.getImageData(0, 0, w, h).data, A = (i, j) => i >= 0 && j >= 0 && i < w && j < h && d[(j * w + i) * 4 + 3] > 40, st = Math.max(1, Math.round(w / 60)); E = [];
+      for (let j = 0; j < h; j += st) for (let i = 0; i < w; i += st) if (A(i, j) && (!A(i - st, j) || !A(i + st, j) || !A(i, j - st) || !A(i, j + st))) {
+        let gx = 0, gy = 0; for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) if (!A(i + di * st, j + dj * st)) { gx += di; gy += dj; }
+        const gl = Math.hypot(gx, gy) || 1; E.push([(i / w - 0.5) * s.dw, -s.dh + s.foot + j / h * s.dh, gx / gl, gy / gl]); }
+      if (!E.length) E = null; } catch (e) { E = null; }
+    shEdges.set(s, E); return E;
+  }
+  function shockFx(ctx, u, b, s, fr, al, over) {
+    const T = b.time, tick = Math.floor(T * 22) + (u.team || 0) * 3 + (u.slot || 0) * 7, dh = s.dh, cy = -dh / 2 + s.foot;
+    const off = tick % 6 === 5;                                   // 가끔 한 프레임 섬광 꺼짐
+    if (!over) {
+      if (!off) { const n = 5 + (tick % 3);                       // 1) 깨진 빛 조각
+        for (let q = 0; q < n; q++) { const an = zh(tick * 3 + q, 61) * TAU, len = dh * (0.45 + 0.55 * zh(tick + q, 62)), wd = 0.12 + 0.3 * zh(tick + q, 63), bend = (zh(tick + q, 64) - 0.5) * 0.5;
+          for (const [s2, col, a] of [[1, '#fff27a', 0.6], [0.6, '#ffffff', 0.85]]) { ctx.globalAlpha = al * a; ctx.fillStyle = col; ctx.beginPath();
+            ctx.moveTo(Math.cos(an - wd) * dh * 0.12, cy + Math.sin(an - wd) * dh * 0.12);
+            ctx.lineTo(Math.cos(an - wd * 0.6 + bend) * len * 0.6 * s2, cy + Math.sin(an - wd * 0.6 + bend) * len * 0.6 * s2);
+            ctx.lineTo(Math.cos(an + bend * 0.5) * len * s2, cy + Math.sin(an + bend * 0.5) * len * s2);
+            ctx.lineTo(Math.cos(an + wd) * len * 0.45 * s2, cy + Math.sin(an + wd) * len * 0.45 * s2);
+            ctx.lineTo(Math.cos(an + wd) * dh * 0.12, cy + Math.sin(an + wd) * dh * 0.12); ctx.closePath(); ctx.fill(); } } }
+      for (const [col, r, a] of [['#ffe94a', 5, 0.9], ['#ffffff', 2.5, 1]]) { ctx.globalAlpha = al * a; // 2) 외곽 테: 실루엣을 8방향으로 밀어 찍음
+        for (let q = 0; q < 8; q++) { const an = q / 8 * TAU, j = 0.6 + 0.6 * zh(tick + q, 21); ctx.save(); ctx.translate(Math.round(Math.cos(an) * r * j), Math.round(Math.sin(an) * r * j)); Sprites.drawTint(ctx, s, fr, col); ctx.restore(); } }
+      return;
+    }
+    const dark = tick % 5 === 3;                                  // 3) 몸: 까맣게 / 밝게
+    ctx.globalAlpha = al * (dark ? 1 : 0.55 + 0.25 * (tick % 5 === 0)); Sprites.drawTint(ctx, s, fr, dark ? '#2a2208' : '#fff6a0');
+    const E = edgesOf(s), n = 8;                                  // 4) 외곽에서 튀는 짧은 각진 번개
+    ctx.globalAlpha = al; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+    for (let q = 0; q < n; q++) { let px, py, nx, ny;
+      if (E) { const e = E[Math.floor(zh(tick * 13 + q, 5) * E.length)]; [px, py, nx, ny] = e; }
+      else { const an = zh(tick * 13 + q, 5) * TAU; nx = Math.cos(an); ny = Math.sin(an); px = nx * s.dw * 0.32; py = cy + ny * dh * 0.45; }
+      const len = 6 + 10 * zh(tick + q, 9), pts = [[px, py]];
+      for (let k = 1; k <= 3; k++) { const o = (zh(tick * 7 + q, k) - 0.5) * 8; pts.push([px + nx * len * k / 3 - ny * o, py + ny * len * k / 3 + nx * o]); }
+      for (const [lw, col] of [[3.5, '#ffd83a'], [1.5, '#ffffff']]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); } }
+  }
 
   const bulletHit = { element: 'pierce', delivery: 'ranged', color: '#ffe9a0' };
   function drawBullet(ctx, p) { const a = Math.atan2(p.vy, p.vx); ctx.translate(Math.round(p.x), Math.round(p.y)); ctx.rotate(a);

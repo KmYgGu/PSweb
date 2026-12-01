@@ -1861,11 +1861,13 @@ const Render = (() => {
     if (u.def.drawUnder && !u.dead) u.def.drawUnder(ctx, u, b, s); // 캐릭터별 몸 뒤 장식 (브로리 오라 등)
     const hamOn = u.def.hammer && !stageHolds(b, u); // 야구장 타석: 해머를 방망이처럼 손에 듦 (baseball.js drawBat)
     if (hamOn && u.lookUp) drawHammer(ctx, u, b);
+    if (!u.dead) for (const st of u.statuses) { const d = STATUS_DEFS[st.id]; if (d && d.drawUnder) { ctx.save(); try { d.drawUnder(ctx, u, b, s, fr, alpha); } finally { ctx.restore(); } } } // 상태이상 몸 뒤 연출 (감전 섬광 등, 그리기 전용)
     Sprites.draw(ctx, s, fr, false);
     if (hamOn && !u.lookUp) drawHammer(ctx, u, b);
     for (const st of u.statuses) { // 상태이상 덧칠
       const d = STATUS_DEFS[st.id];
       if (d && d.tint) { ctx.globalAlpha = alpha * (d.tintA || 0.25) * (st.id === 'petrify' ? 1 : 0.8 + 0.2 * Math.sin(b.time * 5)); Sprites.drawTint(ctx, s, fr, d.tint); }
+      if (d && d.drawOver && !u.dead) { ctx.save(); try { d.drawOver(ctx, u, b, s, fr, alpha); } finally { ctx.restore(); } } // 상태이상 몸 위 연출 (그리기 전용)
     }
     ctx.globalAlpha = alpha;
     if (u.flash > 0) { // 피격 플래시: 처음 ~2프레임은 선명한 흰색, 그 뒤 짧게 색 잔광 (약점 주황·저항 하늘·치명타 노랑·보호막 연하늘·보통 빨강)
