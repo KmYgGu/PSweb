@@ -277,25 +277,22 @@ python -m http.server 8080
 
 ---
 
-## 🛠️ 개발에 참여하고 싶다면
+## 📚 개발 노트
 
 <details>
 <summary><b>펼쳐 보기</b></summary>
 <br>
 
-자세한 내용은 따로 정리해 두었어요. 필요한 것만 골라 읽으세요.
+이 게임은 혼자 만들고 있는 개인 프로젝트예요.
+어떻게 만들어졌는지 궁금한 분을 위해 개발 기록을 공개해 두었어요.
 
 | 문서 | 내용 |
 |---|---|
-| [docs/DEVELOPER.md](docs/DEVELOPER.md) | 파일 구성, 전투 규칙, 캐릭터·스테이지 추가 방법 등 **개발 노트 전체** |
+| [docs/DEVELOPER.md](docs/DEVELOPER.md) | 파일 구성, 전투 규칙, 캐릭터·스테이지 구조 등 **개발 기록 전체** |
 | [SETUP.md](SETUP.md) | 탈출맵 온라인(맵 공유 서버) 설정 |
 | [VFX.md](VFX.md) | 시각 효과 관련 메모 |
 
-**코드를 고친 뒤 커밋할 때**는 먼저 버전을 올려 주세요. (사용자 브라우저가 새 파일을 받게 해 줘요)
-
-```bash
-node tools/bump_version.cjs
-```
+> 🐛 버그를 찾았거나 아이디어가 있다면 [Issues](https://github.com/KmYgGu/PSweb/issues)에 남겨 주세요. 코드 기여(Pull Request)는 받지 않아요.
 
 </details>
 
