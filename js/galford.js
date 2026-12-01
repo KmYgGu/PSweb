@@ -55,11 +55,35 @@
       ctx.restore();
     }
   }
+  // 전기 구체 (도트): 맥동하는 4겹 구 + 표면을 기는 번개 + 바깥 방전(노란 끝) + 도는 점선 고리 + 출렁이는 혜성 꼬리·끌리는 번개.
+  //  번개 모양은 1/24초마다 바뀜. 난수 안 씀(시간 단계·번호 해시) — 시간은 투사체 남은 수명으로 계산
+  const EPAL = { deep: '#18307a', blue: '#2f64e8', cyan: '#4fc4ff', pale: ELEC, white: '#ffffff', yel: ELEC2 };
+  const eh = (a, c) => { let n = Math.imul(a | 0, 374761393) + Math.imul(c | 0, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
   function drawOrb(ctx, p) {
-    ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = ELEC; ctx.beginPath(); ctx.arc(p.x, p.y, 11, 0, TAU); ctx.fill();
-    ctx.globalAlpha = 1; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, TAU); ctx.fill();
-    ctx.strokeStyle = ELEC2; ctx.lineWidth = 1.5;
-    for (let i = 0; i < 3; i++) { const a = rand(0, TAU); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + Math.cos(a) * 9 + rand(-2, 2), p.y + Math.sin(a) * 9 + rand(-2, 2)); ctx.lineTo(p.x + Math.cos(a) * 14, p.y + Math.sin(a) * 14); ctx.stroke(); }
+    const T = 10 - (p.life || 0), PX = 2, x = Math.round(p.x), y = Math.round(p.y), sp = Math.hypot(p.vx, p.vy) || 1, dx = p.vx / sp, dy = p.vy / sp;
+    const tick = Math.floor(T * 24), id = p.gfId || 0;
+    const dot = (X, Y, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(X / PX) * PX, Math.round(Y / PX) * PX, PX, PX); };
+    const line = (x0, y0, x1, y1, c) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / PX)); for (let i = 0; i <= n; i++) dot(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, c); };
+    const bolt = (x0, y0, x1, y1, seg, amp, salt, c, c2) => { let px = x0, py = y0; const L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
+      for (let i = 1; i <= seg; i++) { const f = i / seg, o = i === seg ? 0 : (eh(tick * 31 + salt, i) - 0.5) * 2 * amp;
+        const qx = x0 + (x1 - x0) * f + nx * o, qy = y0 + (y1 - y0) * f + ny * o; line(px, py, qx, qy, f > 0.6 && c2 ? c2 : c); px = qx; py = qy; } };
+    const discAt = (cx, cy, r, c) => { ctx.fillStyle = c; for (let yy = -r; yy <= r; yy += PX) { const w = Math.sqrt(Math.max(0, r * r - yy * yy)); ctx.fillRect(Math.round((cx - w) / PX) * PX, Math.round((cy + yy) / PX) * PX, Math.round(w * 2 / PX) * PX || PX, PX); } };
+    ctx.save();
+    const tl = 38 + 8 * Math.sin(T * 30); // 꼬리
+    for (let i = 7; i >= 1; i--) { const d = i * 5, wob = Math.sin(T * 35 - i * 1.3) * 1.5, r = 10 * (1 - i / 8.5), cx = x - dx * d - dy * wob, cy = y - dy * d + dx * wob;
+      discAt(cx, cy, r, i > 4 ? EPAL.deep : EPAL.blue); if (i < 5) discAt(cx, cy, r * 0.55, i < 3 ? EPAL.pale : EPAL.cyan); }
+    for (let k = 0; k < 2; k++) bolt(x - dx * 6, y - dy * 6, x - dx * tl + (k ? 1 : -1) * -dy * 5, y - dy * tl + (k ? 1 : -1) * dx * 5, 5, 4, id * 7 + k * 13, k ? EPAL.blue : EPAL.cyan, EPAL.deep);
+    for (let q = 0; q < 6; q++) { const f = (q + 1) / 7, o = (eh(tick + q, id) - 0.5) * 12; dot(x - dx * (10 + f * 40) - dy * o, y - dy * (10 + f * 40) + dx * o, q < 3 ? EPAL.pale : EPAL.blue); }
+    const rr = 16 + Math.sin(T * 40) * 1.2; // 도는 점선 고리
+    for (let q = 0; q < 20; q++) { if ((q + tick) % 4 === 0) continue; const an = q / 20 * TAU + T * 9; dot(x + Math.cos(an) * rr, y + Math.sin(an) * rr, q % 2 ? EPAL.cyan : EPAL.blue); }
+    const pulse = 1 + 0.1 * Math.sin(T * 50 + id); // 몸체
+    discAt(x, y, 12.5 * pulse, EPAL.deep); discAt(x, y, 11 * pulse, EPAL.blue); discAt(x, y, 8.5 * pulse, EPAL.cyan); discAt(x, y, 6 * pulse, EPAL.pale); discAt(x, y, 3.4, EPAL.white);
+    for (let k = 0; k < 3; k++) { const a0 = eh(tick, k + id * 3) * TAU, a1 = a0 + 1.6 + eh(tick + 5, k) * 1.4; // 표면 번개
+      bolt(x + Math.cos(a0) * 9, y + Math.sin(a0) * 9, x + Math.cos(a1) * 9, y + Math.sin(a1) * 9, 3, 3, k * 17 + id, k ? EPAL.white : EPAL.yel); }
+    for (let k = 0, n = 2 + (tick % 2); k < n; k++) { const an = eh(tick * 3 + k, id + 99) * TAU, len = 19 + eh(tick, k + 50) * 10; // 바깥 방전
+      bolt(x + Math.cos(an) * 10, y + Math.sin(an) * 10, x + Math.cos(an) * len, y + Math.sin(an) * len, 3, 3.5, k * 29 + id + 200, EPAL.pale, EPAL.yel);
+      if (eh(tick, k + 7) < 0.5) dot(x + Math.cos(an) * (len + 3), y + Math.sin(an) * (len + 3), EPAL.white); }
+    dot(x + dx * 5 - 2, y + dy * 5 - 2, EPAL.white); dot(x - 6, y - 6, EPAL.white); dot(x - 4, y - 6, EPAL.white);
     ctx.restore();
   }
 
