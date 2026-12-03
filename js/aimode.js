@@ -49,6 +49,8 @@
     gateGap: 0.5,  // 미루기가 이 시간(초) 넘게 끊기면 미룬 시간을 처음부터 다시 셈
     evadeMin: 4,   // 회피기: 지금 자리에 머물면 받을 기술·평타 피해(내 최대 체력 %, 행동불능 포함)가 이 이상일 때 씀. t347u: 8→4 (평타 앞에서도 구르기·몽키 점프가 나오게)
     gimmick: 5,  // 기믹 스테이지 위험 최대 감점 (무조건 피하지는 않음, 기술 준비 가점과 비슷한 크기)
+    follow: 8,   // [후속] 기술 명중 뒤 추가 동작(벽에 꽂기·연계 추격 등) 최대 가점. 명중 상태가 이어지는 동안 1순위보다 우선, 기술 위험 필터는 유지
+    followTier: 0.5, // [후속] 후속 점수가 최고점과 이만큼 이내인 후보만 남김 (벽 감점에 밀리지 않게 좁힘)
     blockMin: 4,   // 방어기(방벽·튕겨내기·가볍게 휘두르기): 막을 투사체·기술 피해 합이 이 이상일 때 씀
     scarlet: 0.4,  // 비색 파문추: 받는 피해 감소분(×0.6 → 0.4)과
     scarletCost: 6,//   체력 소비(6%)를 비교 — 다가오는 피해 × scarlet ≥ cost 일 때 씀
@@ -215,6 +217,70 @@
     return d >= 1e9 ? e + 200 : Math.max(e, d * C / 10);
   }
 
+
+  // ---------- 명중 후 후속 이동 (t348u): 내 이동이 결과에 영향을 주는 동안 최우선 점수 ----------
+  //  반환 0~1 (또는 -1~1). 해당 상태가 없으면 null.
+  function slamStep(b, e, dx, dy) { // 조종된 상대가 이 방향으로 벽에 닿는지(최대 6걸음) / 얼마나 가까워지는지
+    if (!dx && !dy) return -0.2;
+    let px = e.x, py = e.y;
+    for (let k = 1; k <= 6; k++) {
+      const nx = px + dx, ny = py + dy, q = b.clampPos(nx, ny, e.pad, e), bl = b.blockAt && b.blockAt(nx, ny - 4, 9 + e.pad);
+      if (bl || Math.abs(q.x - nx) > 0.3 || Math.abs(q.y - ny) > 0.3) return k === 1 ? 1 : Math.max(0.55, 1 - 0.08 * k);
+      px = q.x; py = q.y;
+    }
+    const P = b.play || AR, pd = e.pad, L = P.x + 14 + pd, R = P.x + P.w - 14 - pd, T = P.y + 26 + pd, Btm = P.y + P.h - 8 - pd * 0.5;
+    const dw = (x, y) => Math.min(x - L, R - x, y - T, Btm - y);
+    let closer = (dw(e.x, e.y) - dw(px, py)) / Math.max(16, Math.hypot(dx, dy) * 6);
+    const sp = Math.hypot(dx, dy) || 1, sx = dx / sp, sy = dy / sp;
+    for (let t = 10; t <= 160; t += 10) if (b.blockAt(e.x + sx * t, e.y + sy * t - 4, 9 + e.pad)) { closer = Math.max(closer, 1 - t / 160); break; }
+    return Math.max(-1, Math.min(0.5, closer));
+  }
+  const FOES_CTL = (b, u) => b.u.find(o => o.team !== u.team && !o.dead && !o.hidden && o.status && o.status('control') && o.status('control').src === u);
+  const FOLLOW = {
+    control: (b, u) => { const e = FOES_CTL(b, u); return e && !e.airborne && !e.climb && !e.inTrain ? e : null; },
+    ghost:   (b, u) => { const G = u.ghostChain; return G && !u.action && G.e && !G.e.dead ? G.e : null; },
+    spirit:  (b, u) => u.spirit && !u.dead ? (b.enemy(u)) : null,
+    slNext:  (b, u) => u.slNext && !u.dead ? (b.enemy(u)) : null,
+    jsFixed: (b, u) => { const e = b.enemy(u); return e && e.status && e.status('jsFixed') ? e : null; },
+    lamp:    (b, u) => { const L = b.jko && b.jko.lamps && b.jko.lamps.find(p => p.owner === u && p.state === 'wait'); return L || null; },
+    cc:      (b, u) => { const e = b.enemy(u); if (!e || !e.statuses) return null; return e.statuses.find(s => {
+      if (s.src !== u || s.id === 'control' || s.id === 'confusion') return false;
+      const d = typeof STATUS_DEFS !== 'undefined' && STATUS_DEFS[s.id]; if (!d) return false;
+      const bm = d.blocksMove === true || (typeof d.blocksMove === 'function' && d.blocksMove(e, s));
+      const ba = d.blocksAct === true || (typeof d.blocksAct === 'function' && d.blocksAct(e, s));
+      return bm || ba;
+    }) ? e : null; },
+  };
+  function followOf(b, u) { const o = {}; for (const k in FOLLOW) { const v = FOLLOW[k](b, u); if (v) o[k] = v; } return o; }
+  function followScore(b, u, x, y, th, F) {
+    if (!F || !Object.keys(F).length) return 0;
+    let best = -1;
+    if (F.control) {
+      const e = F.control, dt = W.hz;
+      let dx = 0, dy = 0;
+      if (th != null) { const q = b.clampPos(u.x + Math.cos(th) * u.speed * dt, u.y + Math.sin(th) * u.speed * dt, u.pad, u); dx = q.x - u.x; dy = q.y - u.y; }
+      let f = slamStep(b, e, dx, dy);
+      // 나와 상대가 이미 벽에 붙어 밀어 넣을 이동량이 없으면, 한 걸음 빠져 다시 들이받는다
+      if (f < 0.55) {
+        const P = b.play || AR, pd = e.pad, L = P.x + 14 + pd, R = P.x + P.w - 14 - pd, T = P.y + 26 + pd, Btm = P.y + P.h - 8 - pd * 0.5;
+        const sides = [[e.x - L, -1, 0], [R - e.x, 1, 0], [e.y - T, 0, -1], [Btm - e.y, 0, 1]]; sides.sort((a, c) => a[0] - c[0]);
+        const [wd, sx, sy] = sides[0];
+        if (wd < 18 && (dx * -sx + dy * -sy) > 0.4) f = Math.max(f, 0.62);
+      }
+      best = Math.max(best, f);
+    }
+    if (F.ghost) { const t = F.ghost, body = 15 * ((u.size || 1) + (t.size || 1)), d0 = Math.hypot(u.x - t.x, u.y - t.y), d1 = Math.hypot(x - t.x, y - t.y); best = Math.max(best, d1 <= body ? 1 : Math.max(-1, (d0 - d1) / Math.max(1, u.speed * W.hz))); }
+    if (F.spirit) { const t = F.spirit, sl = u.skills.find(s => s.id === 'spirit'), R = ((sl && sl.air) || {}).range || 90, d1 = Math.hypot(x - t.x, y - t.y); best = Math.max(best, d1 <= R + (u.pad || 0) + (t.pad || 0) ? 1 : Math.max(-1, 1 - (d1 - R) / 120)); }
+    if (F.slNext) { const t = F.slNext, R = 64, d1 = Math.hypot(x - t.x, (y - t.y) / 0.8); best = Math.max(best, d1 <= R + (t.pad || 0) ? 1 : Math.max(-1, 1 - (d1 - R) / 100)); }
+    if (F.jsFixed) { const t = F.jsFixed, R = u.reach || 50, d1 = Math.hypot(x - t.x, y - t.y); best = Math.max(best, d1 <= R ? 1 : Math.max(-1, 1 - (d1 - R) / 120)); }
+    if (F.lamp && b.enemy(u)) { const L = F.lamp, e = b.enemy(u), far = Math.min(1, Math.hypot(x - L.x, y - L.y) / 280);
+      const bet = ((e.x - x) * (L.x - x) + (e.y - y) * (L.y - y)) > 0 && ((e.x - L.x) * (x - L.x) + (e.y - L.y) * (y - L.y)) > 0;
+      const w = wallBehind(b, e, e.x, e.y, e.x * 2 - L.x, e.y * 2 - L.y, 70);
+      best = Math.max(best, 0.35 * far + (bet ? 0.35 : 0) + (w ? 0.3 : 0)); }
+    if (F.cc && !F.control && !F.slNext && !F.jsFixed && !F.ghost && !F.spirit) { const t = F.cc, R = u.st.range < MELEE ? (u.reach || 60) : Math.min(u.st.range || 120, 160), d1 = Math.hypot(x - t.x, y - t.y);
+      best = Math.max(best, d1 <= R ? 0.85 : Math.max(-1, 1 - (d1 - R) / 120)); }
+    return W.follow * best;
+  }
   // ---------- 기믹 스테이지 주의 (적당한 감점, 무조건 회피 아님) ----------
   function gimmickAt(b, u, x, y, th) {
     let d = 0;
@@ -272,6 +338,7 @@
     const wd = walkDist(ctx.G, x, y, ep.x, ep.y, los);
     if (ctx.skillReady && los && dEnd <= ctx.skillR) gain += W.skill;
     // [1순위] 곧 쓸 내 스킬이 맞기 좋은 자리
+    const f1 = followScore(b, u, x, y, th, ctx.F);
     let p1 = ctx.prep.length || ctx.rule.length ? -Infinity : 0;
     for (const P of ctx.prep) { const K = P.K, d = los ? dEnd : wd; let f;
       if (!los && (K.line || K.dash || K.fan || u.st.range >= MELEE)) f = -Math.min(1, Math.max(20, wd - K.hi) / 120); // 사선 막힘
@@ -289,7 +356,7 @@
     pos -= W.gimmick * gimmickAt(b, u, x, y, th);
     const P = b.play || AR, nL = x - P.x < W.margin + u.pad + 14, nR = P.x + P.w - x < W.margin + u.pad + 14, nT = y - P.y < W.margin + u.pad + 26, nB = P.y + P.h - y < W.margin + u.pad + 8;
     const nh = (nL || nR ? 1 : 0) + (nT || nB ? 1 : 0); if (nh === 2) pos -= W.corner; else if (nh === 1) pos -= W.edge;
-    return { s: gain - hurt + pos, hurt, skHurt, projS, rawB, p1 };
+    return { s: gain - hurt + pos, hurt, skHurt, projS, rawB, p1, f1 };
   }
 
   // 판단 + 이동 방향 적용. 반환 true = 이번 스텝은 제자리
@@ -311,7 +378,7 @@
       prep.push({ K, w: Math.max(0.5, Math.min(2, (pct(K.dmg * u.st.atk * K.hits, e) + K.cc * 5) / 20)) }); }
     const skillReady = u.skills.some((s, i) => u.skillT[i] <= 0 && !s.hidden && kb(s).hi == null);
     const G = distField(getGrid(b, u), e.x, e.y), los0 = losClear(b, u, u.x, u.y, e.x, e.y);
-    const ctx = { ei, G, wd0: walkDist(G, u.x, u.y, e.x, e.y, los0), ideal: Math.max(e.reach + 40, Math.min(u.st.range * 0.75, u.st.range - 20)), prep, rule, noRanged: u.skills.some((s, i) => s.id === 'trTrough' && u.skillT[i] <= 0), skillReady, skillR: u.st.range < MELEE ? u.reach + 60 : u.st.range + 30 };
+    const ctx = { ei, G, wd0: walkDist(G, u.x, u.y, e.x, e.y, los0), ideal: Math.max(e.reach + 40, Math.min(u.st.range * 0.75, u.st.range - 20)), prep, rule, F: followOf(b, u), noRanged: u.skills.some((s, i) => s.id === 'trTrough' && u.skillT[i] <= 0), skillReady, skillR: u.st.range < MELEE ? u.reach + 60 : u.st.range + 30 };
     // 설치·끌려가기 중 이동 기준: 지뢰를 까는 동안 상대 경로 위로, 요술 램프에 끌려가기 전엔 램프에서 멀리
     if (u.daoMineT) rule.push({ fn: RULES.daoMine.move, c: cc });
     const LP = b.jko && b.jko.lamps && b.jko.lamps.find(L => L.owner === u && L.state === 'wait'); if (LP) rule.push({ fn: (c, x, y) => Math.min(1, Math.hypot(x - LP.x, y - LP.y) / 300), c: cc });
@@ -325,7 +392,9 @@
     // 이미 시전된 기술 범위(예고·투사체·돌진·예고 없는 근접기)에 들어가는 후보는 1순위 전에 제외. 안전한 후보가 없으면 피해가 가장 적은 후보만 남김.
     let skMin = Infinity; for (const r of res) if (r.skHurt < skMin) skMin = r.skHurt;
     const cut = skMin <= 1e-9 ? 0 : skMin;
-    let p1max = -Infinity; for (let k = 0; k < DIRS.length; k++) if (res[k].skHurt <= cut + 1e-9 && res[k].p1 > p1max) p1max = res[k].p1;
+    const hasF = !!(ctx.F && Object.keys(ctx.F).length);
+    let f1max = -Infinity; for (let k = 0; k < DIRS.length; k++) if (res[k].skHurt <= cut + 1e-9 && res[k].f1 > f1max) f1max = res[k].f1;
+    let p1max = -Infinity; for (let k = 0; k < DIRS.length; k++) if (res[k].skHurt <= cut + 1e-9 && (!hasF || res[k].f1 >= f1max - W.followTier) && res[k].p1 > p1max) p1max = res[k].p1;
     let best = 0, bs = -Infinity, free = 0, fs = -Infinity; // free = 안전 필터만 적용했을 때 고를 후보
     for (let k = 0; k < DIRS.length; k++) {
       let s = res[k].s;
@@ -336,9 +405,11 @@
       }
       if (res[k].skHurt > cut + 1e-9) continue;
       if (s > fs + 1e-9) { fs = s; free = k; }
+      if (hasF && res[k].f1 < f1max - W.followTier) continue; // 후속 동작(벽에 꽂기 등)에서 밀리는 후보 제외
       if (res[k].p1 < p1max - W.tier) continue; // 1순위(내 스킬 준비)에서 밀리는 후보는 제외
       if (s > bs + 1e-9) { bs = s; best = k; }
     }
+    if (hasF && res[best] && res[best].f1 > 0) b.stats.aiFollow = (b.stats.aiFollow || 0) + 1;
     if (best !== free) b.stats.aiPrep = (b.stats.aiPrep || 0) + 1;
     for (let k = 0; k < DIRS.length; k++) if (res[k].skHurt + 1e-9 < res[best].skHurt) { b.stats.aiPrepIn = (b.stats.aiPrepIn || 0) + 1; break; } // 1순위 때문에 더 위험한 기술 범위에 들어감
     if (best > 0 && A.last > 0 && angDiff(DIRS[best], DIRS[A.last]) > 1.75) A.rev.push(b.time);
@@ -368,5 +439,5 @@
     w.last = b.time; if (b.time - w.t0 >= W.gateMax) { delete G.pg; b.stats.aiHoldMax = (b.stats.aiHoldMax || 0) + 1; return false; }
     return true;
   }
-  window.AIMODE = { W, SKIP, RULES, active, steer, gate, pongHold, kb }; // kb: 스킬 지식 표 (확인용)
+  window.AIMODE = { W, SKIP, RULES, FOLLOW, active, steer, gate, pongHold, kb }; // kb: 스킬 지식 표 (확인용)
 })();
