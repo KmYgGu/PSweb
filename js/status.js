@@ -86,11 +86,17 @@ const STATUS_DEFS = {
   slBleed: {
     name: '출혈', color: '#ff4a5a', tint: '#c0101e', tintA: 0.22,
     tick: 0.25,
-    onApply(u, b, s) { s.lx = u.x; s.ly = u.y; s.acc = 0; s.drip = 0; },
+    onApply(u, b, s) { s.lx = u.x; s.ly = u.y; s.acc = 0; s.drip = 0; s.dn = 0; },
     onUpdate(u, b, s, dt) {
       const d = Math.hypot(u.x - (s.lx ?? u.x), u.y - (s.ly ?? u.y)); s.lx = u.x; s.ly = u.y;
       if (d < 40) { s.acc = (s.acc || 0) + d; s.drip = (s.drip || 0) + d; }
-      if (s.drip >= 14) { s.drip = 0; b.parts.push({ x: u.x + rand(-6, 6), y: u.y - rand(8, 26), vx: rand(-10, 10), vy: rand(-20, 0), g: 260, life: 0.45, max: 0.45, color: '#d8101e', size: 2 }); } // 움직일 때만 피가 떨어짐
+      // 피 방울(화면 전용): 움직일 때만. 시간·위치·횟수 해시 — 전투 난수 rand() 를 쓰지 않음
+      if (s.drip >= 14) {
+        s.drip = 0; s.dn = (s.dn || 0) + 1;
+        const h = c => { let n = Math.imul((Math.round((u.x + u.y) * 10) + s.dn * 17 + Math.floor((b.time || 0) * 120)) | 0, 374761393) + Math.imul(c | 0, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+        const r = (a, z, c) => a + (z - a) * h(c);
+        b.parts.push({ x: u.x + r(-6, 6, 1), y: u.y - r(8, 26, 2), vx: r(-10, 10, 3), vy: r(-20, 0, 4), g: 260, life: 0.45, max: 0.45, color: '#d8101e', size: 2 });
+      }
     },
     onTick(u, b, s) { if ((s.acc || 0) < 0.5) return; const dmg = s.acc * (s.power || 0.1); s.acc = 0; b.damage(s.src, u, dmg, { dot: true, noCrit: true, quiet: true, color: '#ff5a64' }); },
   },
