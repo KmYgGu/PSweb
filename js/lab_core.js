@@ -31,17 +31,64 @@
   const teamHp = (b, team) => { let h = 0, m = 0; for (const u of b.u) if (u.team === team && !u.summon) { h += Math.max(0, u.hp); m += u.maxHp; } return m ? h / m : 0; };
   // idA/idB: 캐릭터, gA/gB: 유전자({p}) 또는 null(기본 AI), 팀 0 = A. 반환: 팀별 체력 비율, 승자 팀(-1 = 없음), 시간
   // early = { from, lead }: from초 이후 1초마다 보고, 두 팀 체력 비율 차가 lead 이상이면 그 자리에서 끝냄(진화 평가 전용). 일반 판·리플레이는 early 없이 끝까지.
-  function runMatch(idA, gA, idB, gB, seed, maxSec, early, stageId) {
-    const old = Math.random; Math.random = mkRng(seed);
-    try {
-      const st = STAGE_DEFS[stageId] ? stageId : 'arena';
-      const b = new Battle(CH(idA), CH(idB), { aiMode: true, aiGenes: [gA || null, gB || null] }, st); b.aiSkipTeam = -1; const lim = maxSec || MAXSEC; let n = 0;
-      while (!b.over && b.time < lim) {
-        b.update(STEP);
-        if (early && ++n % 120 === 0 && b.time >= early.from) { const a = teamHp(b, 0), c = teamHp(b, 1); if (Math.abs(a - c) >= early.lead) return { a, b: c, win: a > c ? 0 : 1, t: b.time, early: true }; }
+  // ---- 관찰자 (t368u): 연구소 홈의 육각형 통계용. 읽기만 함 — 난수·상태를 건드리지 않고(전투 결과 비트 동일), runMatch 의 track(팀 번호)을 줄 때만 켜짐 ----
+  //  명중: 내 '기술'(평타·몸통 박치기 제외, 피해가 있는 기술 AIMODE.kb(slot).dmg>0) 시전마다 3초 안에 상대에게 피해가 들어갔는지
+  //  회피: 상대 기술(피해 있음·필중 아님) 시전마다 2초 안에 나에게 안 맞았는지. 맞음 = 피해 > 0, 아래는 움직임 회피로 안 세고 뺌:
+  //        ① damage()가 0을 돌려줌(회피기 무적·반격·방벽·회피 확률로 무효) ② 그 시전 앞 0.3초~뒤 2초 사이에 내가 피해 없는 기술(회피기·방어기 등)을 씀 ③ 시전 뒤 1초가 안 지나 결과 미정
+  //  이동력: 내가 움직인 총 거리(스텝마다 위치 변화, 40px 넘는 순간이동은 뺌) / 판 시간. 생존력: 쓰러진 시각 / 판 길이. 적응력: 상대에게 맞은 게 아닌 체력 감소(기믹·자해) 비율.
+  const OBS_HIT = 3, OBS_EV = 2;
+  function mkObs(team) {
+    const o = { team, b: null, me: null, foe: null, casts: [], foeCasts: [], util: [], dist: 0, unattr: 0, foeUnattr: 0, inMe: 0, inFoe: 0, prev: null, prevF: null, px: null, py: 0, deathT: null };
+    const KB = slot => { try { return window.AIMODE && AIMODE.kb ? AIMODE.kb(slot) : null; } catch (e) { return null; } };
+    o.bind = b => { o.b = b; o.me = b.u.find(u => u.team === team && !u.summon) || null; o.foe = b.u.find(u => u.team !== team && !u.summon) || null; };
+    o.skill = (u, name) => {
+      if (!o.b || !u || u.summon || !u.skills) return; const slot = u.skills.find(s => s.name === name), K = slot && KB(slot); if (!K) return; const t = o.b.time;
+      if (u.team === team) { if (K.dmg > 0) o.casts.push({ t, hit: false }); else o.util.push(t); }
+      else if (K.dmg > 0 && !K.sure) o.foeCasts.push({ t, hit: false, blocked: false });
+    };
+    o.dmg = (src, tgt, op, r) => {
+      if (!o.b || !src || !tgt) return; const t = o.b.time;
+      if (r > 0) { if (tgt === o.me && src.team !== team) o.inMe += r; else if (tgt === o.foe && src.team === team) o.inFoe += r; }
+      if (op.basic || op.dot || op.reflected || src === tgt) return;
+      if (src.team === team && tgt.team !== team) { const c = o.casts[o.casts.length - 1]; if (c && !c.hit && t - c.t <= OBS_HIT && r > 0) c.hit = true; }
+      else if (src.team !== team && tgt === o.me) { const c = o.foeCasts[o.foeCasts.length - 1]; if (c && !c.hit && !c.blocked && t - c.t <= OBS_EV) { if (r > 0) c.hit = true; else c.blocked = true; } }
+    };
+    o.step = b => {
+      const me = o.me, fo = o.foe; if (!me) return;
+      if (o.px != null) { const d = Math.hypot(me.x - o.px, me.y - o.py); if (d < 40) o.dist += d; } o.px = me.x; o.py = me.y;
+      const hp = Math.max(0, me.hp); if (o.prev != null && o.prev > hp) o.unattr += Math.max(0, o.prev - hp - o.inMe); o.prev = hp; o.inMe = 0;
+      if (fo) { const fh = Math.max(0, fo.hp); if (o.prevF != null && o.prevF > fh) o.foeUnattr += Math.max(0, o.prevF - fh - o.inFoe); o.prevF = fh; o.inFoe = 0; }
+      if (me.dead && o.deathT == null) o.deathT = b.time;
+    };
+    o.done = (b, res, lim) => {
+      const me = o.me, t = Math.max(0.001, b.time); let evHit = 0, evDodge = 0;
+      for (const c of o.foeCasts) {
+        if (c.hit) { evHit++; continue; } if (c.blocked || t - c.t < 1) continue;
+        if (o.util.some(u => u >= c.t - 0.3 && u <= c.t + OBS_EV)) continue; evDodge++;
       }
-      return { a: teamHp(b, 0), b: teamHp(b, 1), win: b.winner ? b.winner.team : -1, t: b.time };
-    } finally { Math.random = old; }
+      const alive = me && !me.dead, trailing = !!(res.early && res.win !== team);
+      const surv = alive && !trailing ? 1 : Math.min(1, (alive ? t : (o.deathT == null ? t : o.deathT)) / lim);
+      const mhp = (me && me.maxHp) || 1;
+      return { t, casts: o.casts.length, castHit: o.casts.filter(c => c.hit).length, evHit, evDodge, dist: o.dist, surv, unattr: Math.min(1, o.unattr / mhp), gim: o.unattr > 0 || o.foeUnattr > 0 };
+    };
+    return o;
+  }
+  // idA/idB: 캐릭터, gA/gB: 유전자({p}) 또는 null(기본 AI), 팀 0 = A. 반환: 팀별 체력 비율, 승자 팀(-1 = 없음), 시간
+  // early = { from, lead }: from초 이후 1초마다 보고, 두 팀 체력 비율 차가 lead 이상이면 그 자리에서 끝냄(진화 평가 전용). 일반 판·리플레이는 early 없이 끝까지.
+  // track = 팀 번호(0|1)면 그 팀의 통계를 관찰해 결과의 obs 에 담음 (관찰만 — 결과는 track 없을 때와 같음)
+  function runMatch(idA, gA, idB, gB, seed, maxSec, early, stageId, track) {
+    const old = Math.random; Math.random = mkRng(seed); let proto = null, origDmg = null;
+    try {
+      const st = STAGE_DEFS[stageId] ? stageId : 'arena', hooks = { aiMode: true, aiGenes: [gA || null, gB || null] }, ob = track === 0 || track === 1 ? mkObs(track) : null;
+      if (ob) hooks.onSkill = (u, n) => ob.skill(u, n);
+      const b = new Battle(CH(idA), CH(idB), hooks, st); b.aiSkipTeam = -1; const lim = maxSec || MAXSEC; let n = 0;
+      if (ob) { ob.bind(b); proto = Battle.prototype; origDmg = proto.damage; proto.damage = function (s, t, a, op) { const r = origDmg.apply(this, arguments); if (this === b) ob.dmg(s, t, op || {}, r); return r; }; }
+      while (!b.over && b.time < lim) {
+        b.update(STEP); if (ob) ob.step(b);
+        if (early && ++n % 120 === 0 && b.time >= early.from) { const a = teamHp(b, 0), c = teamHp(b, 1); if (Math.abs(a - c) >= early.lead) { const r = { a, b: c, win: a > c ? 0 : 1, t: b.time, early: true }; if (ob) r.obs = ob.done(b, r, lim); return r; } }
+      }
+      const r = { a: teamHp(b, 0), b: teamHp(b, 1), win: b.winner ? b.winner.team : -1, t: b.time }; if (ob) r.obs = ob.done(b, r, lim); return r;
+    } finally { if (proto) proto.damage = origDmg; Math.random = old; }
   }
   const score = (me, foe, won) => (me - foe) * 100 + (won ? 50 : 0);
   const foeOf = (char, k) => { const L = FOES.filter(x => x !== char); return L[k % L.length]; };
@@ -63,6 +110,36 @@
     const g = { p }, ea = early === undefined ? EARLY : early, s = env.seed, m = env.maps || ['arena', 'arena'];
     const r1 = runMatch(char, g, char, null, s, EVALSEC, ea, m[0]), r2 = runMatch(env.foe, null, char, g, s + 1, EVALSEC, ea, m[1]);
     return (score(r1.a, r1.b, r1.win === 0) + score(r2.b, r2.a, r2.win === 1)) / MATCHES;
+  }
+  // ---- 연구 통계 (t368u): 최종 세대 1위 개체를 평가 규칙(EVALSEC·EARLY) 그대로 4개 환경 × 2판 = 8판 돌려 관찰. 진화 계산과 따로 도는 순수 함수(결과·시드 영향 없음) ----
+  //  승률 = 8판 중 이긴 판(승자 팀이 나, 시간 초과·일찍 끝남이면 체력 비율이 높은 쪽) / 8.
+  //  축(0~100): 명중 = 맞힌 기술 시전 / 기술 시전, 회피 = 움직임으로 피한 상대 기술 / (피한 + 맞은), 이동력 = 평균 이동 속도(px/초) / MOVE_REF,
+  //   생존력 = 판마다 (쓰러진 시각 / 10초, 끝까지 버티면 100%, 일찍 끝났는데 뒤지던 쪽이면 끝난 시각 / 10초) 평균,
+  //   적응력 = 기믹 피해가 나온 판만 (1 − 기믹·자해 피해 / 내 최대 체력) 평균(기믹 피해가 없으면 100), 우세도 = 이긴 판의 (내 체력비 − 상대 체력비) 평균(이긴 판이 없으면 0).
+  //  명중·회피는 해당 시도가 한 번도 없으면 null(화면에서 '—').
+  const MOVE_REF = 400, STAT_ENVS = 4, STAT_V = 1;
+  function measure(state) {
+    const char = state.char, g = { p: state.top.p }, seed = mix(state.seed, 0x57A7), R = [];
+    let wins = 0, n = 0;
+    for (let k = 0; k < STAT_ENVS; k++) {
+      const env = envOf(char, seed, k * 2, MAP_VER);
+      for (let m = 0; m < 2; m++) {
+        const team = m, r = m ? runMatch(env.foe, null, char, g, env.seed + 1, EVALSEC, EARLY, env.maps[1], 1) : runMatch(char, g, char, null, env.seed, EVALSEC, EARLY, env.maps[0], 0);
+        const me = team ? r.b : r.a, foe = team ? r.a : r.b, won = r.win === team || (r.win === -1 && me > foe); n++; if (won) wins++;
+        R.push({ won, dom: me - foe, ...r.obs });
+      }
+    }
+    const sum = (f) => R.reduce((s, x) => s + f(x), 0), casts = sum(x => x.casts), ev = sum(x => x.evHit + x.evDodge), gm = R.filter(x => x.gim), wn = R.filter(x => x.won);
+    const c01 = v => Math.max(0, Math.min(1, v)), pc = v => Math.round(c01(v) * 100);
+    const ax = {
+      hit: casts ? pc(sum(x => x.castHit) / casts) : null,
+      dodge: ev ? pc(sum(x => x.evDodge) / ev) : null,
+      move: pc(sum(x => x.dist / x.t) / R.length / MOVE_REF),
+      surv: pc(sum(x => x.surv) / R.length),
+      adapt: gm.length ? pc(1 - gm.reduce((s, x) => s + x.unattr, 0) / gm.length) : 100,
+      dom: wn.length ? pc(wn.reduce((s, x) => s + x.dom, 0) / wn.length) : 0
+    };
+    return { v: STAT_V, gen: state.gen, n, wins, win: Math.round(wins / n * 100), ax, raw: { casts, castHit: sum(x => x.castHit), evHit: sum(x => x.evHit), evDodge: sum(x => x.evDodge), moveSpd: Math.round(sum(x => x.dist / x.t) / R.length), gimMatches: gm.length, winMatches: wn.length } };
   }
   const evalOne = (char, p, gen, seed, early, mapVer) => evalEnv(char, p, envOf(char, seed, gen, mapVer), early);
 
@@ -150,5 +227,5 @@
     emit({ type: 'done', state });
     return state;
   }
-  window.LAB = { CHAR_VER, charVer, POP, ELITE, MATCHES, MAXSEC, EVALSEC, HMAX, FOES, MAPS, MAP_VER, mkRng, makeGene, upgrade, upgradeState, runMatch, evalOne, evalEnv, envOf, mapName, start, advance, run, histView, movePoint, crossover, sumP };
+  window.LAB = { CHAR_VER, charVer, POP, ELITE, MATCHES, MAXSEC, EVALSEC, HMAX, FOES, MAPS, MAP_VER, mkRng, makeGene, upgrade, upgradeState, runMatch, measure, evalOne, evalEnv, envOf, mapName, start, advance, run, histView, movePoint, crossover, sumP };
 })();

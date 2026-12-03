@@ -51,6 +51,16 @@
 #lab .li .tx b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lab .msg{color:#ffe08a;font-size:12px;min-height:16px}
 #lab .hint{color:#a8b0c8;font-size:12px;line-height:1.45;background:#1a1e2e;border:1px dashed #3a4058;border-radius:8px;padding:8px 10px}
+#lab .lb.hb{min-height:46px;font-size:15px}
+#lab .hm{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;gap:8px}
+#lab .hmL{grid-row:1/3;display:flex;flex-direction:column;align-items:center;background:#1a1e2e;border:1px solid #2f3550;border-radius:8px;padding:6px 4px 6px;min-width:0}
+#lab .hmL canvas{width:100%;height:auto;display:block}
+#lab .hmN{font-size:12px;color:#c9cee0;margin-top:2px;text-align:center}
+#lab .hmW{min-width:0;padding:7px 8px;display:flex;flex-direction:column;justify-content:center}
+#lab .hmW b{font-size:20px;color:#ffe27a;line-height:1.2}
+#lab .hmW .muted{font-size:11px;line-height:1.3}
+#lab .hmX{min-width:0;padding:4px}
+#lab .hmX canvas{width:100%;height:auto;display:block}
 #labTut{position:absolute;inset:0;z-index:40;pointer-events:auto;background:transparent}
 #labTut.hidden{display:none}
 #labTut .labTutDim{position:absolute;inset:0;background:rgba(8,10,18,.72);pointer-events:none;z-index:0}
@@ -150,12 +160,14 @@
   }
   function finish() { // 마지막 완료 세대의 1위 유전자로 결과 (누적 세대·개체군·그래프 요약 포함)
     if (tut.on) return;
-    const R = S.run, st = R.state; S.srcId = R.src || null; S.result = { gene: LAB.makeGene(st.char, st.top.p), gens: st.gen, state: st, fit: st.top.fit };
+    const R = S.run; if (!R.state.stats || R.state.stats.gen !== R.state.gen) { try { R.state = { ...R.state, stats: LAB.measure(R.state) }; } catch (e) { console.warn('[lab] 통계 계산 실패', e); } } // 통계(승률·육각형): 최종 1위를 8판 관찰 (진화 계산과 별개, 결과 영향 없음)
+    const st = R.state; S.srcId = R.src || null; S.result = { gene: LAB.makeGene(st.char, st.top.p), gens: st.gen, state: st, fit: st.top.fit };
     S.name = S.name || `${chr(st.char).name} ${st.gen}세대`; save(LS_RUN, null); S.run = null; go('result');
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (running) { resumeOnShow = true; pauseJob(); } }
     else if (resumeOnShow && S.run && view === 'run') { resumeOnShow = false; startJob(); }
+    if (!document.hidden && view === 'home' && !P.classList.contains('hidden') && spinArgs && spinArgs[0].isConnected && !spinRaf) startSpin(spinArgs[0], spinArgs[1]);
   });
   addEventListener('pagehide', () => { if (running) pauseJob(); });
 
@@ -229,14 +241,67 @@
   // 순위 카드 (1~3위). play: 한 판·왕위 다시 보기 버튼
   const rankCards = (ch, list, play) => !list.length ? '<div class="card2 muted" style="text-align:center;padding:18px 8px">아직 등록된 AI가 없어요. 첫 번째 왕이 되어 보세요!</div>' : list.map((e, i) => `<div class="card2" style="display:flex;flex-direction:column;gap:6px"><div class="li" style="cursor:default;min-height:44px"><b style="font-size:20px;width:30px;text-align:center;color:${['#ffd24a', '#cfd6e6', '#d9945a'][i] || '#8a90a8'}">${i + 1}</b><img src="${portrait(e.char)}" alt=""><div class="tx"><b>${esc(e.nick)}${verTag(e.char, e.charVer)}</b><span class="muted">${esc(String(e.created || '').slice(0, 10))} · 캐릭터 v${e.charVer || 1}${e.gens ? ` · ${e.gens}세대` : ''}${e.defends ? ` · 방어 ${e.defends}회` : ''}</span></div></div>${play ? `<div class="row"><button class="lb go" data-play="${esc(e.id)}" style="flex:1">한 판</button>${e.via ? `<button class="lb" data-via="${esc(e.id)}" style="flex:1">왕위 다시 보기</button>` : ''}</div>` : ''}</div>`).join('');
   const hd = (title, back) => `<div class="hd"><button class="lb" id="lbBack" aria-label="뒤로">←</button><span class="tt">${title}</span>${back || ''}<button class="lb" id="lbHelp" aria-label="도움말">❓</button></div>`;
+  // ---------- 홈: 회전 캐릭터(팽이 경기장과 같은 4프레임 앞/뒤·좌/우 번갈아 그리기) + 승률 + 육각형 (t368u) ----------
+  const AXES = [['hit', '명중'], ['dodge', '회피'], ['move', '이동력'], ['surv', '생존력'], ['adapt', '적응력'], ['dom', '우세도']];
+  function homePick() { // 연구가 있으면 연구가 있는 캐릭터 중 무작위(그 캐릭터의 가장 최근 저장, 없으면 진행 중 연구), 없으면 전체 중 무작위. 통계 없는 연구는 stats = null (가짜 수치 없음)
+    const list = saves(), run = load(LS_RUN, null), set = new Set();
+    list.forEach(s => { if (s.gene && chr(s.gene.char)) set.add(s.gene.char); }); if (run && run.state && chr(run.state.char)) set.add(run.state.char);
+    const arr = [...set];
+    if (!arr.length) return { id: CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)].id, study: null };
+    const id = arr[Math.floor(Math.random() * arr.length)], s = list.find(x => x.gene && x.gene.char === id);
+    if (s) return { id, study: { name: s.name || '이름 없는 연구', gens: s.gens, stats: (s.state && s.state.stats) || null } };
+    return { id, study: { name: (run && run.name) || '진행 중인 연구', gens: run.state.gen, stats: run.state.stats || null } };
+  }
+  let homeSeen = false, homeCur = null, spinRaf = 0, spinArgs = null;
+  function stopSpin() { if (spinRaf) cancelAnimationFrame(spinRaf); spinRaf = 0; }
+  function startSpin(cv, id) {
+    stopSpin(); spinArgs = [cv, id]; let def = chr(id), s = null; try { s = def && Sprites.get(def); } catch (e) {} if (!s || !cv) return;
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, t0 = performance.now(), SQ = [[0, 1], [1, 1], [1, -1], [0, -1]]; ctx.imageSmoothingEnabled = false;
+    const loop = now => {
+      if (!cv.isConnected || P.classList.contains('hidden') || view !== 'home' || document.hidden) { spinRaf = 0; return; } // 화면을 나가거나 숨기면 멈춤 (배터리)
+      const F = SQ[Math.floor((now - t0) / 100) % 4]; let sp = s, back = false; if (F[0] && s.back) { sp = s.back; back = true; }
+      const kk = Math.min(3.2, H * 0.6 / sp.dh, W * 0.8 / sp.dw), sx = typeof spriteSX === 'function' ? spriteSX(def, back, F[1]) : F[1];
+      ctx.clearRect(0, 0, W, H); const cx = W / 2, fy = H * 0.8;
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(cx, fy + 3, 16 * kk, 5.5 * kk, 0, 0, 6.3); ctx.fill();
+      ctx.strokeStyle = 'rgba(143,107,224,.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cx, fy + 3, 18 * kk, 6.5 * kk, 0, 0, 6.3); ctx.stroke();
+      ctx.save(); ctx.translate(cx, fy); ctx.scale(sx * kk, kk); try { Sprites.draw(ctx, sp, 0, false); } catch (e) {} ctx.restore();
+      spinRaf = requestAnimationFrame(loop);
+    };
+    spinRaf = requestAnimationFrame(loop);
+  }
+  // 육각형: 바깥 테두리(최대 반지름)는 승률이 높을수록 커짐 (승률 0% = 전체의 55%, 100% = 꽉 참). 값 없음(stats null)이면 빈 육각형
+  function drawHex(cv, stats) {
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, cx = W / 2, cy = H * 0.47, full = Math.min(W * 0.25, H * 0.29), win = stats ? stats.win : 0, mx = full * (0.55 + 0.45 * win / 100);
+    const pt = (i, r) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
+    ctx.clearRect(0, 0, W, H);
+    const ring = (r, col, dash, lw) => { ctx.beginPath(); for (let i = 0; i < 6; i++) { const q = pt(i, r); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); } ctx.closePath(); ctx.setLineDash(dash || []); ctx.strokeStyle = col; ctx.lineWidth = lw || 1; ctx.stroke(); ctx.setLineDash([]); };
+    ring(full, '#2f3550', [4, 4], 1.5); [1 / 3, 2 / 3].forEach(k => ring(mx * k, '#2a2f44', null, 1));
+    ctx.strokeStyle = '#2a2f44'; ctx.lineWidth = 1; for (let i = 0; i < 6; i++) { const q = pt(i, mx); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+    if (stats) { ctx.beginPath(); AXES.forEach((a, i) => { const v = stats.ax[a[0]] == null ? 0 : stats.ax[a[0]], q = pt(i, mx * v / 100); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fillStyle = 'rgba(143,107,224,.45)'; ctx.fill(); ctx.strokeStyle = '#b79bff'; ctx.lineWidth = 2; ctx.stroke(); }
+    ring(mx, stats ? '#ffd75e' : '#4a5070', null, 2.5);
+    ctx.font = 'bold 22px sans-serif'; ctx.textBaseline = 'middle';
+    AXES.forEach((a, i) => { const q = pt(i, full + 20), v = stats ? stats.ax[a[0]] : null, s1 = a[1], s2 = stats ? (v == null ? '—' : String(v)) : '';
+      ctx.textAlign = i === 0 || i === 3 ? 'center' : i < 3 ? 'left' : 'right'; const x = i === 0 || i === 3 ? q[0] : q[0] + (i < 3 ? -14 : 14), y = q[1] + (i === 0 ? -6 : i === 3 ? 12 : 0);
+      ctx.fillStyle = '#9aa3c0'; ctx.fillText(s1, x, y - (s2 ? 11 : 0)); if (s2) { ctx.fillStyle = v == null ? '#6a7088' : '#ffe27a'; ctx.fillText(s2, x, y + 11); } });
+  }
+  function homeHtml() {
+    const c = chr(homeCur.id), st = homeCur.study, S0 = st && st.stats;
+    const win = !st ? '<b style="font-size:15px;color:#c9cee0">아직 연구 없음</b><div class="muted">연구하면 승률이 나와요</div>'
+      : !S0 ? `<b style="font-size:14px;color:#c9cee0">통계 없음</b><div class="muted">${esc(st.name)} · ${st.gens}세대<br>이어서 진화하면 생겨요</div>`
+      : `<div class="muted">승률 (${esc(st.name)} · ${S0.gen}세대)</div><b>${S0.win}%</b><div class="muted">${S0.n}판 ${S0.wins}승${S0.gen !== st.gens ? ` · 이전 ${S0.gen}세대 기준` : ''}</div>`;
+    return `<div class="hm"><div class="hmL"><canvas id="hmCv" width="320" height="330"></canvas><div class="hmN">${esc(c ? c.name : '')}</div></div><div class="card2 hmW" id="hmWin">${win}</div><div class="card2 hmX"><canvas id="hmHex" width="320" height="290"></canvas></div></div>`;
+  }
   function go(v) { view = v; render(); }
   function render() {
-    const m = S.msg; S.msg = '';
+    const m = S.msg; S.msg = ''; if (view !== 'home') homeSeen = false;
     if (view === 'home') {
       const run = load(LS_RUN, null), n = saves().length;
+      if (!homeSeen || !homeCur) { homeCur = homePick(); homeSeen = true; }
       P.innerHTML = hd('🧬 진화 연구소') + `<div class="bd"><div class="card2"><b style="color:#e2ccff">같은 캐릭터, 다른 연구</b><div class="muted" style="margin-top:4px">AI의 성격을 포인트로 나누고, 세대를 반복해 내 입맛대로 캐릭터를 키워요. 기본 포인트면 지금 AI 모드와 똑같이 움직여요.</div></div>
-        ${run ? `<button class="lb go big" id="lbResume">▶ 진행 중인 연구 이어하기<br><span style="font-size:11px;font-weight:normal">${esc(chr(run.state.char).name)} · ${run.state.gen}/${run.until}세대</span></button>` : ''}
-        <button class="lb ok big" id="lbNew">새 연구 시작</button><button class="lb big" id="lbSaves">내 저장 목록 (${n})</button><button class="lb big" id="lbRank">🏆 랭킹 (온라인 · 캐릭터별 1~3위)</button><button class="lb big" id="lbHelpHome">❓ 도움말</button><div class="msg">${esc(m)}</div></div>`;
+        ${homeHtml()}
+        ${run ? `<button class="lb go hb" id="lbResume">▶ 진행 중인 연구 이어하기 · ${esc(chr(run.state.char).name)} ${run.state.gen}/${run.until}세대</button>` : ''}
+        <button class="lb ok hb" id="lbNew">새 연구 시작</button><button class="lb hb" id="lbSaves">내 저장 목록 (${n})</button><button class="lb hb" id="lbRank">🏆 랭킹 (온라인 · 캐릭터별 1~3위)</button><button class="lb hb" id="lbHelpHome">❓ 도움말</button><div class="msg">${esc(m)}</div></div>`;
+      drawHex($('#hmHex'), homeCur.study && homeCur.study.stats); startSpin($('#hmCv'), homeCur.id);
       $('#lbBack').onclick = leave; $('#lbNew').onclick = () => go('pick'); $('#lbSaves').onclick = () => go('saves'); $('#lbRank').onclick = () => { S.rkChar = S.rkChar || S.char || 'swordsman'; go('rank'); }; $('#lbHelpHome').onclick = () => openTut(0);
       if (run) $('#lbResume').onclick = () => { S.srcId = run.src || null; S.name = run.name || ''; S.run = { state: run.state, until: run.until, status: 'paused', prog: { done: 0, n: LAB.POP }, src: S.srcId, name: S.name }; S.char = run.state.char; go('run'); startJob(); };
     } else if (view === 'pick') {
@@ -357,9 +422,10 @@
   const tutSeen = () => { try { return localStorage.getItem(LS_TUT) === '1'; } catch (e) { return true; } };
   const tutMark = () => { try { localStorage.setItem(LS_TUT, '1'); } catch (e) {} };
   const tut = { on: false, page: 0, snap: null };
-  const tutPageOf = v => ({ home: 0, pick: 2, alloc: 3, run: 7, result: 9, saves: 9, detail: 9, rank: 12, reg: 12, regres: 12 }[v] || 0);
+  const tutPageOf = v => ({ home: 0, pick: 3, alloc: 4, run: 8, result: 10, saves: 10, detail: 10, rank: 13, reg: 13, regres: 13 }[v] || 0);
   const TUT_PAGES = [
     { h: '왜 이 연구소가 있나요?', view: 'home', hi: null, body: '같은 캐릭터라도, 연구한 사람에 따라 AI가 달라져요. 그래서 게임을 잘하는 고수 AI끼리 싸우는 모습도 볼 수 있어요. 실제 화면을 보면서 하나씩 알려 드릴게요.' },
+    { h: '내 캐릭터와 육각형', view: 'home', hi: '.hm', body: '왼쪽에서 연구한 캐릭터가 돌고 있어요(들어올 때마다 바뀌어요). 오른쪽 위는 그 연구의 <b>승률</b>, 아래 육각형은 <b>명중·회피·이동력·생존력·적응력·우세도</b>예요. 승률이 높을수록 육각형의 바깥 테두리가 커져요. 연구가 없으면 비어 있어요.' },
     { h: '새 연구 시작', view: 'home', hi: '#lbNew', body: '먼저 <b>새 연구 시작</b>을 눌러, 어떤 캐릭터의 AI를 키울지 골랐어요.' },
     { h: '캐릭터 선택', view: 'pick', hi: 'pick-row', body: '연구할 캐릭터를 골라요. 고른 캐릭터의 AI만 이 연구에서 바뀌어요.' },
     { h: '포인트 분배', view: 'alloc', hi: '#lbSum', body: 'AI의 성격은 포인트 10가지로 나눠요. 모두 합쳐 <b>40포인트</b>이고, 한 항목은 <b>0~12</b>예요. 기본값이면 지금 AI 모드와 같아요.' },
@@ -541,11 +607,11 @@
   if (window.visualViewport) visualViewport.addEventListener('resize', tutRelayout);
   addEventListener('orientationchange', () => setTimeout(tutRelayout, 200));
 
-  function leave() { closeTut(false, { resume: false }); if (running) pauseJob(); P.classList.add('hidden'); $('#select').classList.remove('hidden'); }
-  function open() { if (window.leaveLab) window.leaveLab(); $('#select').classList.add('hidden'); P.classList.remove('hidden'); view = S.run ? 'run' : (view === 'rank' || view === 'regres') ? view : 'home'; render(); if (!tutSeen() && view === 'home') setTimeout(() => { if (!tutSeen() && view === 'home' && !P.classList.contains('hidden') && !tut.on) openTut(0); }, 200); } // 랭킹·등록 결과에서 대결하고 돌아오면 그 화면으로. 처음 입장이면 튜토리얼
+  function leave() { homeSeen = false; stopSpin(); closeTut(false, { resume: false }); if (running) pauseJob(); P.classList.add('hidden'); $('#select').classList.remove('hidden'); }
+  function open() { homeSeen = false; if (window.leaveLab) window.leaveLab(); $('#select').classList.add('hidden'); P.classList.remove('hidden'); view = S.run ? 'run' : (view === 'rank' || view === 'regres') ? view : 'home'; render(); if (!tutSeen() && view === 'home') setTimeout(() => { if (!tutSeen() && view === 'home' && !P.classList.contains('hidden') && !tut.on) openTut(0); }, 200); } // 랭킹·등록 결과에서 대결하고 돌아오면 그 화면으로. 처음 입장이면 튜토리얼
   const ent = document.createElement('button'); ent.id = 'labEnter'; ent.type = 'button'; ent.innerHTML = '<span class="ic">🧬</span><span class="lb">진화 연구소</span>';
   $('#select').appendChild(ent); ent.onclick = open;
-  window.LAB_UI = { open, leave, state: () => S, view: () => view, go, openTut, tutPage: () => tut.on ? tut.page : -1, tutPages: () => TUT_PAGES, tutMeasure };
+  window.LAB_UI = { spinning: () => !!spinRaf, open, leave, state: () => S, view: () => view, go, openTut, tutPage: () => tut.on ? tut.page : -1, tutPages: () => TUT_PAGES, tutMeasure };
   function tutMeasure() {
     const p = TUT_PAGES[tut.page], hole = TBOX.querySelector('.labTutHole'), el = hiEl(), sc = stageScale();
     const box = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cssH: e.offsetHeight, cssW: e.offsetWidth }; };
