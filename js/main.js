@@ -201,6 +201,23 @@
     `<div class="tiprow${focusMode ? ' cur' : ''}"><span class="k">켜면:</span> ${FOCUS_TIP.on}</div>` +
     `<div class="tiprow${!focusMode ? ' cur' : ''}"><span class="k">끄면:</span> ${FOCUS_TIP.off}</div>`);
   refreshFocus();
+  // ---------- AI 모드 (스테이지 선택 화면, js/aimode.js). 양쪽 캐릭터가 점수가 높은 방향으로 이동 (공격·스킬은 자동 그대로). 기본 끄기, 기억. 탈출맵·특수 규칙 스테이지는 적용 안 됨 ----------
+  let aiMode = false; try { if (localStorage.getItem('psAiMode') === '1') aiMode = true; } catch (e) {}
+  const AI_TIP = { on: '컴퓨터가 캐릭터를 직접 움직입니다. 1초에 8번, 0.4초 앞을 내다보고 상대 공격을 피하고 내 공격이 빨리 들어가는 쪽으로만 움직여요 (공격·스킬은 지금처럼 자동).', off: '기존처럼 직선으로 달리다 벽에 튕기는 이동.', note: '탈출맵·축구장·농구장·야구장·피구장·레이스·팽이·뱀꼬리에서는 적용되지 않아요. 직접 플레이를 켜면 상대만 AI 모드로 움직여요.' };
+  function refreshAi() {
+    const sw = $('#aiSw'); if (!sw) return;
+    sw.classList.toggle('on', aiMode); sw.setAttribute('aria-checked', aiMode ? 'true' : 'false');
+    $('#aiSel').classList.toggle('on', aiMode);
+    if ($('#aiSel')._refreshModeTip) $('#aiSel')._refreshModeTip();
+  }
+  if ($('#aiSel') && window.AIMODE) {
+    $('#aiSel').addEventListener('click', () => { aiMode = !aiMode; try { localStorage.setItem('psAiMode', aiMode ? '1' : '0'); } catch (err) {} refreshAi(); });
+    ModeTip.bind($('#aiSel'), () =>
+      `<div class="tiprow${aiMode ? ' cur' : ''}"><span class="k">켜면:</span> ${AI_TIP.on}</div>` +
+      `<div class="tiprow${!aiMode ? ' cur' : ''}"><span class="k">끄면:</span> ${AI_TIP.off}</div>` +
+      `<div class="tiprow"><span class="k">참고:</span> ${AI_TIP.note}</div>`);
+    refreshAi();
+  } else if ($('#aiSel')) { $('#aiSel').classList.add('hidden'); aiMode = false; }
   // ---------- 직접 플레이 모드 (스테이지 선택 화면, js/direct.js). 내 캐릭터 = P1(블루). 농구장·야구장·탈출맵은 일반 시점. 기본 끄기, 기억 ----------
   const DP = typeof DirectPlay !== 'undefined' ? DirectPlay : null;
   let directMode = false; try { if (DP && localStorage.getItem('psDirectMode') === '1') directMode = true; } catch (e) {}
@@ -426,14 +443,15 @@
     const skCount = u => { if (u.team === 0 || u.team === 1) RS.sk[u.team]++; };
     const hooks = opt.replay ? { onSkill: (u, sk, l) => { skCount(u); addLog(u, sk, l); }, onVoice: addVoice, onEnd: () => {}, onSystem: addSys, onStatus: addStatus, onDmg }
       : { onSkill: (u, sk, l) => { skCount(u); REC.skill(u, sk); addLog(u, sk, l); }, onVoice: addVoice, onEnd: w => { REC.finish(); showResult(w); }, onSystem: t => { REC.sys(t); addSys(t); }, onStatus: addStatus, onDmg };
-    hooks.mode = battleMode; hooks.focusMode = focusMode;
+    hooks.mode = battleMode; hooks.focusMode = focusMode; hooks.aiMode = aiMode && !em && !opt.practice; // AI 모드: 탈출맵·연습에서는 끔
     const PA = opt.practice ? [pick[0] || CHARACTERS[0], pick[1] && pick[1] !== pick[0] ? pick[1] : CHARACTERS.find(c => c !== (pick[0] || CHARACTERS[0]))] : pick, SID = opt.practice ? 'arena' : stageId; // 연습(자이로 시험장): 기본 아레나
     seeded(() => { battle = new Battle(PA[0], PA[1], hooks, SID); if (em) ESCAPE.apply(battle, em); if (opt.practice) battle.noCombat = true; });
     const dpGo = (opt.practice || (!opt.replay && directMode)) && DP && DP.supported(battle); // 직접 플레이 (실전만, 리플레이·동영상은 일반 시점)
+    battle.aiSkipTeam = opt.replay ? (RP.rec && RP.rec.aiSkip != null ? RP.rec.aiSkip : -1) : dpGo ? 0 : -1; // AI 모드: 직접 플레이면 내 팀(P1)은 사람이 조종 → 상대만 AI. 리플레이는 기록대로 (첫 스텝 전)
     gyroTutClose(); if (opt.practice && DP && DP.gyro) DP.gyro.closePopup(); /* 시험장은 자체 스위치·튜토리얼이 있으니 '자이로를 켤까요?' 창은 닫음 */ if (opt.practice && (opt.gyroTut || (Settings.get('gyro') === true && DP && DP.gyro && DP.gyro.has() && !gyroTutDone()))) { labShow(false); gyroTutStart(); } else labShow(!!opt.practice); // 자이로를 처음 쓰면 시험장에서 튜토리얼부터
-    if (!opt.replay && !opt.practice) { REC.begin(battle, seed); if (em) REC.cur.escape = em; if (dpGo) REC.cur.direct = true; }
+    if (!opt.replay && !opt.practice) { REC.begin(battle, seed); if (em) REC.cur.escape = em; if (dpGo) REC.cur.direct = true; if (battle.aiMode) { REC.cur.aiMode = true; REC.cur.aiSkip = battle.aiSkipTeam; } }
     if (dpGo) DP.begin(battle, undefined, !em && tutPending(stageId)); // 튜토리얼이 뜰 판이면 마우스 잠금은 창을 닫을 때
-    if (opt.practice) $('#stageName').textContent = '🧭 자이로 시험장'; else $('#stageName').textContent = '🗺 ' + (STAGE_DEFS[stageId].short || STAGE_DEFS[stageId].name) + (battleMode === 'B' ? ' · B타입' : '') + (focusMode ? ' · 경기 집중' : '') + (directMode && DP && !em ? (DP.supported(battle) ? ' · 직접 플레이' : ' · 일반 시점') : ''); if (em) $('#stageName').textContent = '🚪 ' + em.name; // short: 하단 바용 짧은 이름. 탈출맵은 🚪 이름만 (교체 거부라 경기 집중 표기 불필요)
+    if (opt.practice) $('#stageName').textContent = '🧭 자이로 시험장'; else $('#stageName').textContent = '🗺 ' + (STAGE_DEFS[stageId].short || STAGE_DEFS[stageId].name) + (battleMode === 'B' ? ' · B타입' : '') + (focusMode ? ' · 경기 집중' : '') + (aiMode && !em && !opt.practice ? ' · AI 모드' : '') + (directMode && DP && !em ? (DP.supported(battle) ? ' · 직접 플레이' : ' · 일반 시점') : ''); if (em) $('#stageName').textContent = '🚪 ' + em.name; // short: 하단 바용 짧은 이름. 탈출맵은 🚪 이름만 (교체 거부라 경기 집중 표기 불필요)
     seeded(buildHud);
     window.__battle = battle;
     tutClose(); if (dpGo && !em) tutStart(stageId);
@@ -889,8 +907,8 @@
     open(rec, o = {}) {
       const a = CHARACTERS.find(c => c.id === rec.a), b = CHARACTERS.find(c => c.id === rec.b);
       if (!a || !b || !STAGE_DEFS[rec.stage]) { toast('이 리플레이의 캐릭터/스테이지를 찾을 수 없어요'); return false; }
-      if (!this.on) { this.live = { battle, hud, fullLog, pick: pick.slice(), stageId, mode: battleMode, focusMode, log: $('#log').innerHTML, stg: $('#stageName').textContent, result: !$('#result').classList.contains('hidden'), select: !$('#select').classList.contains('hidden'), sfx: Sfx.enabled }; } // 리플레이도 소리 재생 (예전: 여기서 Sfx.toggle(false)로 꺼서 무음이었음)
-      this.on = true; this.rec = rec; if (this.dview == null) this.dview = !!rec.direct; /* 처음엔 녹화 때 시점 (직접 플레이로 한 판이면 3D) */ pick[0] = a; pick[1] = b; stageId = rec.stage; battleMode = rec.mode === 'B' ? 'B' : 'A'; focusMode = !!rec.focusMode; // 모드 없는 옛 리플레이 = A, focusMode 없는 옛 리플레이 = 끄기
+      if (!this.on) { this.live = { battle, hud, fullLog, pick: pick.slice(), stageId, mode: battleMode, focusMode, aiMode, log: $('#log').innerHTML, stg: $('#stageName').textContent, result: !$('#result').classList.contains('hidden'), select: !$('#select').classList.contains('hidden'), sfx: Sfx.enabled }; } // 리플레이도 소리 재생 (예전: 여기서 Sfx.toggle(false)로 꺼서 무음이었음)
+      this.on = true; this.rec = rec; if (this.dview == null) this.dview = !!rec.direct; /* 처음엔 녹화 때 시점 (직접 플레이로 한 판이면 3D) */ pick[0] = a; pick[1] = b; stageId = rec.stage; battleMode = rec.mode === 'B' ? 'B' : 'A'; focusMode = !!rec.focusMode; aiMode = !!rec.aiMode; // 모드 없는 옛 리플레이 = A, focusMode 없는 옛 리플레이 = 끄기
       this.range = rec.range ? rec.range.slice() : [0, rec.dur]; this.A = this.B = null; this.stopAt = null; this.warned = false; $('#rpWarn').textContent = rec.build !== BUILD ? '다른 버전에서 저장됨' : '';
       $('#select').classList.add('hidden'); $('#speed').classList.add('hidden');
       ['#rpBar', '#rpCtl', '#rpTop'].forEach(s => $(s).classList.remove('hidden')); $('#rpSave').classList.add('hidden');
@@ -903,7 +921,7 @@
       this.pause(); this.on = false; this.banner = 0; $('#rpBanner').classList.add('hidden');
       ['#rpBar', '#rpCtl', '#rpTop', '#rpSave'].forEach(s => $(s).classList.add('hidden')); $('#speed').classList.remove('hidden');
       const L = this.live; rng = null; // 소리 설정은 리플레이가 바꾸지 않으므로 복원 불필요 (리플레이 중 소리 버튼으로 바꾼 값 유지)
-      pick[0] = L.pick[0]; pick[1] = L.pick[1]; stageId = L.stageId; battleMode = L.mode || 'A'; focusMode = !!L.focusMode; fullLog = L.fullLog;
+      pick[0] = L.pick[0]; pick[1] = L.pick[1]; stageId = L.stageId; battleMode = L.mode || 'A'; focusMode = !!L.focusMode; aiMode = !!L.aiMode; refreshAi(); fullLog = L.fullLog;
       if (L.battle && !L.select) { battle = L.battle; window.__battle = battle; $('#hud').classList.remove('hidden'); $('#bottom').classList.remove('hidden'); buildHud(); updateHud(9); updateHud(9); $('#log').innerHTML = L.log; $('#stageName').textContent = L.stg; if (L.result) $('#result').classList.remove('hidden'); }
       else { battle = null; $('#hud').classList.add('hidden'); $('#bottom').classList.add('hidden'); $('#result').classList.add('hidden'); $('#select').classList.remove('hidden'); refresh(); }
       this.live = null;
@@ -972,7 +990,7 @@
       if (kind === 'hl') { const h = R.hl[this.potgI || 0] || R.hl[0]; range = [Math.max(this.range[0], h.s), Math.min(this.range[1], h.e)]; }
       else if (kind === 'seg') range = [Math.min(this.A, this.B), Math.max(this.A, this.B)];
       else range = this.range.slice();
-      const o = { format: 'psreplay', v: 1, build: R.build, seed: R.seed, a: R.a, b: R.b, stage: R.stage, mode: R.mode || 'A', focusMode: !!R.focusMode, ...(R.inp && R.inp.length ? { inp: R.inp, direct: true } : {}), names: R.names, stageName: R.stageName, dur: R.dur, range: range.map(x => Math.round(x * 1000) / 1000), kind,
+      const o = { format: 'psreplay', v: 1, build: R.build, seed: R.seed, a: R.a, b: R.b, stage: R.stage, mode: R.mode || 'A', focusMode: !!R.focusMode, ...(R.aiMode ? { aiMode: true, aiSkip: R.aiSkip ?? -1 } : {}), ...(R.inp && R.inp.length ? { inp: R.inp, direct: true } : {}), names: R.names, stageName: R.stageName, dur: R.dur, range: range.map(x => Math.round(x * 1000) / 1000), kind,
         hl: (R.hl || []).filter(h => h.e > range[0] && h.s < range[1]).map(h => ({ ...h, s: Math.max(h.s, range[0]), e: Math.min(h.e, range[1]) })), check: (R.check || []).filter(c => c[0] <= range[1] + 0.05), created: R.created, saved: new Date().toISOString() };
       return o;
     },

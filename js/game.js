@@ -131,6 +131,7 @@ class Battle {
     this.stageId = STAGE_DEFS[stageId] ? stageId : 'arena';
     this.modeB = hooks.mode === 'B'; // 전투 타입 (기본 A = 기존 방식)
     this.focusMode = !!hooks.focusMode; // 경기 집중 모드 (기본 끄기 — 예전 호출부와 비트 동일)
+    this.aiMode = !!hooks.aiMode; this.aiSkipTeam = hooks.aiSkipTeam ?? -1; // AI 모드 (js/aimode.js, 기본 끄기 — 꺼지면 이동 그대로). aiSkipTeam: 직접 플레이에서 사람이 조종하는 팀
     this.stage = STAGE_DEFS[this.stageId];
     this.buildings = (this.stage.buildings || []).map((b, i) => makeBuilding(b, i));
     this.rules = { bumpDmg: 8, bumpSpeedK: 0.03, projK: 0.6, meleeK: 0.5, strongMin: 60, ...(this.stage.buildingRules || {}) };
@@ -350,7 +351,7 @@ class Battle {
     if (!this.fever && this.time >= RAMP_START) { this.fever = true; this.hooks.onSystem && this.hooks.onSystem('전투가 격렬해집니다! (피해량 점점 증가)'); }
     const due = tickTimers(this, 'timers', dt); if (due) for (const t of due) t.fn();
 
-    for (const u of this.u) this.updateUnit(u, dt);
+    for (const u of this.u) { this._curU = u; this.updateUnit(u, dt); } this._curU = null; // _curU: 지금 행동 중인 유닛 → 예고 판정(tele)에 팀 표시 (AI 모드 예측용, 판정·난수 무관)
     for (let i = 0; i < this.u.length; i++) for (let j = i + 1; j < this.u.length; j++) this.collide(this.u[i], this.u[j]);
     if (this.buildings.some(bl => bl.life != null)) { // 임시 지형 (브로리 지반 격파): 수명이 다하면 복구
       for (const bl of this.buildings) if (bl.life != null) { bl.life -= dt; if (bl.life <= 0) { this.smoke(bl.x + bl.w / 2, bl.y + bl.h / 2, '#9a8a78', 10); this.dust(bl.x + bl.w / 2, bl.y + bl.h / 2); } }
@@ -502,8 +503,9 @@ class Battle {
       break;
     }
     if (u.action) return;
+    const aiStay = !noMove && !u.manual && this.aiMode && window.AIMODE && AIMODE.active(this, u) && AIMODE.steer(this, u, e); // AI 모드: 점수 높은 방향으로 u.dir 설정 (true = 제자리)
     if (u.manual && !noMove) { this.manualMove(u, dt); } else
-    if (noMove) { u.moving = false; } else {
+    if (noMove || aiStay) { u.moving = false; } else {
     // 이동: 직선 주행 + 벽 반사 (DVD 로고 방식)
     const sp = u.speed;
     if (this.stage.ice) { // 빙판: 관성/미끄러짐 (빠를수록 접지력 낮음)
@@ -1421,9 +1423,9 @@ class Battle {
     e.dur = Math.max(e.dur, Math.min(e.t + 0.75, 2.2));
     return e;
   }
-  telegraphLine(x1, y1, x2, y2, w, dur, color) { this.tele.push({ type: 'line', x1, y1, x2, y2, w, dur, color, t: 0 }); }
-  telegraphCircle(x, y, r, dur, color) { this.tele.push({ type: 'circle', x, y, r, dur, color, t: 0 }); }
-  telegraphFan(x, y, a, spread, len, dur, color) { this.tele.push({ type: 'fan', x, y, a, spread, len, dur, color, t: 0 }); }
+  telegraphLine(x1, y1, x2, y2, w, dur, color) { this.tele.push({ type: 'line', x1, y1, x2, y2, w, dur, color, t: 0, team: this._curU ? this._curU.team : null }); }
+  telegraphCircle(x, y, r, dur, color) { this.tele.push({ type: 'circle', x, y, r, dur, color, t: 0, team: this._curU ? this._curU.team : null }); }
+  telegraphFan(x, y, a, spread, len, dur, color) { this.tele.push({ type: 'fan', x, y, a, spread, len, dur, color, t: 0, team: this._curU ? this._curU.team : null }); }
   slashFx(x, y, dir, color, s) { this.fx.push({ type: 'slash', x, y, dir, color, s, t: 0, dur: 0.18 }); }
   ring(x, y, r0, r1, dur, color) { this.fx.push({ type: 'ring', x, y, r0, r1, color, t: 0, dur }); }
   pillar(x, y, color) { this.fx.push({ type: 'pillar', x, y, color, t: 0, dur: 1.0 }); for (let i = 0; i < 14; i++) this.spark(x + rand(-12, 12), y - rand(0, 30), color, -50); }

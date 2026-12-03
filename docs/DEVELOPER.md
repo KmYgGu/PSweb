@@ -390,6 +390,15 @@ skills: [{ id, cost: { ember: 50 } /* 소모 */, requires: { mark: 3 } /* 조건
 - 평면으로 남는 것: `drawUnder` 훅 그림(스테이지 바닥 장치), 바닥 이펙트, 캐릭터 칸 밖의 위층 이펙트, x 가 없는 `sortItems`. 처음 커지는 프레임은 한 번 세워 보일 수 있음. 시간 정지 흑백 효과 없음.
 - 그리기·카메라는 전투 상태를 바꾸지 않고 시뮬 난수를 쓰지 않음.
 
+## AI 모드 (`js/aimode.js`)
+- 스테이지 선택 'AI 모드' 토글(`#aiSel`, localStorage `psAiMode`, 기본 끄기) → `hooks.aiMode` → `Battle.aiMode`. 꺼지면 이동 코드 그대로(결과 해시 동일). 리플레이 기록에 `aiMode`·`aiSkip` 저장.
+- 이동만 바꿈: `updateUnit` 의 기본 이동 직전에 `AIMODE.steer` 가 `u.dir` 을 정함(제자리면 이동 안 함). 공격·스킬 판단, 스킬의 강제 이동(`u.action`), 넉백·끌려감은 그대로.
+- 판단: 전투 시간 0.125초마다 후보 9개(제자리 + 8방향)를 0.4초(4단계) 앞까지 예측해 최고 점수 선택. 난수 없음, 동점은 제자리 → 오른쪽부터 시계 방향 순. 점수 단위 ≈ 체력 %.
+- 예측(공통 구조): 상대 팀 투사체(`b.proj` 위치·속도·반경, `homing` = 필중이라 제외), 상대 예고 판정(`b.tele` 원·선·부채꼴, 끝나는 순간 기준 — `tele.team` 은 `step` 의 `_curU` 로 표시, 팀을 모르면 위험으로 봄), 상대 근접 평타(`reach`·`atkT`), 몸 충돌(`bumpT`), 돌진(`action dash/charge` 목표점).
+- 가중치는 `js/aimode.js` 맨 위 `W` 표 하나: 맞음 −(예상 피해 %)×hitK(최소 hitMin), 예고 판정 −tele, 돌진 −dash, 피함 +dodge, 내 평타·충돌 +(상대 체력 %)×dealK(늦을수록 early 만큼 감소), 스킬 거리 +skill, 근접 다가감 +approach, 원거리 거리 유지 +band, 벽에 막힘 −wall, 구석 −corner, 벽 가까이 −edge, 방향 바꿈 −turn, 반대로 꺾음 −reverse, 최근 1초 반대 꺾음 횟수 × −osc. 제자리는 위치·안정 점수 0.
+- 적용 안 함: 탈출맵, 피구 진행 중(`b.dg`), 소환수, 직접 조작 유닛, 직접 플레이의 내 팀(`aiSkipTeam`, 상대만 AI), 특수 규칙 스테이지 `AIMODE.SKIP`(축구장·농구장·야구장·피구장·레이스·팽이·뱀꼬리). 서버(`tools/headless.js`)는 `aiMode` 를 넘기지 않아 그대로.
+- 한계: 길찾기 없음(건물 뒤 상대에게 돌아가지 않음), 투사체 직선 예측만(커스텀 궤적·스테이지 기믹 피해·장판·상태이상 위험은 모름), 상대 스킬의 실제 거리 조건은 모름(`u.st.range` 기준).
+
 ## 설정 (`js/settings.js`)
 - 메인 화면 ⚙ 설정 버튼. localStorage `psweb.settings`. 옵션마다 `dev: 'pc' | 'mobile'`(그 기기에서만 보임, 모바일 = `(hover: none) and (pointer: coarse)`)과 `group`(묶음 제목: 조작 · 자이로 · 튜토리얼 순)을 줌.
   - PC: 조작(직접 조작, 마우스 감도), 튜토리얼. 모바일: 조작(직접 조작, 화면 끌기 감도), 자이로(시점·좌우/위아래 감도·반전·시험장), 튜토리얼.
