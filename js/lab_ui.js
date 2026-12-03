@@ -57,18 +57,21 @@
 #labTut .labTutDim.hidden{display:none}
 #labTut .labTutHole{position:absolute;box-sizing:border-box;border:3px solid #ffd75e;border-radius:12px;box-shadow:0 0 0 9999px rgba(8,10,18,.72);pointer-events:none;z-index:1}
 #labTut .labTutHole.hidden{display:none}
-#labTut .labTutCard{position:absolute;z-index:2;left:8px;width:calc(100% - 16px);max-width:344px;max-height:100%;overflow:auto;background:#262a3c;border:3px solid #ffd75e;border-radius:12px;padding:10px 12px 12px;box-shadow:0 8px 30px rgba(0,0,0,.5);box-sizing:border-box}
+#labTut .labTutCard{position:absolute;z-index:2;left:8px;width:calc(100% - 16px);max-width:344px;display:flex;flex-direction:column;overflow:hidden;background:#262a3c;border:3px solid #ffd75e;border-radius:12px;padding:10px 12px 8px;box-shadow:0 8px 30px rgba(0,0,0,.5);box-sizing:border-box}
 #labTut .labTutCard.flip{animation:labTutIn .2s ease-out}
 @keyframes labTutIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-#labTut .tutTop{font-size:11px;color:#9aa3c0;margin-bottom:4px;text-align:center}
-#labTut h3{margin:4px 0 6px;font-size:16px;color:#ffe27a;text-align:center;line-height:1.3}
+#labTut .tutTop{font-size:11px;color:#9aa3c0;margin-bottom:4px;text-align:center;flex:none;line-height:1.35}
+#labTut h3{margin:4px 0 6px;font-size:16px;color:#ffe27a;text-align:center;line-height:1.3;flex:none}
+#labTut .tutMid{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #labTut .tutBody{margin:0;font-size:13px;line-height:1.55;color:#dfe3f0;word-break:keep-all;overflow-wrap:break-word}
 #labTut .tutBody b{color:#ffe27a}
-#labTut .tutDots{display:flex;justify-content:center;gap:5px;margin:8px 0;flex-wrap:wrap}
+#labTut .tutFig{margin:8px 0 0}
+#labTut .tutFig img{width:100%;height:auto;max-height:280px;object-fit:contain;display:block;border-radius:8px;border:2px solid #14151f;background:#0e1018}
+#labTut .tutDots{display:flex;justify-content:center;gap:5px;margin:8px 0 0;flex-wrap:wrap;flex:none}
 #labTut .tutDots i{width:6px;height:6px;border-radius:50%;background:#4a5070}
 #labTut .tutDots i.on{background:#ffd75e;width:16px;border-radius:3px}
-#labTut .tutBtns{display:flex;gap:6px}
-#labTut .tutBtns button{flex:1;min-height:44px;min-width:44px;font-size:14px;border-radius:8px;border:0;font-family:inherit;cursor:pointer;box-shadow:0 2px 0 #14151f}
+#labTut .tutBar{position:absolute;z-index:5;left:8px;right:8px;height:44px;display:flex;gap:6px;pointer-events:auto}
+#labTut .tutBar button{flex:1;height:44px;min-height:44px;min-width:44px;font-size:14px;border-radius:8px;border:0;font-family:inherit;cursor:pointer;box-shadow:0 2px 0 #14151f;padding:0 8px;touch-action:manipulation}
 #labTut .tutPrev,#labTut .tutSkip{background:#2e3346;color:#d6daea}
 #labTut .tutNext{background:#7a52d0;color:#fff;font-weight:bold}
 `; document.head.appendChild(css);
@@ -216,7 +219,7 @@
     if (d) { RK.data = d; RK.at = Date.now(); }
     return RK.data;
   }
-  const ranksOf = char => { if (tut.on && tut.demoRanks) return tut.demoRanks; const f = RK.fresh[char]; if (f && Date.now() - f.at < 600000) return f.list; return (RK.data && RK.data.chars && RK.data.chars[char]) || []; };
+  const ranksOf = char => { const f = RK.fresh[char]; if (f && Date.now() - f.at < 600000) return f.list; return (RK.data && RK.data.chars && RK.data.chars[char]) || []; };
   const verTag = (char, v) => (v || 1) < LAB.charVer(char) ? `<span class="tag">구버전 v${v || 1}</span>` : '';
   const REASON = { ko: '쓰러뜨림·탈락', timeout: '시간 초과 → 남은 체력 비율', tie: '시간 초과·체력 같음 → 방어자 승' };
   const pct = v => Math.round((v || 0) * 100) + '%';
@@ -225,7 +228,7 @@
   const openReg = (gene, gens, name) => { S.reg = { gene: LAB.upgrade(gene).gene, gens: gens || 0, name: name || '', back: view }; go('reg'); };
   // 순위 카드 (1~3위). play: 한 판·왕위 다시 보기 버튼
   const rankCards = (ch, list, play) => !list.length ? '<div class="card2 muted" style="text-align:center;padding:18px 8px">아직 등록된 AI가 없어요. 첫 번째 왕이 되어 보세요!</div>' : list.map((e, i) => `<div class="card2" style="display:flex;flex-direction:column;gap:6px"><div class="li" style="cursor:default;min-height:44px"><b style="font-size:20px;width:30px;text-align:center;color:${['#ffd24a', '#cfd6e6', '#d9945a'][i] || '#8a90a8'}">${i + 1}</b><img src="${portrait(e.char)}" alt=""><div class="tx"><b>${esc(e.nick)}${verTag(e.char, e.charVer)}</b><span class="muted">${esc(String(e.created || '').slice(0, 10))} · 캐릭터 v${e.charVer || 1}${e.gens ? ` · ${e.gens}세대` : ''}${e.defends ? ` · 방어 ${e.defends}회` : ''}</span></div></div>${play ? `<div class="row"><button class="lb go" data-play="${esc(e.id)}" style="flex:1">한 판</button>${e.via ? `<button class="lb" data-via="${esc(e.id)}" style="flex:1">왕위 다시 보기</button>` : ''}</div>` : ''}</div>`).join('');
-  const hd = (title, back) => `<div class="hd"><button class="lb" id="lbBack" aria-label="뒤로">←</button><span class="tt">${title}</span>${tut.on && tut.demo ? '<span class="tag">설명용 예시</span>' : ''}${back || ''}<button class="lb" id="lbHelp" aria-label="도움말">❓</button></div>`;
+  const hd = (title, back) => `<div class="hd"><button class="lb" id="lbBack" aria-label="뒤로">←</button><span class="tt">${title}</span>${back || ''}<button class="lb" id="lbHelp" aria-label="도움말">❓</button></div>`;
   function go(v) { view = v; render(); }
   function render() {
     const m = S.msg; S.msg = '';
@@ -349,40 +352,27 @@
     P.classList.add('hidden'); if (!window.startLabBattle(u.char, oppId || u.char, [u, null], stage || S.map || 'arena')) { P.classList.remove('hidden'); S.msg = '⚠ 시작하지 못했어요'; render(); }
   }
 
-  // ---------- 튜토리얼 (코치마크: 실제 화면으로 이동해 그 UI를 강조). 처음 입장 때 자동, 홈의 ❓ 도움말·각 화면 ❓로 다시 보기. 터치 44px ----------
+  // ---------- 튜토리얼 (코치마크: 실제 화면 강조 + 사진 단계). 처음 입장 때 자동, 홈의 ❓ 도움말·각 화면 ❓로 다시 보기. 버튼 바는 항상 44px로 화면에 고정 ----------
   const LS_TUT = 'psLabTut';
   const tutSeen = () => { try { return localStorage.getItem(LS_TUT) === '1'; } catch (e) { return true; } };
   const tutMark = () => { try { localStorage.setItem(LS_TUT, '1'); } catch (e) {} };
-  const tut = { on: false, page: 0, snap: null, demo: false, demoRanks: null };
+  const tut = { on: false, page: 0, snap: null };
   const tutPageOf = v => ({ home: 0, pick: 2, alloc: 3, run: 7, result: 9, saves: 9, detail: 9, rank: 12, reg: 12, regres: 12 }[v] || 0);
   const TUT_PAGES = [
     { h: '왜 이 연구소가 있나요?', view: 'home', hi: null, body: '같은 캐릭터라도, 연구한 사람에 따라 AI가 달라져요. 그래서 게임을 잘하는 고수 AI끼리 싸우는 모습도 볼 수 있어요. 실제 화면을 보면서 하나씩 알려 드릴게요.' },
     { h: '새 연구 시작', view: 'home', hi: '#lbNew', body: '먼저 <b>새 연구 시작</b>을 눌러, 어떤 캐릭터의 AI를 키울지 골랐어요.' },
-    { h: '캐릭터 선택', view: 'pick', hi: '.gr', body: '연구할 캐릭터를 골라요. 고른 캐릭터의 AI만 이 연구에서 바뀌어요.' },
+    { h: '캐릭터 선택', view: 'pick', hi: 'pick-row', body: '연구할 캐릭터를 골라요. 고른 캐릭터의 AI만 이 연구에서 바뀌어요.' },
     { h: '포인트 분배', view: 'alloc', hi: '#lbSum', body: 'AI의 성격은 포인트 10가지로 나눠요. 모두 합쳐 <b>40포인트</b>이고, 한 항목은 <b>0~12</b>예요. 기본값이면 지금 AI 모드와 같아요.' },
     { h: '포인트 항목', view: 'alloc', hi: '.it[data-k="evade"]', body: '각 항목이 무엇을 바꾸는지는 이름 아래에 있어요. <b>+</b>와 <b>−</b>로 나눠 보세요.' },
     { h: '세대 수', view: 'alloc', hi: '#lbGens', body: '여러 배분을 만들어 싸워 보고, 잘한 것만 남겨 조금씩 바꿔 다음 세대를 만들어요. 한 번 반복하는 단위가 <b>세대</b>예요. 10부터 1000까지 고를 수 있어요. 처음엔 적은 수부터 시험해 보세요.' },
     { h: '진화 시작', view: 'alloc', hi: '#lbEvo', body: '준비되면 <b>진화 시작</b>을 누르세요. 시간이 걸릴 수 있어요.' },
-    { h: '점수 그래프', view: 'run', hi: '#lbCv', demo: true, body: '아래는 설명용 예시예요. 그래프가 들쭉날쭉해 보여도 걱정하지 마세요. 그때그때 상대와 맵이 달라서, 잘하던 배분도 가끔 점수가 내려갈 수 있어요. 길게 보면 조금씩 좋아지는 편이 보통이에요.' },
-    { h: '평가 맵', view: 'run', hi: '#lbMaps', demo: true, body: '평가할 때는 아레나만이 아니라, 일반 1대1 맵을 돌아가며 씁니다. 물이나 열차 같은 기믹이 있는 맵에서도 잘하도록 하기 위해서예요.' },
-    { h: '저장하기', view: 'result', hi: '#lbSave', demo: true, body: '결과가 마음에 들면 이 기기에 <b>저장</b>해 두세요. 진화 중에 화면을 나가도, 마지막에 끝난 세대까지는 보관돼요.' },
-    { h: '이어서 진화하기', view: 'result', hi: '#lbCont', demo: true, body: '저장한 연구는 나중에 <b>이어서 진화</b>시킬 수 있어요. 개체군과 누적 세대, 그래프가 그대로 이어져요.' },
-    { h: '한 판 시험', view: 'result', hi: '#lbPlay', demo: true, body: '저장한 AI나 방금 나온 결과로, 실제로 <b>한 판</b>을 볼 수 있어요. 상대와 시험 맵도 고를 수 있어요.' },
-    { h: '온라인 등록과 왕위 쟁탈전', view: 'rank', hi: '#lbRkList', demo: true, body: '키운 AI를 온라인에 등록할 수 있어요. 캐릭터마다 자리는 <b>3개</b>예요. 빈자리가 있으면 바로 1위가 되고, 자리가 차 있으면 1위와 한 판 붙어야 해요. 맵과 시드는 서버가 정하고, 서버가 직접 다시 돌려 공정하게 판정해요. (아래는 설명용 예시예요.)' }
+    { h: '점수 그래프', view: 'home', hi: null, img: 'lab_run_graph', body: '진행 화면의 그래프예요. 들쭉날쭉해 보여도 걱정하지 마세요. 그때그때 상대와 맵이 달라서, 잘하던 배분도 가끔 점수가 내려갈 수 있어요. 길게 보면 조금씩 좋아지는 편이 보통이에요.' },
+    { h: '평가 맵', view: 'home', hi: null, img: 'lab_run_maps', body: '평가할 때는 아레나만이 아니라, 일반 1대1 맵을 돌아가며 씁니다. 물이나 열차 같은 기믹이 있는 맵에서도 잘하도록 하기 위해서예요.' },
+    { h: '저장하기', view: 'home', hi: null, img: 'lab_result_save', body: '결과가 마음에 들면 이 기기에 <b>저장</b>해 두세요. 진화 중에 화면을 나가도, 마지막에 끝난 세대까지는 보관돼요.' },
+    { h: '이어서 진화하기', view: 'home', hi: null, img: 'lab_result_cont', body: '저장한 연구는 나중에 <b>이어서 진화</b>시킬 수 있어요. 개체군과 누적 세대, 그래프가 그대로 이어져요.' },
+    { h: '한 판 시험', view: 'home', hi: null, img: 'lab_result_play', body: '저장한 AI나 방금 나온 결과로, 실제로 <b>한 판</b>을 볼 수 있어요. 상대와 시험 맵도 고를 수 있어요.' },
+    { h: '온라인 등록과 왕위 쟁탈전', view: 'home', hi: null, img: ['lab_result_online', 'lab_king', 'lab_rank'], body: '키운 AI를 온라인에 등록할 수 있어요. 캐릭터마다 자리는 <b>3개</b>예요. 빈자리가 있으면 바로 1위가 되고, 자리가 차 있으면 1위와 한 판 붙어야 해요. 맵과 시드는 서버가 정하고, 서버가 직접 다시 돌려 공정하게 판정해요.' }
   ];
-  function makeDemo() {
-    const st = LAB.start('swordsman', G.defaults(), 12345); st.gen = 40; st.mapVer = LAB.MAP_VER; st.hist = [];
-    let b = 12, a = 4; for (let i = 1; i <= 40; i++) { b += (i % 5 === 0 ? -6 : 3.2); a += (i % 4 === 0 ? -3 : 1.8); st.hist.push({ best: Math.round(b * 10) / 10, avg: Math.round(a * 10) / 10 }); }
-    st.top = { p: G.defaults(), fit: Math.round(b * 10) / 10 }; st.hp = null;
-    tut._run = { state: st, until: 100, status: 'paused', prog: { done: 0, n: LAB.POP }, src: null, name: '설명용 예시' };
-    tut._result = { gene: LAB.makeGene('swordsman', G.defaults()), gens: 40, state: st, fit: st.top.fit };
-    const cv = LAB.charVer('swordsman');
-    tut.demoRanks = [
-      { id: '_d1', char: 'swordsman', charVer: cv, nick: '돌격왕', created: '2026-12-04', p: G.defaults(), gens: 800, defends: 2 },
-      { id: '_d2', char: 'swordsman', charVer: cv, nick: '회피고수', created: '2026-12-03', p: G.defaults(), gens: 500 },
-      { id: '_d3', char: 'swordsman', charVer: cv, nick: '기믹주의', created: '2026-12-01', p: G.defaults(), gens: 300 }
-    ];
-  }
   function copyS() {
     return { view, wasRunning: running, char: S.char, p: Object.assign({}, S.p), base: Object.assign({}, S.base), gens: S.gens, opp: S.opp, map: S.map, name: S.name, run: S.run, result: S.result, detail: S.detail, srcId: S.srcId, msg: S.msg, rkChar: S.rkChar, rkOpp: S.rkOpp, reg: S.reg, regRes: S.regRes };
   }
@@ -394,64 +384,123 @@
     if (tut.snap) return;
     const wasRunning = running; if (running) pauseJob();
     tut.snap = copyS(); tut.snap.wasRunning = wasRunning;
-    makeDemo();
   }
   function applyPage(p) {
     if (tut.snap) putS(tut.snap);
-    tut.demo = !!p.demo;
-    if ((p.view === 'pick' || p.view === 'alloc' || p.view === 'run' || p.view === 'result') && !S.char) { S.char = 'swordsman'; S.p = G.defaults(); S.base = G.defaults(); S.opp = 'swordsman'; }
-    if (p.view === 'run') S.run = tut._run;
-    if (p.view === 'result') { S.result = tut._result; S.base = G.defaults(); S.name = '설명용 예시'; S.srcId = null; }
-    if (p.view === 'rank') S.rkChar = 'swordsman';
+    if ((p.view === 'pick' || p.view === 'alloc') && !S.char) { S.char = 'swordsman'; S.p = G.defaults(); S.base = G.defaults(); S.opp = 'swordsman'; }
   }
   const TBOX = document.createElement('div'); TBOX.id = 'labTut'; TBOX.className = 'hidden'; TBOX.setAttribute('role', 'dialog'); TBOX.setAttribute('aria-modal', 'true'); TBOX.setAttribute('aria-label', '진화 연구소 도움말');
   $('#stage').appendChild(TBOX);
   // 강조 상자 좌표: getBoundingClientRect 는 화면(스케일된) 픽셀. #stage 는 360×640 을 scale 하므로, 상자 위치는 스케일로 나눠 스테이지 CSS 픽셀로 넣어야 함.
   const stageScale = () => { const pr = TBOX.getBoundingClientRect(), w = TBOX.offsetWidth || 360; return w ? pr.width / w : 1; };
-  function hiEl() { const p = TUT_PAGES[tut.page]; return p && p.hi ? P.querySelector(p.hi) : null; }
+  const TUT_BAR_H = 44, TUT_EDGE = 8, TUT_GAP = 8, TUT_M = 6, TUT_CARD_MIN = 108;
+  function hiEls() {
+    const p = TUT_PAGES[tut.page];
+    if (!p || !p.hi) return [];
+    if (p.hi === 'pick-row') return Array.prototype.slice.call(P.querySelectorAll('.gr .ch'), 0, 4);
+    const el = P.querySelector(p.hi);
+    return el ? [el] : [];
+  }
+  function hiEl() { return hiEls()[0] || null; }
   function tutOnScroll() { if (tut.on) placeHi(); }
   let placeT = 0;
   function schedulePlace() { if (placeT) cancelAnimationFrame(placeT); placeT = requestAnimationFrame(() => { placeT = 0; if (tut.on) placeHi(); }); }
   function placeHi() {
-    const hole = TBOX.querySelector('.labTutHole'), dim = TBOX.querySelector('.labTutDim'), card = TBOX.querySelector('.labTutCard');
-    if (!hole || !card) return;
-    const el = hiEl(), sc = stageScale(), SW = TBOX.offsetWidth || 360, SH = TBOX.offsetHeight || 640, pad = 5, margin = 6;
-    if (!el || P.classList.contains('hidden')) {
-      hole.classList.add('hidden'); if (dim) dim.classList.remove('hidden');
-      card.style.left = Math.max(margin, (SW - Math.min(344, SW - margin * 2)) / 2) + 'px';
-      card.style.width = Math.min(344, SW - margin * 2) + 'px'; card.style.maxHeight = (SH - margin * 2) + 'px';
-      card.style.top = Math.max(margin, (SH - card.offsetHeight) / 2) + 'px';
-      return;
+    const hole = TBOX.querySelector('.labTutHole'), dim = TBOX.querySelector('.labTutDim');
+    const card = TBOX.querySelector('.labTutCard'), bar = TBOX.querySelector('.tutBar');
+    if (!card || !bar) return;
+    const sc = stageScale(), SW = TBOX.offsetWidth || 360, SH = TBOX.offsetHeight || 640;
+    const cw = Math.min(344, SW - TUT_M * 2), left = Math.max(TUT_M, (SW - cw) / 2);
+    card.style.left = bar.style.left = left + 'px';
+    card.style.width = bar.style.width = cw + 'px';
+    bar.style.right = 'auto'; bar.style.height = TUT_BAR_H + 'px';
+    const els = hiEls();
+    let box = null;
+    if (els.length && !P.classList.contains('hidden')) {
+      const pr = TBOX.getBoundingClientRect();
+      let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9, ok = false;
+      for (let i = 0; i < els.length; i++) {
+        const r = els[i].getBoundingClientRect();
+        if (r.width <= 0 && r.height <= 0) continue;
+        ok = true;
+        const x = (r.left - pr.left) / sc - 5, y = (r.top - pr.top) / sc - 5, w = r.width / sc + 10, h = r.height / sc + 10;
+        if (x < x1) x1 = x; if (y < y1) y1 = y; if (x + w > x2) x2 = x + w; if (y + h > y2) y2 = y + h;
+      }
+      if (ok) box = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
     }
-    const pr = TBOX.getBoundingClientRect(), r = el.getBoundingClientRect();
-    let x = (r.left - pr.left) / sc - pad, y = (r.top - pr.top) / sc - pad, w = r.width / sc + pad * 2, h = r.height / sc + pad * 2;
-    if (x < margin) { w -= margin - x; x = margin; }
-    if (y < margin) { h -= margin - y; y = margin; }
-    if (x + w > SW - margin) w = SW - margin - x;
-    if (y + h > SH - margin) h = SH - margin - y;
-    if (w < 8) w = 8; if (h < 8) h = 8;
-    hole.classList.remove('hidden'); if (dim) dim.classList.add('hidden');
-    Object.assign(hole.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
-    const gap = 8, cw = Math.min(344, SW - margin * 2);
-    card.style.width = cw + 'px';
-    let top, maxH;
-    const below = SH - margin - (y + h + gap), above = y - gap - margin;
-    if (below >= 150 || below >= above) { top = y + h + gap; maxH = Math.max(120, below); }
-    else { maxH = Math.max(120, above); card.style.maxHeight = maxH + 'px'; top = y - gap - Math.min(maxH, card.scrollHeight || 200); if (top < margin) top = margin; }
-    card.style.maxHeight = maxH + 'px';
-    card.style.top = top + 'px';
-    let left = x + w / 2 - cw / 2; if (left < margin) left = margin; if (left + cw > SW - margin) left = SW - margin - cw;
-    card.style.left = left + 'px';
+    const barSlot = TUT_EDGE + TUT_BAR_H;
+    let barTop = false;
+    if (box) {
+      const bottomConflict = box.y + box.h > SH - barSlot - TUT_CARD_MIN;
+      const topConflict = box.y < barSlot + TUT_CARD_MIN;
+      barTop = bottomConflict && !topConflict;
+    }
+    if (barTop) { bar.style.top = TUT_EDGE + 'px'; bar.style.bottom = 'auto'; }
+    else { bar.style.bottom = TUT_EDGE + 'px'; bar.style.top = 'auto'; }
+    const chrome = barSlot + TUT_GAP;
+    let cardMax, cardTop = null, cardBottom = null;
+    if (barTop) {
+      cardTop = chrome; cardMax = SH - TUT_M - cardTop;
+      if (box) {
+        const roomAboveHi = box.y - TUT_GAP - cardTop, roomBelowHi = SH - TUT_M - (box.y + box.h + TUT_GAP);
+        if (roomAboveHi >= TUT_CARD_MIN) cardMax = Math.min(cardMax, roomAboveHi);
+        else if (roomBelowHi >= TUT_CARD_MIN) { cardTop = box.y + box.h + TUT_GAP; cardMax = roomBelowHi; }
+      }
+    } else {
+      cardBottom = chrome; cardMax = SH - TUT_M - cardBottom;
+      if (box) {
+        const roomBelowHi = SH - cardBottom - TUT_GAP - (box.y + box.h), roomAboveHi = box.y - TUT_M - TUT_GAP;
+        if (roomBelowHi >= TUT_CARD_MIN) cardMax = Math.min(cardMax, Math.max(TUT_CARD_MIN, roomBelowHi));
+        else if (roomAboveHi >= TUT_CARD_MIN) { cardTop = TUT_M; cardBottom = null; cardMax = roomAboveHi; }
+        else cardMax = Math.max(TUT_CARD_MIN, Math.min(cardMax, TUT_CARD_MIN + 24));
+      }
+    }
+    if (cardMax < TUT_CARD_MIN) cardMax = Math.min(TUT_CARD_MIN, Math.max(72, SH - barSlot - TUT_M * 2));
+    card.style.maxHeight = cardMax + 'px';
+    if (cardTop != null) { card.style.top = cardTop + 'px'; card.style.bottom = 'auto'; }
+    else { card.style.bottom = cardBottom + 'px'; card.style.top = 'auto'; }
+    const cH = Math.min(cardMax, card.offsetHeight || cardMax);
+    const cY = cardTop != null ? cardTop : SH - (cardBottom || 0) - cH;
+    const cB = cY + cH;
+    const barY = barTop ? TUT_EDGE : SH - TUT_EDGE - TUT_BAR_H, barB = barY + TUT_BAR_H;
+    if (box) {
+      if (box.x < TUT_M) { box.w -= TUT_M - box.x; box.x = TUT_M; }
+      if (box.y < TUT_M) { box.h -= TUT_M - box.y; box.y = TUT_M; }
+      if (box.x + box.w > SW - TUT_M) box.w = SW - TUT_M - box.x;
+      if (box.y + box.h > SH - TUT_M) box.h = SH - TUT_M - box.y;
+      const by0 = barY - TUT_GAP, by1 = barB + TUT_GAP;
+      if (box.y < by1 && box.y + box.h > by0) {
+        if (barTop) { if (box.y < by1) { box.h -= by1 - box.y; box.y = by1; } }
+        else if (box.y + box.h > by0) box.h = by0 - box.y;
+      }
+      if (box.y < cB && box.y + box.h > cY) {
+        const keepTop = cY - box.y, keepBot = box.y + box.h - cB;
+        if (keepTop >= keepBot && keepTop >= 8) box.h = keepTop;
+        else if (keepBot >= 8) { box.h = keepBot; box.y = cB; }
+        else box.h = 0;
+      }
+      if (box.w < 8 || box.h < 8) box = null;
+    }
+    if (box) {
+      hole.classList.remove('hidden'); if (dim) dim.classList.add('hidden');
+      Object.assign(hole.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
+    } else {
+      hole.classList.add('hidden'); if (dim) dim.classList.remove('hidden');
+    }
   }
   function scrollHi() {
-    const el = hiEl(), bd = P.querySelector('.bd'); if (!el) return;
+    const els = hiEls(), el = els[0], bd = P.querySelector('.bd'); if (!el) return;
     const er = el.getBoundingClientRect(), box = (bd || TBOX).getBoundingClientRect();
     const vis = Math.min(er.bottom, box.bottom) - Math.max(er.top, box.top);
     if (vis < Math.min(er.height, box.height) * 0.4) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
+  function tutImgs(p) {
+    const list = !p.img ? [] : (Array.isArray(p.img) ? p.img : [p.img]);
+    return list.map(n => `<div class="tutFig"><img src="${typeof assetV === 'function' ? assetV('assets/tutorial/' + n + '.webp') : 'assets/tutorial/' + n + '.webp'}" alt=""></div>`).join('');
+  }
   function drawTut() {
     const PGS = TUT_PAGES, i = tut.page, p = PGS[i], last = i === PGS.length - 1;
-    TBOX.innerHTML = `<div class="labTutDim"></div><div class="labTutHole hidden"></div><div class="labTutCard"><div class="tutTop">진화 연구소 도움말 ${i + 1} / ${PGS.length}</div><h3>${p.h}</h3><div class="tutBody">${p.body}</div><div class="tutDots">${PGS.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div><div class="tutBtns"><button type="button" class="tutPrev"${i ? '' : ' style="visibility:hidden"'}>이전</button><button type="button" class="tutSkip">건너뛰기</button><button type="button" class="tutNext">${last ? (tutSeen() ? '닫기' : '시작하기') : '다음'}</button></div></div>`;
+    TBOX.innerHTML = `<div class="labTutDim"></div><div class="labTutHole hidden"></div><div class="labTutCard"><div class="tutTop">진화 연구소 도움말 ${i + 1} / ${PGS.length} · Esc 또는 바깥을 두 번 눌러 닫기</div><h3>${p.h}</h3><div class="tutMid"><div class="tutBody">${p.body}</div>${tutImgs(p)}</div><div class="tutDots">${PGS.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div></div><div class="tutBar"><button type="button" class="tutPrev"${i ? '' : ' style="visibility:hidden"'}>이전</button><button type="button" class="tutSkip">건너뛰기</button><button type="button" class="tutNext">${last ? (tutSeen() ? '닫기' : '시작하기') : '다음'}</button></div>`;
     const card = TBOX.querySelector('.labTutCard'); card.classList.remove('flip'); void card.offsetWidth; card.classList.add('flip');
     TBOX.querySelector('.tutPrev').onclick = () => { if (tut.page > 0) { tut.page--; showTutPage(); } };
     TBOX.querySelector('.tutNext').onclick = () => { if (tut.page < PGS.length - 1) { tut.page++; showTutPage(); } else closeTut(true); };
@@ -467,13 +516,26 @@
   }
   function closeTut(done, opt) {
     const snap = tut.snap, resume = !(opt && opt.resume === false) && snap && snap.wasRunning;
-    tut.on = false; tut.demo = false; tut.demoRanks = null; tut.snap = null; tut._run = tut._result = null;
+    tut.on = false; tut.snap = null;
     TBOX.classList.add('hidden');
     if (snap) { view = snap.view; putS(snap); }
     render();
     if (resume) startJob();
     if (done) tutMark();
   }
+  let tutTapAt = 0;
+  TBOX.addEventListener('pointerdown', ev => {
+    if (!tut.on) return;
+    if (ev.target.closest('.tutBar, .labTutCard, button')) { tutTapAt = 0; return; }
+    const now = Date.now();
+    if (now - tutTapAt < 450) { tutTapAt = 0; closeTut(true); }
+    else tutTapAt = now;
+  });
+  addEventListener('keydown', ev => {
+    if (!tut.on) return;
+    if (ev.key === 'Escape') { ev.preventDefault(); closeTut(true); }
+  });
+
   const tutRelayout = () => { if (tut.on) schedulePlace(); };
   addEventListener('resize', tutRelayout);
   if (window.visualViewport) visualViewport.addEventListener('resize', tutRelayout);
@@ -486,9 +548,11 @@
   window.LAB_UI = { open, leave, state: () => S, view: () => view, go, openTut, tutPage: () => tut.on ? tut.page : -1, tutPages: () => TUT_PAGES, tutMeasure };
   function tutMeasure() {
     const p = TUT_PAGES[tut.page], hole = TBOX.querySelector('.labTutHole'), el = hiEl(), sc = stageScale();
-    const box = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+    const box = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cssH: e.offsetHeight, cssW: e.offsetWidth }; };
     const hr = box(hole && !hole.classList.contains('hidden') ? hole : null), tr = box(el);
-    return { page: tut.page, title: p ? p.h : '', view, hi: p && p.hi, scale: sc, hole: hr, target: tr, stage: box(TBOX) };
+    const btns = {};
+    ['tutPrev', 'tutSkip', 'tutNext'].forEach(c => { const e = TBOX.querySelector('.' + c); btns[c] = e ? box(e) : null; });
+    return { page: tut.page, title: p ? p.h : '', view, hi: p && p.hi, img: p && p.img || null, scale: sc, hole: hr, target: tr, stage: box(TBOX), bar: box(TBOX.querySelector('.tutBar')), buttons: btns };
   }
 
 })();
