@@ -117,8 +117,8 @@ body.wb #escape #escTools{flex-wrap:wrap;overflow:visible}
   camBtn.onclick = () => setCam({ fit: 'p0', p0: 'p1', p1: 'fit' }[window.ESC_CAM || 'fit']);
   setInterval(() => { const b = window.__battle; camBtn.style.display = b && b.escape && !$('#hud').classList.contains('hidden') ? 'block' : 'none'; }, 250);
 
-  const ent = document.createElement('button'); ent.id = 'escEnter'; ent.className = 'rpload'; ent.type = 'button'; ent.textContent = '🚪 탈출맵 (편집·실행)';
-  $('#rpLoad').after(ent);
+  const ent = document.createElement('button'); ent.id = 'escEnter'; ent.type = 'button'; ent.innerHTML = '<span class="ic">🚪</span><span class="lb">탈출맵</span>';
+  $('#select').appendChild(ent);
   ent.onclick = () => { if (!sel().chars) return notice(NEED); open(); };
 
   const cv = $('#escCv'), cx = cv.getContext('2d'), cvW = $('#escCvW');

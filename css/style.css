@@ -269,10 +269,15 @@ img { image-rendering: pixelated; }
 #modeTip .tiptail { position: absolute; top: -6px; width: 10px; height: 10px; background: #161822; border-left: 1px solid #ffd66b; border-top: 1px solid #ffd66b; transform: rotate(45deg); pointer-events: none; }
 #modeTip.above .tiptail { top: auto; bottom: -6px; transform: rotate(225deg); }
 
-/* 첫 화면 보조 버튼 (리플레이 열기 · 탈출맵): 2열 큰 버튼 (터치 48px) */
+/* 첫 화면 보조 버튼 (리플레이 열기 · 설정): 한 줄 큰 버튼 (터치 48px) */
 #select .extrabtns { display: flex; gap: 10px; width: 100%; margin-top: 8px; flex: none; }
 #select .extrabtns .rpload { flex: 1 1 0; min-width: 0; margin: 0; height: 48px; padding: 0 8px; border-radius: 8px; font-size: 14px; font-weight: bold; border: 1px solid #454b66; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#select .extrabtns #escEnter { background: #2f4a3c; border-color: #4f8a6a; color: #d6ffe6; }
+/* 탈출맵·진화 연구소: 제목 좌우 빈칸 전환 버튼 (터치 44px, 버전·P1/P2와 겹치지 않음) */
+#select #escEnter, #select #labEnter { position: absolute; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 44px; padding: 3px 4px; border-radius: 8px; font-size: 11px; font-weight: bold; line-height: 1.15; text-align: center; white-space: normal; word-break: keep-all; box-shadow: 0 2px 0 #14151f; }
+#select #escEnter { left: 10px; top: 14px; width: 80px; height: 50px; background: #2f4a3c; border: 1px solid #4f8a6a; color: #d6ffe6; }
+#select #labEnter { right: 10px; top: 36px; width: 86px; height: 44px; background: #3c3358; border: 1px solid #7a62b8; color: #eadcff; }
+#select #escEnter .ic, #select #labEnter .ic { font-size: 14px; line-height: 1; }
+#select #escEnter .lb, #select #labEnter .lb { font-size: 11px; }
 
 /* ===== 스킬 아이콘 줄 (각 캐릭터 HP 바 아래, js/skillicons.js) =====
    폰: 프레임(초상화+이름/HP) 아래 한 줄 18px 아이콘 (8개 이상 16px, HUD 110px 안의 빈 공간 사용), 2인 팀은 멤버별 작은 HP 바 아래 14px

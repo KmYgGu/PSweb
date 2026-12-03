@@ -8,9 +8,6 @@
   const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const chr = id => CHARACTERS.find(c => c.id === id);
   const css = document.createElement('style'); css.textContent = `
-#select .extrabtns{flex-wrap:wrap}
-#select .extrabtns .rpload{flex:1 1 44%}
-#select .extrabtns #labEnter{background:#3c3358;border-color:#7a62b8;color:#eadcff}
 #lab{position:absolute;inset:0;z-index:30;background:#161824;display:flex;flex-direction:column;color:#c9cee0;font-size:13px;overflow:hidden}
 #lab.hidden{display:none}
 #lab .hd{flex:none;display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #2a2f44;min-height:52px}
@@ -196,7 +193,7 @@
   }
   function leave() { if (running) pauseJob(); P.classList.add('hidden'); $('#select').classList.remove('hidden'); }
   function open() { if (window.leaveLab) window.leaveLab(); $('#select').classList.add('hidden'); P.classList.remove('hidden'); view = S.run ? 'run' : 'home'; render(); }
-  const ent = document.createElement('button'); ent.id = 'labEnter'; ent.className = 'rpload'; ent.type = 'button'; ent.textContent = '🧬 진화 연구소';
-  const after = $('#escEnter') || $('#rpLoad'); after.after(ent); ent.onclick = open;
+  const ent = document.createElement('button'); ent.id = 'labEnter'; ent.type = 'button'; ent.innerHTML = '<span class="ic">🧬</span><span class="lb">진화 연구소</span>';
+  $('#select').appendChild(ent); ent.onclick = open;
   window.LAB_UI = { open, leave, state: () => S, view: () => view, go };
 })();
