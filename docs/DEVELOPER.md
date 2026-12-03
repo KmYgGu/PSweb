@@ -1274,3 +1274,8 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - 실제 버튼이 보이고 카드가 가리지 않으면 하이라이트(`#lbNew`, `#lbSaves`, `#lbRank`). 가리면 카드만. 작은 그림: 같은 캐릭터 VS, 미니 버튼, 들쭉날쭉 그래프, 1·2·3 단상.
 - 포인트·랭킹 화면에는 한 줄 안내(`.hint`)도 둠.
 
+### t364u: 스테이지 선택 AI 모드 설명·미지원 맵 비활성
+- 말풍선 `AI_TIP` (`js/main.js`): 켜면 = 움직임+기술 타이밍, 피하기·회피기·방어기, 후속(미스틱 볼 예), 비켜서기, 기믹 조심, 혼란, 진화 연구소 한 줄. 끄면 = 직선·벽 튕김(그대로). 참고 = 탈출맵 + `AIMODE.SKIP`(soccer, basket, baseball, dodge, race, bey, snake) 공식 이름, 직접 플레이면 상대만 AI. 예전 "스킬은 자동" 문구는 뺌.
+- AI 켜면 `#stageSel.aion`: SKIP 카드(`.scard.aino`)는 회색, `AI 모드 미지원` 표시, 클릭해도 시작하지 않고 짧은 안내(`#sAimsg`). 끄면 다시 모두 선택 가능.
+- 무작위는 `aiPlayIds()`만 고름. `startBattle`에서 리플레이가 아닌데 `hooks.aiMode`이고 SKIP 맵이면 `stageId='arena'`로 바꿈(다시 하기·다른 진입로 대비). AI를 켜는 순간 남아 있던 `stageId`도 같으면 아레나로. 리플레이는 기록 그대로 재생.
+

@@ -201,13 +201,33 @@
     `<div class="tiprow${focusMode ? ' cur' : ''}"><span class="k">켜면:</span> ${FOCUS_TIP.on}</div>` +
     `<div class="tiprow${!focusMode ? ' cur' : ''}"><span class="k">끄면:</span> ${FOCUS_TIP.off}</div>`);
   refreshFocus();
-  // ---------- AI 모드 (스테이지 선택 화면, js/aimode.js). 양쪽 캐릭터가 점수가 높은 방향으로 이동 (공격·스킬은 자동 그대로). 기본 끄기, 기억. 탈출맵·특수 규칙 스테이지는 적용 안 됨 ----------
+  let stageId = 'arena';
+  // ---------- AI 모드 (스테이지 선택 화면, js/aimode.js). 움직임·기술 타이밍·회피기·후속·비켜서기·기믹 조심. 기본 끄기, 기억. 탈출맵·AIMODE.SKIP 스테이지는 적용 안 됨 ----------
   let aiMode = false; try { if (localStorage.getItem('psAiMode') === '1') aiMode = true; } catch (e) {}
-  const AI_TIP = { on: '컴퓨터가 캐릭터를 직접 움직입니다. 1초에 8번, 0.4초 앞을 내다보고 상대 공격을 피하고 내 공격이 빨리 들어가는 쪽으로만 움직여요 (공격·스킬은 지금처럼 자동).', off: '기존처럼 직선으로 달리다 벽에 튕기는 이동.', note: '탈출맵·축구장·농구장·야구장·피구장·레이스·팽이·뱀꼬리에서는 적용되지 않아요. 직접 플레이를 켜면 상대만 AI 모드로 움직여요.' };
+  const AI_TIP = {
+    on: '컴퓨터가 움직임과 기술을 쓸 타이밍을 골라요. 상대 공격을 피하고 회피기·방어기도 쓰며, 기술이 맞으면 이어지는 후속 동작(예: 미스틱 볼로 벽에 부딪히기)을 해요. 대치할 때는 옆으로 비켜 서고, 스테이지 기믹도 조심해요. 혼란에 걸리면 마음대로 움직이지 못해요. 진화 연구소에서 AI 성격을 키울 수도 있어요.',
+    off: '기존처럼 직선으로 달리다 벽에 튕기는 이동.',
+    note: '탈출맵과 축구장·농구장·야구장·피구대전·레이싱 코스·팽이 경기장·뱀꼬리 맵에서는 적용되지 않아요. 직접 플레이를 켜면 상대만 AI 모드로 움직여요.'
+  };
+  const aiBlocked = id => !!(window.AIMODE && AIMODE.SKIP.has(id)); // soccer, basket, baseball, dodge, race, bey, snake
+  const aiPlayIds = () => Object.keys(STAGE_DEFS).filter(id => !aiBlocked(id));
+  let aimsgT = 0;
+  function stageAiMsg(t) {
+    let m = $('#sAimsg'); if (!m) { m = document.createElement('div'); m.id = 'sAimsg'; const g = $('#sgrid'); if (g) g.parentNode.insertBefore(m, g); }
+    m.textContent = t || ''; m.style.display = t ? 'block' : 'none';
+    clearTimeout(aimsgT); if (t) aimsgT = setTimeout(() => { m.textContent = ''; m.style.display = 'none'; }, 2200);
+  }
+  function refreshStageAi() {
+    const sel = $('#stageSel'); if (sel) sel.classList.toggle('aion', !!aiMode);
+    document.querySelectorAll('#sgrid .scard.aino').forEach(el => el.setAttribute('aria-disabled', aiMode ? 'true' : 'false'));
+    if (aiMode && aiBlocked(stageId)) stageId = 'arena'; // 직전에 고른 미지원 맵이 남아 있으면 기본 아레나로 (다시 하기·재시작 대비)
+    if (!aiMode) stageAiMsg('');
+  }
   function refreshAi() {
     const sw = $('#aiSw'); if (!sw) return;
     sw.classList.toggle('on', aiMode); sw.setAttribute('aria-checked', aiMode ? 'true' : 'false');
     $('#aiSel').classList.toggle('on', aiMode);
+    refreshStageAi();
     if ($('#aiSel')._refreshModeTip) $('#aiSel')._refreshModeTip();
   }
   if ($('#aiSel') && window.AIMODE) {
@@ -254,7 +274,6 @@
   } else if ($('#directSel')) $('#directSel').classList.add('hidden');
   if (typeof Settings !== 'undefined' && $('#setOpen')) $('#setOpen').onclick = () => Settings.open();
   // ---------- 스테이지 선택 ----------
-  let stageId = 'arena';
   function openStages() {
     ModeTip.hide();
     screenFade(); $('#select').classList.add('hidden'); $('#stageSel').classList.remove('hidden');
@@ -265,15 +284,19 @@
     const items = [...Object.keys(STAGE_DEFS).map(id => ({ id, ...STAGE_DEFS[id] })), { id: STAGE_RANDOM, name: '무작위', desc: '스테이지를 무작위로 고릅니다.' }];
     for (const s of items) {
       const el = document.createElement('div'); el.className = 'scard'; el.dataset.id = s.id;
-      el.innerHTML = (s.id === STAGE_RANDOM ? '<div class="rnd">?</div>' : `<img src="${Render.thumb(s.id)}" alt="">`) + `<div class="n">${s.name}</div><div class="d">${s.desc || ''}</div>` + (DP && DP.EXCLUDE.has(s.id) ? '<div class="dpno">일반 시점</div>' : ''); // 직접 플레이 모드를 켜도 일반 시점인 스테이지 표시
+      const skip = s.id !== STAGE_RANDOM && aiBlocked(s.id);
+      if (skip) { el.classList.add('aino'); el.setAttribute('aria-disabled', 'false'); }
+      el.innerHTML = (s.id === STAGE_RANDOM ? '<div class="rnd">?</div>' : `<img src="${Render.thumb(s.id)}" alt="">`) + `<div class="n">${s.name}</div><div class="d">${s.desc || ''}</div>` + (DP && DP.EXCLUDE.has(s.id) ? '<div class="dpno">일반 시점</div>' : '') + (skip ? '<div class="ainoTag">AI 모드 미지원</div>' : ''); // 직접 플레이: 일반 시점 표시. AI 모드: SKIP 스테이지 비활성
       el.onclick = () => {
-        const ids = Object.keys(STAGE_DEFS);
+        if (aiMode && skip) { stageAiMsg('이 스테이지는 AI 모드에서 할 수 없어요. AI 모드를 끄면 고를 수 있어요.'); return; }
+        const ids = aiMode ? aiPlayIds() : Object.keys(STAGE_DEFS);
         stageId = s.id === STAGE_RANDOM ? ids[Math.floor(Math.random() * ids.length)] : s.id;
         $('#stageSel').classList.add('hidden'); labGenes = null; labOpt = null; startBattle();
       };
       g.appendChild(el);
     }
     $('#sback').onclick = () => { screenFade(-1); $('#stageSel').classList.add('hidden'); $('#select').classList.remove('hidden'); };
+    refreshStageAi();
   })();
 
   function choose(c) {
@@ -452,6 +475,7 @@
     if (LG && window.AIMODE) LG = [0, 1].map(i => LG[i] && LG[i].p ? { ...LG[i], p: AIMODE.GENE.normalize(LG[i].p) } : null); // 파일에서 온 값도 범위·총합 보정
     const LD = !!(LG && labOpt && labOpt.duel && !opt.replay); // 왕위 쟁탈전 조건: 서버(server/labworker.js)와 같게 A타입·경기 집중 끔
     hooks.mode = LD ? 'A' : battleMode; hooks.focusMode = LD ? false : focusMode; hooks.aiMode = (aiMode || !!LG) && !em && !opt.practice; if (LG) hooks.aiGenes = LG; // AI 모드: 탈출맵·연습에서는 끔 (유전자가 있는 판은 AI 모드 켬)
+    if (!opt.replay && hooks.aiMode && aiBlocked(stageId)) stageId = 'arena'; // 카드·무작위·다시 하기로 SKIP 맵이 들어오면 아레나로. 리플레이는 기록 그대로
     const PA = opt.practice ? [pick[0] || CHARACTERS[0], pick[1] && pick[1] !== pick[0] ? pick[1] : CHARACTERS.find(c => c !== (pick[0] || CHARACTERS[0]))] : pick, SID = opt.practice ? 'arena' : stageId; // 연습(자이로 시험장): 기본 아레나
     seeded(() => { battle = new Battle(PA[0], PA[1], hooks, SID); if (em) ESCAPE.apply(battle, em); if (opt.practice) battle.noCombat = true; });
     const dpGo = (opt.practice || (!opt.replay && directMode)) && DP && DP.supported(battle); // 직접 플레이 (실전만, 리플레이·동영상은 일반 시점)

@@ -372,6 +372,12 @@ img { image-rendering: pixelated; }
 .scard { position: relative; }
 .scard .dpno { display: none; position: absolute; top: 9px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 4px; background: rgba(14,15,24,.85); border: 1px solid #ffd66b; color: #ffd66b; font-size: 10px; white-space: nowrap; pointer-events: none; }
 #stageSel.dpon .scard .dpno { display: block; }
+#sAimsg { display: none; width: 100%; text-align: center; color: #ffe08a; font-size: 12px; line-height: 1.4; margin: 0 0 6px; word-break: keep-all; }
+.scard .ainoTag { display: none; position: absolute; top: 9px; left: 50%; transform: translateX(-50%); padding: 2px 5px; border-radius: 4px; background: rgba(14,15,24,.9); border: 1px solid #8a90a8; color: #e8ebf4; font-size: 9px; font-weight: bold; white-space: nowrap; pointer-events: none; }
+#stageSel.aion .scard.aino { opacity: .42; filter: grayscale(1); cursor: default; }
+#stageSel.aion .scard.aino:hover { transform: none; border-color: #34394f; }
+#stageSel.aion .scard.aino .ainoTag { display: block; }
+#stageSel.aion .scard.aino .dpno { display: none; }
 #stageSel > .modesel + .modesel { margin-top: -4px; }
 .dpPop { position: absolute; inset: 0; z-index: 12; background: rgba(10,11,18,.6); display: flex; align-items: center; justify-content: center; }
 .dpPop .dpbox { width: 270px; padding: 16px 14px; border-radius: 10px; background: #262a3c; border: 3px solid #ffd75e; text-align: center; color: #eef0f6; }
