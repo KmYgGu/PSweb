@@ -205,9 +205,8 @@
   // ---------- AI 모드 (스테이지 선택 화면, js/aimode.js). 움직임·기술 타이밍·회피기·후속·비켜서기·기믹 조심. 기본 끄기, 기억. 탈출맵·AIMODE.SKIP 스테이지는 적용 안 됨 ----------
   let aiMode = false; try { if (localStorage.getItem('psAiMode') === '1') aiMode = true; } catch (e) {}
   const AI_TIP = {
-    on: '컴퓨터가 움직임과 기술을 쓸 타이밍을 골라요. 상대 공격을 피하고 회피기·방어기도 쓰며, 기술이 맞으면 이어지는 후속 동작(예: 미스틱 볼로 벽에 부딪히기)을 해요. 대치할 때는 옆으로 비켜 서고, 스테이지 기믹도 조심해요. 혼란에 걸리면 마음대로 움직이지 못해요. 진화 연구소에서 AI 성격을 키울 수도 있어요.',
-    off: '기존처럼 직선으로 달리다 벽에 튕기는 이동.',
-    note: '탈출맵과 축구장·농구장·야구장·피구대전·레이싱 코스·팽이 경기장·뱀꼬리 맵에서는 적용되지 않아요. 직접 플레이를 켜면 상대만 AI 모드로 움직여요.'
+    on: '컴퓨터가 움직임과 기술을 쓸 타이밍을 골라요.',
+    off: '기존처럼 직선으로 달리다 벽에 튕기는 이동.'
   };
   const aiBlocked = id => !!(window.AIMODE && AIMODE.SKIP.has(id)); // soccer, basket, baseball, dodge, race, bey, snake
   const aiPlayIds = () => Object.keys(STAGE_DEFS).filter(id => !aiBlocked(id));
@@ -234,8 +233,7 @@
     $('#aiSel').addEventListener('click', () => { aiMode = !aiMode; try { localStorage.setItem('psAiMode', aiMode ? '1' : '0'); } catch (err) {} refreshAi(); });
     ModeTip.bind($('#aiSel'), () =>
       `<div class="tiprow${aiMode ? ' cur' : ''}"><span class="k">켜면:</span> ${AI_TIP.on}</div>` +
-      `<div class="tiprow${!aiMode ? ' cur' : ''}"><span class="k">끄면:</span> ${AI_TIP.off}</div>` +
-      `<div class="tiprow"><span class="k">참고:</span> ${AI_TIP.note}</div>`);
+      `<div class="tiprow${!aiMode ? ' cur' : ''}"><span class="k">끄면:</span> ${AI_TIP.off}</div>`);
     refreshAi();
   } else if ($('#aiSel')) { $('#aiSel').classList.add('hidden'); aiMode = false; }
   // ---------- 직접 플레이 모드 (스테이지 선택 화면, js/direct.js). 내 캐릭터 = P1(블루). 농구장·야구장·탈출맵은 일반 시점. 기본 끄기, 기억 ----------

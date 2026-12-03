@@ -1279,3 +1279,6 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - AI 켜면 `#stageSel.aion`: SKIP 카드(`.scard.aino`)는 회색, `AI 모드 미지원` 표시, 클릭해도 시작하지 않고 짧은 안내(`#sAimsg`). 끄면 다시 모두 선택 가능.
 - 무작위는 `aiPlayIds()`만 고름. `startBattle`에서 리플레이가 아닌데 `hooks.aiMode`이고 SKIP 맵이면 `stageId='arena'`로 바꿈(다시 하기·다른 진입로 대비). AI를 켜는 순간 남아 있던 `stageId`도 같으면 아레나로. 리플레이는 기록 그대로 재생.
 
+### t365u: AI 모드 말풍선 짧게
+- `AI_TIP.on`은 '컴퓨터가 움직임과 기술을 쓸 타이밍을 골라요.' 한 줄. `끄면`은 그대로. `참고` 줄은 없앰.
+
