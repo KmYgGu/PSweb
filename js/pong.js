@@ -129,7 +129,7 @@
         if (B.pass.has(u)) { if (d >= R) B.pass.delete(u); continue; }
         if (d >= R) continue;
         if (isP(u) && B.mode === 'rest') { const dd = dir4(B.x - u.x, B.y - u.y), mv = Math.cos(u.dir) * dd[0] + Math.sin(u.dir) * dd[1];
-          if (mv > 0.2 && (tryKick(b, u, B, dd) || tryGlove(b, u, B, dd))) continue; }
+          if (mv > 0.2 && !(b.aiMode && window.AIMODE && AIMODE.pongHold && AIMODE.pongHold(b, u, dd)) && (tryKick(b, u, B, dd) || tryGlove(b, u, B, dd))) continue; } // AI 모드: 상대 쪽으로 찰 때만
         let nx, ny, pen;
         if (d > 0.001) { nx = dx / d; ny = dy / d; pen = R - d; } else { const o = [[ux - (B.x - H), -1, 0], [B.x + H - ux, 1, 0], [uy - (B.y - H), 0, -1], [B.y + H - uy, 0, 1]].sort((a, c) => a[0] - c[0]); [pen, nx, ny] = [o[0][0] + R, o[0][1], o[0][2]]; }
         u.x += nx * pen; u.y += ny * pen; const p = b.clampPos(u.x, u.y, u.pad, u); u.x = p.x; u.y = p.y;

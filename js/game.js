@@ -493,6 +493,7 @@ class Battle {
       if (!this.canPay(u, slot)) continue;
       let ok; try { ok = slot.canUse ? slot.canUse(u, e, d, this) : sk.canUse(u, e, d, this); } catch (err) { console.warn('skill canUse error', slot.id, err); u.skillT[i] = 9999; continue; } // 오류난 스킬은 끄고 계속 (게임 멈춤 방지)
       if (!ok) continue;
+      if (this.aiMode && window.AIMODE && AIMODE.gate && AIMODE.active(this, u) && !AIMODE.gate(this, u, e, slot, i)) continue; // AI 모드: 기술별 사용 기준이 낮으면 잠깐 미룸
       u.skillT[i] = slot.cd; if (this.modeB && B_MODE.skillCd && u.st.range < MELEE_RANGE) u.skillT[i] *= bMeleeCdK(u);
       this.pay(u, slot); charSfx(u, slot.id); // 스킬 시전 효과음
       const vl = sk.say ? sk.say(u, e, this, slot) : this.line(u, 'skill', slot.name); // sk.say: 동적 대사 (예: '기를 낮추거라 <상대>!')
