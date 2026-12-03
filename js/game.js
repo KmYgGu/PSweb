@@ -499,7 +499,8 @@ class Battle {
       this.hooks.onSkill && this.hooks.onSkill(u, slot.name, vl);
       if (vl) this.bubble(u, vl);
       if (this.emit('skill', u, slot, e)) { this.text(u.x, u.y - 60, '무효!', '#c8c0ff', 11); break; } // 함정 등으로 무효
-      try { sk.use(u, e, this, slot); } catch (err) { console.warn('skill use error', slot.id, err); u.skillT[i] = 9999; u.action = null; }
+      if (this.aiMode) u.aiCast = { slot, t: this.time }; // AI 모드: 상대가 방금 쓴 스킬 (시전 후 반응용)
+      this._curSk = slot; try { sk.use(u, e, this, slot); } catch (err) { console.warn('skill use error', slot.id, err); u.skillT[i] = 9999; u.action = null; } this._curSk = null;
       break;
     }
     if (u.action) return;
@@ -1423,9 +1424,9 @@ class Battle {
     e.dur = Math.max(e.dur, Math.min(e.t + 0.75, 2.2));
     return e;
   }
-  telegraphLine(x1, y1, x2, y2, w, dur, color) { this.tele.push({ type: 'line', x1, y1, x2, y2, w, dur, color, t: 0, team: this._curU ? this._curU.team : null }); }
-  telegraphCircle(x, y, r, dur, color) { this.tele.push({ type: 'circle', x, y, r, dur, color, t: 0, team: this._curU ? this._curU.team : null }); }
-  telegraphFan(x, y, a, spread, len, dur, color) { this.tele.push({ type: 'fan', x, y, a, spread, len, dur, color, t: 0, team: this._curU ? this._curU.team : null }); }
+  telegraphLine(x1, y1, x2, y2, w, dur, color) { this.tele.push({ type: 'line', x1, y1, x2, y2, w, dur, color, t: 0, team: this._curU ? this._curU.team : null, src: this._curU || null, sk: this._curSk || null }); }
+  telegraphCircle(x, y, r, dur, color) { this.tele.push({ type: 'circle', x, y, r, dur, color, t: 0, team: this._curU ? this._curU.team : null, src: this._curU || null, sk: this._curSk || null }); }
+  telegraphFan(x, y, a, spread, len, dur, color) { this.tele.push({ type: 'fan', x, y, a, spread, len, dur, color, t: 0, team: this._curU ? this._curU.team : null, src: this._curU || null, sk: this._curSk || null }); }
   slashFx(x, y, dir, color, s) { this.fx.push({ type: 'slash', x, y, dir, color, s, t: 0, dur: 0.18 }); }
   ring(x, y, r0, r1, dur, color) { this.fx.push({ type: 'ring', x, y, r0, r1, color, t: 0, dur }); }
   pillar(x, y, color) { this.fx.push({ type: 'pillar', x, y, color, t: 0, dur: 1.0 }); for (let i = 0; i < 14; i++) this.spark(x + rand(-12, 12), y - rand(0, 30), color, -50); }

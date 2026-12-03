@@ -16,12 +16,21 @@
     steps: 4,      // 예측 단계 수 (hz / steps 초 간격)
     hitK: 1.0,     // 맞음: 예상 피해(내 최대 체력 %) × hitK 만큼 감점
     hitMin: 3,     // 맞음: 최소 감점 (피해가 아주 작아도)
-    tele: 8,       // 상대 예고 판정(원·선·부채꼴) 안에 있게 됨: 감점 (피해를 모르므로 고정)
+    tele: 8,       // 상대 예고 판정 안에 있게 됨: 감점 (어느 스킬인지 모를 때만. 알면 그 스킬의 피해 % + 행동불능 감점)
+    telePad: 8,    // 아는 스킬의 예고 판정: 실제 판정이 예고보다 이만큼 넓다고 봄(px)
+    ccK: 6,        // 행동불능(기절·빙결 등) 1초당 감점 (피해와 별도)
+    wallHit: 4,    // 넉백·벽꿍 스킬에 맞을 때 뒤가 벽이면: 추가 감점
+    castWin: 0.6,  // 예고 없는 근접 스킬: 시전 후 이 시간(초) 동안 시전자 주변을 위험 지역으로 봄
+    prep: 6,       // [1순위] 쓸 준비가 된 내 스킬이 맞기 좋은 자리: 최대 가점 (스킬 위력에 따라 0.5~2배)
+    prepT: 1.0,    // [1순위] 쿨타임이 이 시간(초) 이하로 남으면 준비 이동 시작
+    prepC: 0.5,    // [1순위] 스킬 거리 안에서 '가장 좋은 거리'에서 벗어난 만큼 깎는 비율
+    prepWall: 3,   // [1순위] 돌진·넉백 스킬: 상대 뒤에 벽이 오는 각도: 가점
+    tier: 1.0,     // [1순위] 1순위 점수가 최고점과 이만큼 이내인 후보들 중에서 나머지(2순위 회피 등) 점수로 고름
     dash: 10,      // 돌진하는 상대와 부딪힘: 최소 감점
     dodge: 4,      // 제자리면 맞는데 이 이동은 피함: 추가 점수
     dealK: 1.0,    // 내 평타·몸 충돌이 들어감: 상대 최대 체력 % × dealK 가점 (빨리 들어갈수록 많이)
     early: 0.4,    // 늦게 들어가면 깎는 비율 (마지막 단계 = 1 − early)
-    skill: 3,      // 쓸 수 있는 스킬이 있고 상대가 스킬 거리 안: 가점
+    skill: 3,      // 쓸 수 있는 스킬(거리 조건을 못 읽은 스킬만)이 있고 상대가 스킬 거리 안: 가점
     approach: 4,   // 근접 캐릭터: 상대에게 다가간 만큼 (최고 속도로 hz 초 = 1). 경로 거리 기준(장애물 돌아감)
     band: 4,       // 원거리 캐릭터: 사격 자리(사선이 트이고 알맞은 거리)에 가까울수록 가점. 사선이 막히면 트이는 쪽으로 경로 거리 접근
     move: 0.15,    // 움직이는 후보 기본 가점 (위협·이득이 다 같을 때 가만히 있지 않게)
@@ -67,6 +76,44 @@
     return false;
   }
 
+
+
+  // ---------- 스킬 지식 표: 캐릭터 코드에서 자동 추출 + 수동 보정 ----------
+  //  lo/hi: 사용 거리(canUse 의 d > N / d < N), dmg: 공격력 배수(slot.mult 또는 use 안 'atk * N' 최댓값), hits, cc: 행동불능 초,
+  //  selfR: 자기 중심 원 범위, fan: {len, spread}, line: 선 예고, dash: 돌진, wall: 넉백·벽꿍, sure: 필중(회피 계산 제외), zone: 예고 없는 근접기
+  const MAN = { // 수동 보정 (코드를 읽고 확인한 값)
+    dashSlash: { sure: true },                 // b.chase: 상대를 따라감
+    shadowStrike: { sure: true, zone: false }, // 상대 등 뒤로 순간이동
+    holyLight: { sure: true, dmg: 1.0 },       // 상대 위치에 번개
+    fireball: { r: 58 },                       // 예고 r 58, 판정 r+8
+    groundSlam: { selfR: 92 },                 // 예고 85, 판정 92
+    lanceCharge: { dash: true },
+    arrowVolley: { fan: { len: 210, spread: 0.6 }, dmg: 0.85, hits: 5 },
+    garroteBurst: { sure: true },
+  };
+  const CC_ST = new Set(); try { for (const k in STATUS_DEFS) { const d = STATUS_DEFS[k]; if (d && (d.blocksAct || d.blocksMove)) CC_ST.add(k); } } catch (_) {}
+  const KBC = new WeakMap(), SK = () => (typeof SKILLS !== 'undefined' ? SKILLS : {});
+  function kb(slot) {
+    let K = KBC.get(slot); if (K) return K;
+    const sk = SK()[slot.id] || {}, cu = String(slot.canUse || sk.canUse || ''), src = String(sk.use || '');
+    const lo = [...cu.matchAll(/\bd\s*>=?\s*(\d+)/g)].map(m => +m[1]), hi = [...cu.matchAll(/\bd\s*<=?\s*(\d+)/g)].map(m => +m[1]);
+    const dm = [...src.matchAll(/atk\s*\*\s*\(?\s*(?:[A-Za-z.]+\s*\|\|\s*)?([\d.]+)/g)].map(m => +m[1]);
+    let cc = (slot.stun || 0) + (slot.wallStun || 0) * 0.5;
+    for (const a of slot.applies || []) if (CC_ST.has(a.status)) cc += (a.duration || 1) * (a.chance == null ? 1 : a.chance);
+    const sm = src.match(/telegraphCircle\(\s*u\.x\s*,\s*u\.y\s*,\s*(\d+)/), fm = src.match(/telegraphFan\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*,\s*(\d+)/);
+    const anyTele = /telegraph(Circle|Line|Fan)/.test(src);
+    K = { id: slot.id, lo: lo.length ? Math.max(...lo) : 0, hi: hi.length ? Math.min(...hi) : null, dmg: slot.mult || (dm.length ? Math.max(...dm) : 0), hits: slot.hits || 1, cc,
+      selfR: sm ? +sm[1] + 7 : (slot.r || slot.R || slot.kr) && !anyTele && /u\.x/.test(src) ? (slot.r || slot.R || slot.kr) : 0,
+      fan: fm ? { spread: +fm[1], len: +fm[2] } : null, line: /telegraphLine/.test(src), dash: /b\.(dash|chase)\(/.test(src),
+      wall: !!(slot.wallMult || slot.wallStun || slot.push || slot.kr || /knock|push\(/.test(src)), sure: /b\.chase\(/.test(src) && !anyTele, tele: anyTele };
+    Object.assign(K, MAN[slot.id] || {});
+    K.zone = K.zone ?? (!K.tele && !K.sure && K.hi != null && K.hi <= 130 && K.dmg > 0 && !/shoot\(/.test(src));
+    K.known = K.hi != null || K.tele || K.dmg > 0; KBC.set(slot, K); return K;
+  }
+  // 아는 스킬에 맞을 때 감점 = 피해(내 최대 체력 %) + 행동불능 초 × ccK
+  const kHurt = (K, f, u) => Math.max(W.hitMin, pct(K.dmg * f.st.atk * K.hits, u) * W.hitK) + K.cc * W.ccK;
+  // (x,y) 뒤(시전자 반대쪽)가 가까이 벽인가
+  const wallBehind = (b, u, x, y, ox, oy, L) => { const d = Math.hypot(x - ox, y - oy) || 1, bx = x + (x - ox) / d * L, by = y + (y - oy) / d * L, q = b.clampPos(bx, by, u.pad, u); return Math.hypot(q.x - bx, q.y - by) > 4 || !!b.blockAt(bx, by - 4, 6); };
 
   // ---------- 길찾기: 장애물 격자(blockAt 표본) + 상대 위치에서 퍼지는 경로 거리 ----------
   function getGrid(b, u) {
@@ -114,8 +161,12 @@
         const px = p.x + vx * t, py = p.y + vy * t, R = (p.r || (p.pierce ? 18 : 12)) + (p.r ? u.pad * 0.6 : 0) + 3;
         if (Math.hypot(x - px, y - 18 - z - py) < R) { hitP.add(p); hurt += Math.max(W.hitMin, pct(p.dmg || 0, u) * W.hitK); } }
       // 2) 상대 예고 판정 (끝나는 순간 그 안에 있으면)
-      for (const T of b.tele) { if (T.team === u.team || hitT.has(T)) continue; const left = T.dur - T.t; if (left < t - dt || left > t) continue;
-        if (inTele(T, x, y, u.pad)) { hitT.add(T); hurt += W.tele; } }
+      for (const T of b.tele) { if (T.team === u.team || hitT.has(T)) continue; const K = T.sk && T.src ? kb(T.sk) : null; if (K && K.sure) continue;
+        const left = T.dur - T.t, tail = K && K.dash && T.type === 'line' ? 0.3 : 0; if (left + tail < t - dt || left > t) continue; // 돌진 예고: 예고가 끝난 뒤 돌진하는 동안도 위험
+        if (inTele(T, x, y, u.pad + (K ? W.telePad : 0))) { hitT.add(T); hurt += K ? kHurt(K, T.src, u) + (K.wall && wallBehind(b, u, x, y, T.src.x, T.src.y, 60) ? W.wallHit : 0) : W.tele; } }
+      // 2-2) 예고 없는 근접 스킬: 시전 직후 시전자 주변 (여러 번 때리면 안에 머문 단계 수만큼)
+      for (let i = 0; i < foes.length; i++) { const f = foes[i], C = f.aiCast; if (!C || b.time - C.t > W.castWin) continue; const K = kb(C.slot); if (!K.zone) continue;
+        const fp = paths[i][k - 1], R = (K.selfR || K.hi) + u.pad + 6; if (Math.hypot(x - fp.x, y - fp.y) < R && (K.hits > 1 || !hitF.has('z' + i))) { hitF.add('z' + i); hurt += kHurt(K, f, u) / (K.hits > 1 ? N : 1) + (K.wall && wallBehind(b, u, x, y, fp.x, fp.y, 60) ? W.wallHit / N : 0); } }
       // 3) 상대 근접 평타·돌진·몸 충돌
       for (let i = 0; i < foes.length; i++) { const f = foes[i], fp = paths[i][k - 1], d = Math.hypot(x - fp.x, y - fp.y), body = 15 * (u.size + f.size) + 2;
         if (f.airborne || f.hidden) continue;
@@ -131,6 +182,14 @@
     if (los) gain += dealG; // 벽 너머로는 못 때림
     const wd = walkDist(ctx.G, x, y, ep.x, ep.y, los);
     if (ctx.skillReady && los && dEnd <= ctx.skillR) gain += W.skill;
+    // [1순위] 곧 쓸 내 스킬이 맞기 좋은 자리
+    let p1 = ctx.prep.length ? -Infinity : 0;
+    for (const P of ctx.prep) { const K = P.K, d = los ? dEnd : wd; let f;
+      if (!los && (K.line || K.dash || K.fan || u.st.range >= MELEE)) f = -Math.min(1, Math.max(20, wd - K.hi) / 120); // 사선 막힘
+      else if (d >= K.lo && d <= K.hi) { const mid = K.selfR ? Math.min(K.hi, K.selfR * 0.5) : K.fan ? Math.max(K.lo, Math.min(K.hi, K.fan.len * 0.5)) : (K.lo + K.hi) / 2;
+        f = 1 - W.prepC * Math.min(1, Math.abs(d - mid) / Math.max(20, (K.hi - K.lo) / 2)); if (K.wall && (K.dash || K.line) && wallBehind(b, e, ep.x, ep.y, x, y, 70)) f += W.prepWall / W.prep; }
+      else f = -Math.min(1, (d < K.lo ? K.lo - d : d - K.hi) / 120);
+      p1 = Math.max(p1, W.prep * P.w * f); }
     if (u.st.range < MELEE) { if (ctx.wd0 > u.reach) gain += W.approach * Math.max(-1, Math.min(1, (ctx.wd0 - wd) / Math.max(1, sp * W.hz))); }
     else if (!los) gain += W.band * Math.max(-1, Math.min(1, (ctx.wd0 - wd) / Math.max(1, sp * W.hz))); // 사선이 막힘: 트일 때까지 경로로 접근
     else gain += W.band * Math.max(0, 1 - Math.abs(dEnd - ctx.ideal) / 120); // 사선 트임: 알맞은 사격 거리에 가까울수록
@@ -139,7 +198,7 @@
     if (th != null && (blocked >= 2 || moved < sp * W.hz * 0.4)) pos -= W.wall;
     const P = b.play || AR, nL = x - P.x < W.margin + u.pad + 14, nR = P.x + P.w - x < W.margin + u.pad + 14, nT = y - P.y < W.margin + u.pad + 26, nB = P.y + P.h - y < W.margin + u.pad + 8;
     const nh = (nL || nR ? 1 : 0) + (nT || nB ? 1 : 0); if (nh === 2) pos -= W.corner; else if (nh === 1) pos -= W.edge;
-    return { s: gain - hurt + pos, hurt };
+    return { s: gain - hurt + pos, hurt, p1 };
   }
 
   // 판단 + 이동 방향 적용. 반환 true = 이번 스텝은 제자리
@@ -155,12 +214,17 @@
     if (!foes.length || !e || e.dead) { A.k = 0; return; }
     let ei = foes.indexOf(e); if (ei < 0) { foes.push(e); ei = foes.length - 1; }
     const paths = foes.map(f => foePath(b, f, N, dt));
-    const skillReady = u.skills.some((s, i) => u.skillT[i] <= 0 && !s.hidden);
+    const prep = [];
+    for (let i = 0; i < u.skills.length; i++) { const sl = u.skills[i]; if (sl.hidden || u.skillT[i] > W.prepT) continue; const K = kb(sl); if (K.hi == null || K.dmg <= 0 || K.sure) continue;
+      prep.push({ K, w: Math.max(0.5, Math.min(2, (pct(K.dmg * u.st.atk * K.hits, e) + K.cc * 5) / 20)) }); }
+    const skillReady = u.skills.some((s, i) => u.skillT[i] <= 0 && !s.hidden && kb(s).hi == null);
     const G = distField(getGrid(b, u), e.x, e.y), los0 = losClear(b, u, u.x, u.y, e.x, e.y);
-    const ctx = { ei, G, wd0: walkDist(G, u.x, u.y, e.x, e.y, los0), ideal: Math.max(e.reach + 40, Math.min(u.st.range * 0.75, u.st.range - 20)), skillReady, skillR: u.st.range < MELEE ? u.reach + 60 : u.st.range + 30 };
+    const ctx = { ei, G, wd0: walkDist(G, u.x, u.y, e.x, e.y, los0), ideal: Math.max(e.reach + 40, Math.min(u.st.range * 0.75, u.st.range - 20)), prep, skillReady, skillR: u.st.range < MELEE ? u.reach + 60 : u.st.range + 30 };
     while (A.rev.length && A.rev[0] < b.time - 1) A.rev.shift();
     const res = DIRS.map(th => score(b, u, e, foes, paths, th, ctx)), stayHurt = res[0].hurt;
-    let best = 0, bs = -Infinity;
+    let best = 0, bs = -Infinity, p1max = -Infinity;
+    for (const r of res) if (r.p1 > p1max) p1max = r.p1;
+    let free = 0, fs = -Infinity; // 1순위가 없었다면 고를 후보 (통계용)
     for (let k = 0; k < DIRS.length; k++) {
       let s = res[k].s;
       if (k > 0) {
@@ -168,11 +232,14 @@
         if (stayHurt > 0 && res[k].hurt === 0) s += W.dodge;
         if (A.last > 0 && k !== A.last) { s -= W.turn; if (angDiff(DIRS[k], DIRS[A.last]) > 1.75) s -= W.reverse + W.osc * A.rev.length; }
       }
+      if (s > fs + 1e-9) { fs = s; free = k; }
+      if (res[k].p1 < p1max - W.tier) continue; // 1순위(내 스킬 준비)에서 밀리는 후보는 제외
       if (s > bs + 1e-9) { bs = s; best = k; }
     }
+    if (best !== free) b.stats.aiPrep = (b.stats.aiPrep || 0) + 1;
     if (best > 0 && A.last > 0 && angDiff(DIRS[best], DIRS[A.last]) > 1.75) A.rev.push(b.time);
     if (stayHurt > 0 && best > 0 && res[best].hurt === 0) b.stats.aiDodge = (b.stats.aiDodge || 0) + 1;
     A.k = best; if (best > 0) A.last = best; A.score = bs;
   }
-  window.AIMODE = { W, SKIP, active, steer };
+  window.AIMODE = { W, SKIP, active, steer, kb }; // kb: 스킬 지식 표 (확인용)
 })();
