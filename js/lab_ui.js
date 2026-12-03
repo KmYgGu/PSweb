@@ -55,7 +55,7 @@
 
   // ---------- 상태 ----------
   const GENS = [10, 50, 100, 300, 1000], LS_SPD = 'psLabSpd';
-  let view = 'home', S = { char: null, p: G.defaults(), base: G.defaults(), gens: 100, opp: null, name: '', author: load('psLabAuthor', ''), run: null, result: null, detail: null, srcId: null, msg: '' };
+  let view = 'home', S = { char: null, p: G.defaults(), base: G.defaults(), gens: 100, opp: null, map: 'arena', name: '', author: load('psLabAuthor', ''), run: null, result: null, detail: null, srcId: null, msg: '' };
   let POOL = undefined, wMode = '', mainCtl = null, resumeOnShow = false, running = false, wantResult = false, lastUpd = 0, lastGraph = 0, lastSave = 0;
   const saves = () => load(LS_SAVES, []);
   const ver = () => window.APP_VERSION || '';
@@ -138,6 +138,10 @@
   const portrait = id => { try { return Sprites.get(chr(id)).portrait; } catch (e) { return ''; } };
   const bars = (p, base) => IT.map(it => { const d = base ? p[it.id] - base[it.id] : 0; return `<div class="it"><div class="nm"><b>${it.name}</b><div class="bar"><i style="width:${p[it.id] / G.MAX * 100}%"></i></div></div><div class="v${d ? ' d' : ''}">${p[it.id]}</div><div class="muted" style="width:34px;text-align:right">${d > 0 ? '+' + d : d < 0 ? d : ''}</div></div>`; }).join('');
   const oppSel = () => `<div><div class="muted" style="margin-bottom:4px">상대 (기본 AI로 움직여요)</div><select id="lbOpp">${CHARACTERS.map(c => `<option value="${c.id}"${c.id === (S.opp || S.char || (S.detail && S.detail.gene.char)) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>`;
+  const mapSel = () => `<div><div class="muted" style="margin-bottom:4px">시험 맵</div><select id="lbMap">${LAB.MAPS.map(id => `<option value="${id}"${id === (S.map || 'arena') ? ' selected' : ''}>${esc(LAB.mapName(id))}</option>`).join('')}</select></div>`;
+  const bindMap = () => { const e = $('#lbOpp'); if (e) e.onchange = ev => { S.opp = ev.target.value; }; const m = $('#lbMap'); if (m) m.onchange = ev => { S.map = ev.target.value; }; };
+  const mapsNote = (st) => { const mv = st && st.mapVer, multi = (mv || 0) >= (LAB.MAP_VER || 1); if (!multi) return '<div class="muted">평가 맵: 기본 아레나 (옛 연구)</div>'; const env = st ? LAB.envOf(st.char, st.seed, st.gen, st.mapVer) : null, n = env ? env.maps.map(LAB.mapName) : []; return `<div class="muted">평가 맵: 여러 스테이지 순환${n.length ? ` · 지금 ${esc(n[0])} · ${esc(n[1])}` : ''}</div>`; };
+
   function graph(cv, hist, total) { // hist 는 LAB.histView(state) (최대 257점으로 합쳐진 기록), total = 누적 세대 수
     hist = hist || [];
     const x = cv.getContext('2d'), w = cv.width, h = cv.height; x.clearRect(0, 0, w, h); x.fillStyle = '#12141f'; x.fillRect(0, 0, w, h);
@@ -155,7 +159,8 @@
   const bindGens = () => P.querySelectorAll('#lbGens button').forEach(b => b.onclick = () => { S.gens = +b.dataset.g; P.querySelectorAll('#lbGens button').forEach(x => x.classList.toggle('go', x === b)); const e = $('#lbEst'); if (e) e.textContent = est(S.gens); });
   // 저장된 연구·완료한 결과에서 이어서 진화: 마지막 개체군·누적 세대·그래프에서 계속 (현재 캐릭터 버전에 맞춰 개체군 보정)
   function contRun(state, srcId, name) {
-    const st = LAB.upgradeState(state); S.srcId = srcId || null; S.char = st.char; S.name = name || S.name; S.run = { state: st, until: st.gen + S.gens, status: 'idle', prog: { done: 0, n: LAB.POP }, src: S.srcId, name: S.name };
+    const st = LAB.upgradeState(state); if (!st.mapVer) st.mapVer = LAB.MAP_VER; // 옛 저장을 이어서 진화하면 지금부터 여러 스테이지 순환 (진행 중 재개는 기존 mapVer 유지)
+    S.srcId = srcId || null; S.char = st.char; S.name = name || S.name; S.run = { state: st, until: st.gen + S.gens, status: 'idle', prog: { done: 0, n: LAB.POP }, src: S.srcId, name: S.name };
     save(LS_RUN, { state: st, until: S.run.until, name: S.name, src: S.srcId }); go('run'); startJob();
   }
   const contCard = (gens) => `<div class="card2" style="display:flex;flex-direction:column;gap:8px"><b style="color:#e2ccff">이어서 진화 · 지금까지 ${gens}세대</b>${gensUI(S.gens, true)}<button class="lb go big" id="lbCont">▶ 이어서 진화</button></div>`;
@@ -177,17 +182,17 @@
       const t = sum(S.p), ok = t === G.TOTAL, c = chr(S.char);
       P.innerHTML = hd(`${esc(c.name)} · 포인트 분배`) + `<div class="bd"><div class="sum ${ok ? 'ok' : 'no'}" id="lbSum">${ok ? '총합 40/40 · 준비 완료' : `총합 ${t}/40 · ${t > 40 ? t - 40 + '포인트 줄이세요' : 40 - t + '포인트 남았어요'}`}</div>
         ${IT.map(it => `<div class="it" data-k="${it.id}"><div class="nm"><b>${it.name}</b><span>${esc(it.desc)}</span><div class="bar"><i style="width:${S.p[it.id] / G.MAX * 100}%"></i></div></div><button class="lb pm" data-d="-1" ${S.p[it.id] <= G.MIN ? 'disabled' : ''}>−</button><div class="v${S.p[it.id] !== it.def ? ' d' : ''}">${S.p[it.id]}</div><button class="lb pm" data-d="1" ${S.p[it.id] >= G.MAX || t >= G.TOTAL ? 'disabled' : ''}>+</button></div>`).join('')}
-        ${gensUI(S.gens)}${oppSel()}<div class="msg">${esc(m)}</div></div>
+        ${gensUI(S.gens)}${oppSel()}${mapSel()}<div class="msg">${esc(m)}</div></div>
         <div class="ft"><button class="lb" id="lbReset">기본값</button><button class="lb" id="lbTest" ${ok ? '' : 'disabled'}>시험전</button><button class="lb go" id="lbEvo" ${ok ? '' : 'disabled'}>진화 시작</button></div>`;
       $('#lbBack').onclick = () => go('pick');
       P.querySelectorAll('.it[data-k]').forEach(row => row.querySelectorAll('.pm').forEach(b => b.onclick = () => { const k = row.dataset.k, d = +b.dataset.d, v = S.p[k] + d; if (v < G.MIN || v > G.MAX || (d > 0 && sum(S.p) >= G.TOTAL)) return; S.p[k] = v; render(); }));
-      $('#lbReset').onclick = () => { S.p = G.defaults(); render(); }; bindGens(); $('#lbOpp').onchange = e => { S.opp = e.target.value; };
-      $('#lbTest').onclick = () => playGene(LAB.makeGene(S.char, S.p), S.opp || S.char);
+      $('#lbReset').onclick = () => { S.p = G.defaults(); render(); }; bindGens(); bindMap();
+      $('#lbTest').onclick = () => playGene(LAB.makeGene(S.char, S.p), S.opp || S.char, S.map);
       $('#lbEvo').onclick = () => { S.base = Object.assign({}, S.p); const seed = (Math.random() * 4294967296) >>> 0; S.srcId = null; S.name = ''; S.run = { state: LAB.start(S.char, S.p, seed), until: S.gens, status: 'idle', prog: { done: 0, n: LAB.POP }, src: null, name: '' }; save(LS_RUN, { state: S.run.state, until: S.run.until }); go('run'); startJob(); };
     } else if (view === 'run') {
       const R = S.run; if (!R) return go('home'); const c = chr(R.state.char), N = R.until, g = R.state.gen;
       P.innerHTML = hd(`${esc(c.name)} · 진화 중`) + `<div class="bd"><div class="row" style="justify-content:space-between"><b style="font-size:16px;color:#e2ccff" id="lbGenTx"></b><span class="muted" id="lbState"></span></div><div class="pbar"><i id="lbBar"></i></div><div class="muted" id="lbSub"></div><div id="lbEta" style="font-size:13px;color:#ffe08a;min-height:18px"></div>
-        <canvas id="lbCv" width="320" height="170"></canvas><div class="muted">점수 = (내 체력% − 상대 체력%)×100, 이기면 +50. 한 세대 = 8개체 × 2판(최대 10초, 크게 기울면 일찍 끝). 상대·전투 시드는 2세대마다 바뀌어요.</div><div class="muted" id="lbMode"></div><div class="msg">${esc(m)}</div></div>
+        <canvas id="lbCv" width="320" height="170"></canvas><div id="lbMaps"></div><div class="muted">점수 = (내 체력% − 상대 체력%)×100, 이기면 +50. 한 세대 = 8개체 × 2판(최대 10초, 크게 기울면 일찍 끝). 상대·전투 시드·평가 맵은 2세대마다 바뀌어요.</div><div class="muted" id="lbMode"></div><div class="msg">${esc(m)}</div></div>
         <div class="ft"><button class="lb" id="lbPause"></button><button class="lb bad" id="lbStop">그만두고 결과 보기</button></div>`;
       $('#lbBack').onclick = () => { if (running) pauseJob(); go('home'); };
       $('#lbPause').onclick = () => { if (running) pauseJob(); else startJob(); };
@@ -195,11 +200,11 @@
     } else if (view === 'result') {
       const r = S.result, c = chr(r.gene.char);
       P.innerHTML = hd(`${esc(c.name)} · 연구 결과`) + `<div class="bd"><div class="card2"><b style="color:#ffe27a">${r.gens}세대 · 최종 1위 유전자</b>${r.fit != null ? `<span class="muted"> (점수 ${r.fit})</span>` : ''}<div class="muted" style="margin-top:2px">내가 나눈 배분에서 달라진 점이 오른쪽에 표시돼요.</div></div>
-        ${bars(r.gene.p, S.base)}<canvas id="lbCv" width="320" height="130"></canvas>${contCard(r.gens)}
-        <div><div class="muted" style="margin-bottom:4px">이름</div><input type="text" id="lbName" maxlength="20" value="${esc(S.name)}"></div><div><div class="muted" style="margin-bottom:4px">만든 사람</div><input type="text" id="lbAuthor" maxlength="12" value="${esc(S.author)}" placeholder="내 이름"></div>${oppSel()}<div class="msg">${esc(m)}</div></div>
+        ${bars(r.gene.p, S.base)}<canvas id="lbCv" width="320" height="130"></canvas>${mapsNote(r.state)}${contCard(r.gens)}
+        <div><div class="muted" style="margin-bottom:4px">이름</div><input type="text" id="lbName" maxlength="20" value="${esc(S.name)}"></div><div><div class="muted" style="margin-bottom:4px">만든 사람</div><input type="text" id="lbAuthor" maxlength="12" value="${esc(S.author)}" placeholder="내 이름"></div>${oppSel()}${mapSel()}<div class="msg">${esc(m)}</div></div>
         <div class="ft" style="flex-wrap:wrap">${S.srcId && saves().some(s => s.id === S.srcId) ? `<button class="lb ok" id="lbOver" style="flex-basis:30%">덮어쓰기</button><button class="lb ok" id="lbSave" style="flex-basis:30%">새로 저장</button><button class="lb go" id="lbPlay" style="flex-basis:30%">한 판</button>` : `<button class="lb ok" id="lbSave" style="flex-basis:40%">저장</button><button class="lb go" id="lbPlay" style="flex-basis:50%">이 캐릭터로 한 판</button>`}<button class="lb" id="lbRe" style="flex-basis:40%">배분 다시</button><button class="lb" id="lbHome" style="flex-basis:20%">홈</button><button class="lb" disabled style="flex-basis:100%;min-height:36px;font-size:12px">온라인에 등록 · 준비 중</button></div>`;
       graph($('#lbCv'), LAB.histView(r.state), r.gens); bindGens(); $('#lbCont').onclick = () => contRun(r.state, S.srcId, S.name); $('#lbBack').onclick = () => go('home'); $('#lbHome').onclick = () => go('home');
-      $('#lbName').oninput = e => { S.name = e.target.value; }; $('#lbAuthor').oninput = e => { S.author = e.target.value; }; $('#lbOpp').onchange = e => { S.opp = e.target.value; };
+      $('#lbName').oninput = e => { S.name = e.target.value; }; $('#lbAuthor').oninput = e => { S.author = e.target.value; }; bindMap();
       const doSave = over => { const list = saves(), ent = { id: Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), name: (S.name || '이름 없는 연구').slice(0, 20), author: (S.author || '').slice(0, 12), gene: r.gene, gens: r.gens, fit: r.fit, state: r.state, created: new Date().toISOString().slice(0, 10) };
         let out; if (over) { const k = list.findIndex(s => s.id === S.srcId); if (k >= 0) { ent.id = S.srcId; list[k] = ent; out = list; } } if (!out) { list.unshift(ent); S.srcId = ent.id; out = list.slice(0, 40); }
         save('psLabAuthor', S.author); S.msg = save(LS_SAVES, out) ? '✔ 이 기기에 저장했어요 (내 저장 목록 · 이어서 진화 가능)' : '⚠ 저장 공간이 부족해요 (오래된 저장을 지워 보세요)'; render(); };
@@ -212,9 +217,9 @@
       $('#lbBack').onclick = () => go('home'); P.querySelectorAll('.li').forEach(el => el.onclick = () => { S.detail = list.find(s => s.id === el.dataset.id); S.opp = S.detail.gene.char; go('detail'); });
     } else if (view === 'detail') {
       const d = S.detail; if (!d || !chr(d.gene.char)) return go('saves'); const u = LAB.upgrade(d.gene);
-      P.innerHTML = hd(esc(d.name)) + `<div class="bd"><div class="card2"><b>${esc(chr(d.gene.char).name)}</b>${u.old ? `<span class="tag">구버전</span><div class="muted" style="margin-top:4px">캐릭터 버전 ${u.from} → ${u.to}. 새 항목은 기본값으로 채워 현재 버전에 적용해요.</div>` : ''}<div class="muted" style="margin-top:2px">${d.gens}세대 · ${esc(d.author || '이름 없음')} · ${d.created}</div></div>${bars(u.gene.p, G.defaults())}${d.state ? contCard(d.gens) : '<div class="muted">이 저장은 이어하기 정보가 없어요. 아래 "다시 연구"로 이 배분에서 새로 진화할 수 있어요.</div>'}${oppSel()}<div class="msg">${esc(m)}</div></div>
+      P.innerHTML = hd(esc(d.name)) + `<div class="bd"><div class="card2"><b>${esc(chr(d.gene.char).name)}</b>${u.old ? `<span class="tag">구버전</span><div class="muted" style="margin-top:4px">캐릭터 버전 ${u.from} → ${u.to}. 새 항목은 기본값으로 채워 현재 버전에 적용해요.</div>` : ''}<div class="muted" style="margin-top:2px">${d.gens}세대 · ${esc(d.author || '이름 없음')} · ${d.created}</div></div>${bars(u.gene.p, G.defaults())}${d.state ? mapsNote(d.state) + contCard(d.gens) : '<div class="muted">이 저장은 이어하기 정보가 없어요. 아래 "다시 연구"로 이 배분에서 새로 진화할 수 있어요.</div>'}${oppSel()}${mapSel()}<div class="msg">${esc(m)}</div></div>
         <div class="ft"><button class="lb bad" id="lbDel">삭제</button><button class="lb" id="lbAgain">다시 연구</button><button class="lb go" id="lbPlay">한 판</button></div>`;
-      bindGens(); if (d.state) $('#lbCont').onclick = () => contRun(d.state, d.id, d.name); $('#lbBack').onclick = () => go('saves'); $('#lbOpp').onchange = e => { S.opp = e.target.value; };
+      bindGens(); bindMap(); if (d.state) $('#lbCont').onclick = () => contRun(d.state, d.id, d.name); $('#lbBack').onclick = () => go('saves');
       $('#lbPlay').onclick = () => playGene(u.gene, S.opp || d.gene.char);
       $('#lbAgain').onclick = () => { S.char = u.gene.char; S.p = Object.assign({}, u.gene.p); S.base = G.defaults(); S.opp = S.char; go('alloc'); };
       $('#lbDel').onclick = () => { if ($('#lbDel').dataset.s) { save(LS_SAVES, saves().filter(s => s.id !== d.id)); S.msg = '삭제했어요'; go('saves'); } else { $('#lbDel').dataset.s = 1; $('#lbDel').textContent = '정말 삭제?'; } };
@@ -226,13 +231,13 @@
     e('#lbGenTx').textContent = `${Math.min(g + (running ? 1 : 0), N)} / ${N}세대`; e('#lbState').textContent = running ? '진화 중…' : R.status === 'paused' ? '⏸ 일시정지' : '';
     e('#lbBar').style.width = Math.min(100, (g + d / n) / N * 100) + '%'; e('#lbSub').textContent = `${g}세대 완료${running ? ` · 지금 ${d}/${n}개체` : ''}${R.state.top && R.state.top.fit != null ? ` · 최고 ${R.state.top.fit}` : ''}`;
     const sp = R.ema || spd(), left = N - g; e('#lbEta').textContent = running ? (R.ema && g > (R.started || 0) ? `남은 시간 ${fmtT(sp * left)} · 세대당 ${sp.toFixed(2)}초` : '속도를 재는 중…') : (sp ? `남은 시간 ${fmtT(sp * left)} (일시정지 중)` : '');
-    e('#lbPause').textContent = running ? '⏸ 일시정지' : '▶ 이어서'; e('#lbMode').textContent = wMode ? '계산: ' + wMode + ' · 화면을 나가면 마지막 완료 세대를 저장하고 멈춰요' : '';
+    e('#lbPause').textContent = running ? '⏸ 일시정지' : '▶ 이어서'; e('#lbMode').textContent = wMode ? '계산: ' + wMode + ' · 화면을 나가면 마지막 완료 세대를 저장하고 멈춰요' : ''; if (e('#lbMaps')) e('#lbMaps').innerHTML = mapsNote(R.state);
     const now = elapsed(); if (!running || now - lastGraph > 1000) { lastGraph = now; graph(e('#lbCv'), LAB.histView(R.state), g); }
   }
   // 내 유전자로 한 판 (기본 아레나, 양쪽 AI 모드, 상대는 기본 AI)
-  function playGene(gene, oppId) {
+  function playGene(gene, oppId, stage) {
     if (!window.startLabBattle) return; const u = LAB.upgrade(gene).gene;
-    P.classList.add('hidden'); if (!window.startLabBattle(u.char, oppId || u.char, [u, null])) { P.classList.remove('hidden'); S.msg = '⚠ 시작하지 못했어요'; render(); }
+    P.classList.add('hidden'); if (!window.startLabBattle(u.char, oppId || u.char, [u, null], stage || S.map || 'arena')) { P.classList.remove('hidden'); S.msg = '⚠ 시작하지 못했어요'; render(); }
   }
   function leave() { if (running) pauseJob(); P.classList.add('hidden'); $('#select').classList.remove('hidden'); }
   function open() { if (window.leaveLab) window.leaveLab(); $('#select').classList.add('hidden'); P.classList.remove('hidden'); view = S.run ? 'run' : 'home'; render(); }

@@ -408,8 +408,8 @@
   window.escapeSel = () => ({ chars: pick[0] && pick[1] ? [pick[0].id, pick[1].id] : null, names: [pick[0] && pick[0].name, pick[1] && pick[1].name], mode: battleMode });
   let escPrevStage = null;
   window.startEscape = map => { if (!(pick[0] && pick[1])) return false; const m = ESCAPE.normalize(map); m.chars = [pick[0].id, pick[1].id]; m.rules.type = battleMode; if (escPrevStage == null) escPrevStage = stageId; stageId = 'arena'; startBattle({ escape: m }); return true; };
-  // 진화 연구소: 내 저장 유전자(캐릭터·유전자)로 한 판 (기본 아레나, 양쪽 AI 모드). genes = [P1 유전자|null, P2 유전자|null]
-  window.startLabBattle = (idA, idB, genes) => { const a = CHARACTERS.find(c => c.id === idA), b = CHARACTERS.find(c => c.id === idB); if (!a || !b) return false; pick[0] = a; pick[1] = b; if (labPrevStage == null) labPrevStage = stageId; stageId = 'arena'; labGenes = genes || null; refresh && refresh(); startBattle(); return true; };
+  // 진화 연구소: 내 저장 유전자(캐릭터·유전자)로 한 판 (기본은 아레나, stage 로 맵을 고를 수 있음. 양쪽 AI 모드). genes = [P1 유전자|null, P2 유전자|null]
+  window.startLabBattle = (idA, idB, genes, stage) => { const a = CHARACTERS.find(c => c.id === idA), b = CHARACTERS.find(c => c.id === idB); if (!a || !b) return false; pick[0] = a; pick[1] = b; if (labPrevStage == null) labPrevStage = stageId; stageId = STAGE_DEFS[stage] ? stage : 'arena'; labGenes = genes || null; refresh && refresh(); startBattle(); return true; };
   window.leaveLab = () => { labGenes = null; if (labPrevStage != null) { stageId = labPrevStage; labPrevStage = null; } };
   window.leaveEscape = () => { escMap = null; if (escPrevStage != null) { stageId = escPrevStage; escPrevStage = null; } };
   let RS = { dmg: [0, 0], max: [0, 0], sk: [0, 0] };

@@ -1,7 +1,7 @@
 /* =========================================================
  * 진화 연구소 코어 (t355u) — 화면(DOM) 없음. 메인 스레드 · 웹 워커 · Node(tools/headless.js)에서 같은 코드가 돈다.
  *  유전자 = AI 모드 가중치 포인트 10항목 (js/aimode.js AIMODE.GENE). 총합 40, 항목당 0~12.
- *  진화: 개체 8 · 엘리트 2 · 개체당 2판(같은 캐릭터 기본 AI 1판 + 고정 상대 1판, 좌우 번갈아) · 판당 최대 20초 · 기본 아레나.
+ *  진화: 개체 8 · 엘리트 2 · 개체당 2판(같은 캐릭터 기본 AI 1판 + 고정 상대 1판, 좌우 번갈아) · 평가 판 최대 10초 · 평가 맵은 일반 1v1 스테이지를 2세대마다 순환(mapVer).
  *  점수 = (내 체력% − 상대 체력%) × 100, 이기면 +50. 두 판 평균이 적합도.
  *  교차·변이는 '포인트 옮기기'라 총합 40·0~12가 항상 유지됨. 모든 난수는 시드(전투 시드·세대 번호)에서만 나옴 → 같은 시드 = 같은 결과.
  *  t358u 속도: ① 승부가 크게 기울면 일찍 끝냄(진화 평가에서만) ② 상대·전투 시드는 2세대마다 바뀌고, 같은 환경에서 같은 유전자는 다시 돌리지 않음(메모, 결과에 영향 없음)
@@ -31,10 +31,11 @@
   const teamHp = (b, team) => { let h = 0, m = 0; for (const u of b.u) if (u.team === team && !u.summon) { h += Math.max(0, u.hp); m += u.maxHp; } return m ? h / m : 0; };
   // idA/idB: 캐릭터, gA/gB: 유전자({p}) 또는 null(기본 AI), 팀 0 = A. 반환: 팀별 체력 비율, 승자 팀(-1 = 없음), 시간
   // early = { from, lead }: from초 이후 1초마다 보고, 두 팀 체력 비율 차가 lead 이상이면 그 자리에서 끝냄(진화 평가 전용). 일반 판·리플레이는 early 없이 끝까지.
-  function runMatch(idA, gA, idB, gB, seed, maxSec, early) {
+  function runMatch(idA, gA, idB, gB, seed, maxSec, early, stageId) {
     const old = Math.random; Math.random = mkRng(seed);
     try {
-      const b = new Battle(CH(idA), CH(idB), { aiMode: true, aiGenes: [gA || null, gB || null] }, 'arena'); b.aiSkipTeam = -1; const lim = maxSec || MAXSEC; let n = 0;
+      const st = STAGE_DEFS[stageId] ? stageId : 'arena';
+      const b = new Battle(CH(idA), CH(idB), { aiMode: true, aiGenes: [gA || null, gB || null] }, st); b.aiSkipTeam = -1; const lim = maxSec || MAXSEC; let n = 0;
       while (!b.over && b.time < lim) {
         b.update(STEP);
         if (early && ++n % 120 === 0 && b.time >= early.from) { const a = teamHp(b, 0), c = teamHp(b, 1); if (Math.abs(a - c) >= early.lead) return { a, b: c, win: a > c ? 0 : 1, t: b.time, early: true }; }
@@ -45,15 +46,25 @@
   const score = (me, foe, won) => (me - foe) * 100 + (won ? 50 : 0);
   const foeOf = (char, k) => { const L = FOES.filter(x => x !== char); return L[k % L.length]; };
   const EARLY = { from: 4, lead: 0.6 }; // 진화 평가: 판 길이 EVALSEC(10초)로 줄이고, 4초 뒤 체력 차가 60%p 이상이면 일찍 끝냄 (시험전·일반 판은 20초 그대로)
-  // 평가 환경: 2세대마다 바뀜(상대·전투 시드). 같은 환경 안에서는 같은 유전자 = 같은 적합도 → 메모해도 결과 불변
-  const envOf = (char, seed, gen) => { const e = gen >> 1; return { e, foe: foeOf(char, e), seed: mix(seed, e * 31 + 1) }; };
+  // 평가 맵: 일반 1v1(체력·기믹 탈락)이 성립하고 AI 모드가 켜지는 스테이지만. 순서는 고정(시드%길이 재현).
+  // 빼는 것: 승패 규칙이 다른 특수 모드(축구·농구·야구·피구·레이스·팽이·뱀꼬리 = AIMODE.SKIP)와 탈출맵(스테이지 아님).
+  const MAPS = ['arena', 'island', 'city', 'ballInterior', 'ballPit', 'iceCave', 'trampoline', 'tower', 'street', 'subway', 'idol', 'diving', 'fastfood', 'claw', 'bbq', 'classroom'];
+  const MAP_VER = 1; // 목록이 바뀌면 올림. 옛 저장(mapVer 없음/0)은 아레나만 써서 이어하기 결과가 깨지지 않음
+  const mapId = id => STAGE_DEFS[id] ? id : 'arena';
+  const mapOf = (seed, e, match) => mapId(MAPS[(mix(seed, e * 17 + match * 101 + 3)) % MAPS.length]);
+  const mapName = id => { const s = STAGE_DEFS[mapId(id)]; return (s && (s.short || s.name)) || '기본 아레나'; };
+  // 평가 환경: 2세대마다 바뀜(상대·전투 시드·맵 세트). 같은 세대의 개체는 같은 맵 두 판. 같은 환경에서 같은 유전자 = 같은 적합도 → 메모해도 결과 불변
+  const envOf = (char, seed, gen, mapVer) => {
+    const e = gen >> 1, use = (mapVer || 0) >= MAP_VER;
+    return { e, foe: foeOf(char, e), seed: mix(seed, e * 31 + 1), maps: use ? [mapOf(seed, e, 0), mapOf(seed, e, 1)] : ['arena', 'arena'], mapVer: use ? MAP_VER : 0 };
+  };
   // 개체 하나의 적합도: 1판 = 같은 캐릭터 기본 AI(내가 팀 0), 2판 = 고정 상대(내가 팀 1). 순수 함수 (워커 어디서 돌려도 같음)
   function evalEnv(char, p, env, early) {
-    const g = { p }, ea = early === undefined ? EARLY : early, s = env.seed;
-    const r1 = runMatch(char, g, char, null, s, EVALSEC, ea), r2 = runMatch(env.foe, null, char, g, s + 1, EVALSEC, ea);
+    const g = { p }, ea = early === undefined ? EARLY : early, s = env.seed, m = env.maps || ['arena', 'arena'];
+    const r1 = runMatch(char, g, char, null, s, EVALSEC, ea, m[0]), r2 = runMatch(env.foe, null, char, g, s + 1, EVALSEC, ea, m[1]);
     return (score(r1.a, r1.b, r1.win === 0) + score(r2.b, r2.a, r2.win === 1)) / MATCHES;
   }
-  const evalOne = (char, p, gen, seed, early) => evalEnv(char, p, envOf(char, seed, gen), early);
+  const evalOne = (char, p, gen, seed, early, mapVer) => evalEnv(char, p, envOf(char, seed, gen, mapVer), early);
 
   // ---- 포인트 옮기기 (변이·교차 보정) ----
   function movePoint(p, rng) {
@@ -71,16 +82,16 @@
   const tourney = (rng, n) => { let best = Math.floor(rng() * n); for (let i = 1; i < 3; i++) best = Math.min(best, Math.floor(rng() * n)); return best; }; // 정렬된 순위에서 3명 중 가장 높은 순위
 
   // ---- 진화 상태 (JSON 으로 저장·재개 가능) ----
-  // 상태: { v, char, charVer, seed, gen(누적 세대), pop[8], hist[{best,avg}](최대 256점), hstep(점 하나가 담는 세대 수), hp(합치는 중인 점), top{p,fit} }
+  // 상태: { v, char, charVer, seed, gen(누적 세대), pop[8], hist[{best,avg}](최대 256점), hstep, hp, top{p,fit}, mapVer(평가 맵 방식, 없으면 0=아레나만) }
   // RNG 상태는 따로 저장하지 않음: 세대 g 의 난수는 항상 mkRng(mix(seed, g+7)) 에서 새로 만들어지므로 seed+gen 만 있으면 이어 해도 한 번에 돌린 것과 같음
   function start(char, p0, seed) {
     const base = G.normalize(p0), rng = mkRng(mix(seed, 0xABCD)), pop = [Object.assign({}, base)];
     for (let i = 1; i < POP; i++) { const q = Object.assign({}, base); for (let k = 0, n = 1 + (i % 3); k < n; k++) movePoint(q, rng); pop.push(q); }
-    return { v: 1, char, charVer: charVer(char), seed: seed >>> 0, gen: 0, pop, hist: [], hstep: 1, hp: null, top: { p: base, fit: null } };
+    return { v: 1, char, charVer: charVer(char), seed: seed >>> 0, gen: 0, pop, hist: [], hstep: 1, hp: null, top: { p: base, fit: null }, mapVer: MAP_VER };
   }
   // 저장된 연구를 이어하기 전: 개체군을 현재 캐릭터 버전에 맞춤 (새 항목 기본값, 총합 40)
   function upgradeState(st) {
-    const s = JSON.parse(JSON.stringify(st)); s.pop = s.pop.map(p => G.normalize(p)); s.top = { p: G.normalize(s.top.p), fit: s.top.fit }; s.charVer = charVer(s.char); s.hstep = s.hstep || 1; s.hp = s.hp || null; return s;
+    const s = JSON.parse(JSON.stringify(st)); s.pop = s.pop.map(p => G.normalize(p)); s.top = { p: G.normalize(s.top.p), fit: s.top.fit }; s.charVer = charVer(s.char); s.hstep = s.hstep || 1; s.hp = s.hp || null; s.mapVer = s.mapVer || 0; return s; // mapVer 없는 옛 저장은 0(아레나만) 유지 → 진행 중 이어하기 결과가 안 깨짐
   }
   // 그래프 기록: 한 세대씩 쌓다가 256점을 넘으면 둘씩 합쳐(최고 = 큰 값, 평균 = 평균) 점 하나가 담는 세대 수를 두 배로. 저장 용량 고정
   function pushHist(s, best, avg) {
@@ -122,7 +133,7 @@
     ctl = ctl || {}; emit = emit || (() => {}); evaluator = evaluator || seqEval;
     const memo = new Map(); let memoE = -1;
     while (state.gen < until) {
-      const g = state.gen, n = state.pop.length, env = envOf(state.char, state.seed, g);
+      const g = state.gen, n = state.pop.length, env = envOf(state.char, state.seed, g, state.mapVer);
       if (env.e !== memoE) { memo.clear(); memoE = env.e; }
       const keys = state.pop.map(pkey), fit = new Array(n), todo = [], seen = new Set();
       keys.forEach((k, i) => { if (memo.has(k)) fit[i] = memo.get(k); else if (!seen.has(k)) { seen.add(k); todo.push(i); } });
@@ -139,5 +150,5 @@
     emit({ type: 'done', state });
     return state;
   }
-  window.LAB = { CHAR_VER, charVer, POP, ELITE, MATCHES, MAXSEC, EVALSEC, HMAX, FOES, mkRng, makeGene, upgrade, upgradeState, runMatch, evalOne, evalEnv, envOf, start, advance, run, histView, movePoint, crossover, sumP };
+  window.LAB = { CHAR_VER, charVer, POP, ELITE, MATCHES, MAXSEC, EVALSEC, HMAX, FOES, MAPS, MAP_VER, mkRng, makeGene, upgrade, upgradeState, runMatch, evalOne, evalEnv, envOf, mapName, start, advance, run, histView, movePoint, crossover, sumP };
 })();

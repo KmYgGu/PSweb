@@ -1245,3 +1245,12 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - 상태: `{v,char,charVer,seed,gen,pop[8],hist[{best,avg}],hstep,hp,top}`. hist 는 256점을 넘으면 둘씩 합치고 `hstep`을 2배(최고 = 큰 값, 평균 = 평균). 저장 약 5~7KB. RNG 상태는 저장하지 않음: 세대 g 의 난수는 `mkRng(mix(seed,g+7))`로 매번 새로 만들어 seed+gen만으로 이어 해도 한 번에 돌린 것과 같음. `LAB.upgradeState`가 이어하기 전에 개체군을 현재 캐릭터 버전(`G.normalize`)에 맞춤.
 - 저장 목록 항목에 `state` 가 들어감(옛 항목은 없음 → "다시 연구"로 새로 시작). 결과 화면에서 이어서 진화한 연구는 "덮어쓰기"/"새로 저장". 진행 중 연구(`psLabRun`)에는 `name`, `src`(저장 id)도 저장. `psLabSpd` = 이 기기에서 잰 세대당 초(예상 시간 표시용).
 - 한계: 환경이 바뀌므로 점수 그래프는 오르내림이 크고(순위 상관 실험에서 같은 유전자도 다른 시드·상대에서 0.5 안팎) 최종 1위는 마지막 환경 기준. 나중에 여러 상대로 다시 재는 최종 검증을 넣을 수 있음.
+
+### 진화 연구소 t361u: 평가 맵 순환
+- `LAB.MAPS` (고정 순서 16개, `mapVer=1`): arena, island, city, ballInterior, ballPit, iceCave, trampoline, tower, street, subway, idol, diving, fastfood, claw, bbq, classroom.
+- 넣는 기준: 체력·기믹 탈락으로 승패가 나는 일반 1v1이고 AI 모드가 켜지는 스테이지. 기믹(물·해치·열차·크레인 등)이 있어야 '기믹 조심' 포인트가 의미를 가짐.
+- 빼는 것: `AIMODE.SKIP` — soccer, basket, baseball, dodge, race, bey, snake (골/점수/랩 등 승패 규칙이 다르고 AI 모드가 꺼져 유전자가 적용되지 않음). 탈출맵은 스테이지가 아님.
+- 맵 선택: `mapOf(seed, e, match)` 에서 `e = gen>>1`, match 는 0·1 (개체당 두 판). 같은 세대의 개체는 같은 맵 세트. `env.maps` 를 워커에 그대로 넘김.
+- 저장: `state.mapVer`. 없으면 0 = 아레나만 (진행 중 이어하기 결과가 안 깨짐). 새 연구는 1. 옛 저장에서 '이어서 진화'를 누르면 그때부터 1.
+- 시험 한 판: `startLabBattle(..., stage)` , UI `#lbMap` (평가 맵 목록, 기본 아레나, 높이 44px).
+- 판 길이·일찍 끝내기는 그대로(10초, 4초 뒤 체력 차 60%p). 맵 16개를 1판씩 재 보니 아레나 대비 평균 약 0.7배(스트리트만 약 1.4배). 1000세대 예상은 크게 늘지 않음.
