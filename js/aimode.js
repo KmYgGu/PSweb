@@ -79,6 +79,50 @@
   // 특수 규칙 스테이지: 이동이 경기 규칙 자체라 AI 모드를 적용하지 않음
   const SKIP = new Set(['soccer', 'basket', 'baseball', 'dodge', 'race', 'bey', 'snake']);
   const MELEE = 80, TAU = Math.PI * 2;
+
+  // ---------- 진화 연구소 유전자 (t355u): 포인트 10항목 → W 배율 ----------
+  //  mul: 적용값 = 기본 W × (포인트 ÷ 기본 포인트).  inv: 회피기·방어기 '기준' — 포인트가 많을수록 기준이 낮아져 더 잘 씀 (0포인트 = 안 씀).
+  //  add: 기본 W 가 0인 값 — 포인트 1당 +per.   모든 항목이 기본 포인트면 아무것도 덮어쓰지 않음 → AI 모드와 결과가 같음.
+  const W0 = Object.assign({}, W);
+  const GENE_ITEMS = [
+    { id: 'evade',    name: '회피',           desc: '상대 기술을 피하는 정도',               def: 8, mode: 'mul', keys: ['hitK', 'hitMin', 'tele', 'telePad', 'ccK', 'wallHit', 'dash', 'dodge', 'castWin'] },
+    { id: 'prep',     name: '기술 자리잡기',   desc: '내 기술이 잘 맞는 자리를 잡는 정도',     def: 6, mode: 'mul', keys: ['prep', 'prepWall', 'skill', 'ruleW'] },
+    { id: 'stance',   name: '비켜서기',       desc: '대치 중 조준선에서 빗겨 서는 정도',       def: 5, mode: 'mul', keys: ['stance', 'stanceLine', 'stanceEdge'] },
+    { id: 'gimmick',  name: '기믹 조심',      desc: '물·열차·해치 같은 맵 기믹을 조심',        def: 3, mode: 'mul', keys: ['gimmick'] },
+    { id: 'wall',     name: '벽 피하기',      desc: '벽·구석에 몰리지 않기',                  def: 4, mode: 'mul', keys: ['wall', 'corner', 'edge'] },
+    { id: 'follow',   name: '후속 동작',      desc: '기술 명중 뒤 벽 꽂기·연계 추격',          def: 4, mode: 'mul', keys: ['follow'] },
+    { id: 'gate',     name: '회피기·방어기',   desc: '구르기·방벽 등을 쓰는 기준 (높을수록 자주)', def: 4, mode: 'inv', keys: ['evadeMin', 'blockMin'], mul: ['scarlet'] },
+    { id: 'band',     name: '사격 자리',      desc: '원거리 캐릭터의 쏘기 좋은 거리 유지',      def: 4, mode: 'mul', keys: ['band'] },
+    { id: 'move',     name: '움직임',         desc: '가만히 있지 않고 방향을 유지',            def: 2, mode: 'mul', keys: ['move', 'keep'] },
+    { id: 'approach', name: '다가가기',       desc: '근접 캐릭터가 상대에게 다가가는 정도',     def: 0, mode: 'add', keys: ['approach'], per: 1 },
+  ];
+  const GENE = { TOTAL: 40, MIN: 0, MAX: 12, ITEMS: GENE_ITEMS };
+  GENE.defaults = () => { const p = {}; for (const it of GENE_ITEMS) p[it.id] = it.def; return p; };
+  GENE.isDefault = p => !p || GENE_ITEMS.every(it => (p[it.id] == null ? it.def : p[it.id]) === it.def);
+  // 값 검사·보정: 모르는 항목은 버리고, 없는 항목은 기본 포인트, 범위·정수로 맞춘 뒤 총합이 40이 되게 조정(항목 순서대로 깎거나 채움). strict 면 보정 대신 null.
+  GENE.normalize = (p, strict) => {
+    const o = {}; let sum = 0;
+    for (const it of GENE_ITEMS) { let v = p && p[it.id] != null ? p[it.id] : it.def; if (!Number.isInteger(v) || v < GENE.MIN || v > GENE.MAX) { if (strict) return null; v = Math.max(GENE.MIN, Math.min(GENE.MAX, Math.round(+v) || 0)); } o[it.id] = v; sum += v; }
+    if (sum !== GENE.TOTAL) { if (strict) return null; for (let i = GENE_ITEMS.length - 1; sum > GENE.TOTAL && i >= 0; i = i ? i - 1 : GENE_ITEMS.length - 1) { const id = GENE_ITEMS[i].id; if (o[id] > GENE.MIN) { o[id]--; sum--; } }
+      for (let i = 0; sum < GENE.TOTAL; i = (i + 1) % GENE_ITEMS.length) { const id = GENE_ITEMS[i].id; if (o[id] < GENE.MAX) { o[id]++; sum++; } } }
+    return o;
+  };
+  // 포인트 → W 덮어쓰기 값 ({키: 값}). 기본 포인트인 항목은 건드리지 않음.
+  GENE.overrides = p => {
+    const ov = {}; if (!p) return ov;
+    for (const it of GENE_ITEMS) { const v = p[it.id]; if (v == null || v === it.def) continue;
+      if (it.mode === 'add') for (const k of it.keys) ov[k] = W0[k] + (v - it.def) * (it.per || 1);
+      else if (it.mode === 'inv') { for (const k of it.keys) ov[k] = v <= 0 ? 1e9 : W0[k] * it.def / v; for (const k of it.mul || []) ov[k] = W0[k] * v / it.def; }
+      else for (const k of it.keys) ov[k] = W0[k] * v / it.def; }
+    return ov;
+  };
+  // 이 유닛의 유전자(있으면)로 W 를 잠깐 바꿔 fn 실행. 기본이면 그대로 실행. 같은 스레드에서 차례로만 불리므로 안전.
+  function withGene(b, u, fn) {
+    const g = b.hooks && b.hooks.aiGenes && b.hooks.aiGenes[u.team], p = g && (g.p || g); if (!p || GENE.isDefault(p)) return fn();
+    let ov = g._ov; if (!ov) { ov = GENE.overrides(p); Object.defineProperty(g, '_ov', { value: ov, enumerable: false }); } const keys = Object.keys(ov); // 캐시는 저장·리플레이에 안 들어가게 숨김 속성
+    for (const k of keys) W[k] = ov[k];
+    try { return fn(); } finally { for (const k of keys) W[k] = W0[k]; }
+  }
   const DIRS = [null]; for (let i = 0; i < 8; i++) DIRS.push(i * TAU / 8); // 0 = 제자리, 1~8 = 오른쪽부터 시계 방향(화면 y 아래)
 
   function active(b, u) {
@@ -505,5 +549,6 @@
     w.last = b.time; if (b.time - w.t0 >= W.gateMax) { delete G.pg; b.stats.aiHoldMax = (b.stats.aiHoldMax || 0) + 1; return false; }
     return true;
   }
-  window.AIMODE = { W, SKIP, RULES, FOLLOW, active, steer, gate, pongHold, kb }; // kb: 스킬 지식 표 (확인용)
+  const steerG = (b, u, e) => withGene(b, u, () => steer(b, u, e)), gateG = (b, u, e, slot, i) => withGene(b, u, () => gate(b, u, e, slot, i)), pongHoldG = (b, u, dd) => withGene(b, u, () => pongHold(b, u, dd));
+  window.AIMODE = { W, W0, SKIP, RULES, FOLLOW, GENE, active, steer: steerG, gate: gateG, pongHold: pongHoldG, kb }; // kb: 스킬 지식 표 (확인용)
 })();

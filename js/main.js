@@ -269,7 +269,7 @@
       el.onclick = () => {
         const ids = Object.keys(STAGE_DEFS);
         stageId = s.id === STAGE_RANDOM ? ids[Math.floor(Math.random() * ids.length)] : s.id;
-        $('#stageSel').classList.add('hidden'); startBattle();
+        $('#stageSel').classList.add('hidden'); labGenes = null; startBattle();
       };
       g.appendChild(el);
     }
@@ -403,10 +403,14 @@
   const mkRng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   function seeded(fn) { if (!rng) return fn(); const o = Math.random, r = rng, tr = window.__rpTrace; Math.random = tr ? () => { tr(); return r(); } : r; try { return fn(); } finally { Math.random = o; } } // __rpTrace: 디버그용 (재현 검사)
   let escMap = null;
+  let labGenes = null, labPrevStage = null; // 진화 연구소(js/lab_ui.js): 이 판의 팀별 유전자 [P1, P2] (없으면 null). 연구소에서 시작한 판·다시 하기에서만 유지
   // 탈출맵: 첫 화면에서 고른 P1/P2 와 전투 타입(A/B)을 그대로 사용 (선택이 불완전하면 null)
   window.escapeSel = () => ({ chars: pick[0] && pick[1] ? [pick[0].id, pick[1].id] : null, names: [pick[0] && pick[0].name, pick[1] && pick[1].name], mode: battleMode });
   let escPrevStage = null;
   window.startEscape = map => { if (!(pick[0] && pick[1])) return false; const m = ESCAPE.normalize(map); m.chars = [pick[0].id, pick[1].id]; m.rules.type = battleMode; if (escPrevStage == null) escPrevStage = stageId; stageId = 'arena'; startBattle({ escape: m }); return true; };
+  // 진화 연구소: 내 저장 유전자(캐릭터·유전자)로 한 판 (기본 아레나, 양쪽 AI 모드). genes = [P1 유전자|null, P2 유전자|null]
+  window.startLabBattle = (idA, idB, genes) => { const a = CHARACTERS.find(c => c.id === idA), b = CHARACTERS.find(c => c.id === idB); if (!a || !b) return false; pick[0] = a; pick[1] = b; if (labPrevStage == null) labPrevStage = stageId; stageId = 'arena'; labGenes = genes || null; refresh && refresh(); startBattle(); return true; };
+  window.leaveLab = () => { labGenes = null; if (labPrevStage != null) { stageId = labPrevStage; labPrevStage = null; } };
   window.leaveEscape = () => { escMap = null; if (escPrevStage != null) { stageId = escPrevStage; escPrevStage = null; } };
   let RS = { dmg: [0, 0], max: [0, 0], sk: [0, 0] };
   // 화면 전환(슬라이드): 바뀌기 직전 화면을 그대로 복제해 옆으로 밀어내고, 새로 보이는 화면은 반대쪽에서 밀려 들어옴 (앞으로 = 왼쪽으로, 뒤로 = 오른쪽으로).
@@ -443,15 +447,17 @@
     const skCount = u => { if (u.team === 0 || u.team === 1) RS.sk[u.team]++; };
     const hooks = opt.replay ? { onSkill: (u, sk, l) => { skCount(u); addLog(u, sk, l); }, onVoice: addVoice, onEnd: () => {}, onSystem: addSys, onStatus: addStatus, onDmg }
       : { onSkill: (u, sk, l) => { skCount(u); REC.skill(u, sk); addLog(u, sk, l); }, onVoice: addVoice, onEnd: w => { REC.finish(); showResult(w); }, onSystem: t => { REC.sys(t); addSys(t); }, onStatus: addStatus, onDmg };
-    hooks.mode = battleMode; hooks.focusMode = focusMode; hooks.aiMode = aiMode && !em && !opt.practice; // AI 모드: 탈출맵·연습에서는 끔
+    let LG = em || opt.practice ? null : opt.replay ? (RP.rec && RP.rec.genes) || null : labGenes; // 진화 연구소 유전자 (리플레이는 기록된 값)
+    if (LG && window.AIMODE) LG = [0, 1].map(i => LG[i] && LG[i].p ? { ...LG[i], p: AIMODE.GENE.normalize(LG[i].p) } : null); // 파일에서 온 값도 범위·총합 보정
+    hooks.mode = battleMode; hooks.focusMode = focusMode; hooks.aiMode = (aiMode || !!LG) && !em && !opt.practice; if (LG) hooks.aiGenes = LG; // AI 모드: 탈출맵·연습에서는 끔 (유전자가 있는 판은 AI 모드 켬)
     const PA = opt.practice ? [pick[0] || CHARACTERS[0], pick[1] && pick[1] !== pick[0] ? pick[1] : CHARACTERS.find(c => c !== (pick[0] || CHARACTERS[0]))] : pick, SID = opt.practice ? 'arena' : stageId; // 연습(자이로 시험장): 기본 아레나
     seeded(() => { battle = new Battle(PA[0], PA[1], hooks, SID); if (em) ESCAPE.apply(battle, em); if (opt.practice) battle.noCombat = true; });
     const dpGo = (opt.practice || (!opt.replay && directMode)) && DP && DP.supported(battle); // 직접 플레이 (실전만, 리플레이·동영상은 일반 시점)
     battle.aiSkipTeam = opt.replay ? (RP.rec && RP.rec.aiSkip != null ? RP.rec.aiSkip : -1) : dpGo ? 0 : -1; // AI 모드: 직접 플레이면 내 팀(P1)은 사람이 조종 → 상대만 AI. 리플레이는 기록대로 (첫 스텝 전)
     gyroTutClose(); if (opt.practice && DP && DP.gyro) DP.gyro.closePopup(); /* 시험장은 자체 스위치·튜토리얼이 있으니 '자이로를 켤까요?' 창은 닫음 */ if (opt.practice && (opt.gyroTut || (Settings.get('gyro') === true && DP && DP.gyro && DP.gyro.has() && !gyroTutDone()))) { labShow(false); gyroTutStart(); } else labShow(!!opt.practice); // 자이로를 처음 쓰면 시험장에서 튜토리얼부터
-    if (!opt.replay && !opt.practice) { REC.begin(battle, seed); if (em) REC.cur.escape = em; if (dpGo) REC.cur.direct = true; if (battle.aiMode) { REC.cur.aiMode = true; REC.cur.aiSkip = battle.aiSkipTeam; } }
+    if (!opt.replay && !opt.practice) { REC.begin(battle, seed); if (em) REC.cur.escape = em; if (dpGo) REC.cur.direct = true; if (battle.aiMode) { REC.cur.aiMode = true; REC.cur.aiSkip = battle.aiSkipTeam; } if (LG) REC.cur.genes = LG; }
     if (dpGo) DP.begin(battle, undefined, !em && tutPending(stageId)); // 튜토리얼이 뜰 판이면 마우스 잠금은 창을 닫을 때
-    if (opt.practice) $('#stageName').textContent = '🧭 자이로 시험장'; else $('#stageName').textContent = '🗺 ' + (STAGE_DEFS[stageId].short || STAGE_DEFS[stageId].name) + (battleMode === 'B' ? ' · B타입' : '') + (focusMode ? ' · 경기 집중' : '') + (aiMode && !em && !opt.practice ? ' · AI 모드' : '') + (directMode && DP && !em ? (DP.supported(battle) ? ' · 직접 플레이' : ' · 일반 시점') : ''); if (em) $('#stageName').textContent = '🚪 ' + em.name; // short: 하단 바용 짧은 이름. 탈출맵은 🚪 이름만 (교체 거부라 경기 집중 표기 불필요)
+    if (opt.practice) $('#stageName').textContent = '🧭 자이로 시험장'; else $('#stageName').textContent = '🗺 ' + (STAGE_DEFS[stageId].short || STAGE_DEFS[stageId].name) + (battleMode === 'B' ? ' · B타입' : '') + (focusMode ? ' · 경기 집중' : '') + (aiMode && !em && !opt.practice ? ' · AI 모드' : '') + (LG ? ' · 🧬 연구소' : '') + (directMode && DP && !em ? (DP.supported(battle) ? ' · 직접 플레이' : ' · 일반 시점') : ''); if (em) $('#stageName').textContent = '🚪 ' + em.name; // short: 하단 바용 짧은 이름. 탈출맵은 🚪 이름만 (교체 거부라 경기 집중 표기 불필요)
     seeded(buildHud);
     window.__battle = battle;
     tutClose(); if (dpGo && !em) tutStart(stageId);
@@ -990,7 +996,7 @@
       if (kind === 'hl') { const h = R.hl[this.potgI || 0] || R.hl[0]; range = [Math.max(this.range[0], h.s), Math.min(this.range[1], h.e)]; }
       else if (kind === 'seg') range = [Math.min(this.A, this.B), Math.max(this.A, this.B)];
       else range = this.range.slice();
-      const o = { format: 'psreplay', v: 1, build: R.build, seed: R.seed, a: R.a, b: R.b, stage: R.stage, mode: R.mode || 'A', focusMode: !!R.focusMode, ...(R.aiMode ? { aiMode: true, aiSkip: R.aiSkip ?? -1 } : {}), ...(R.inp && R.inp.length ? { inp: R.inp, direct: true } : {}), names: R.names, stageName: R.stageName, dur: R.dur, range: range.map(x => Math.round(x * 1000) / 1000), kind,
+      const o = { format: 'psreplay', v: 1, build: R.build, seed: R.seed, a: R.a, b: R.b, stage: R.stage, mode: R.mode || 'A', focusMode: !!R.focusMode, ...(R.aiMode ? { aiMode: true, aiSkip: R.aiSkip ?? -1 } : {}), ...(R.genes ? { genes: R.genes } : {}), ...(R.inp && R.inp.length ? { inp: R.inp, direct: true } : {}), names: R.names, stageName: R.stageName, dur: R.dur, range: range.map(x => Math.round(x * 1000) / 1000), kind,
         hl: (R.hl || []).filter(h => h.e > range[0] && h.s < range[1]).map(h => ({ ...h, s: Math.max(h.s, range[0]), e: Math.min(h.e, range[1]) })), check: (R.check || []).filter(c => c[0] <= range[1] + 0.05), created: R.created, saved: new Date().toISOString() };
       return o;
     },

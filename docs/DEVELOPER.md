@@ -1222,3 +1222,14 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - **일방통행 방향**: ↑↓←→ 버튼으로 고릅니다. 키보드 방향키나 WASD를 누르면 일방통행 도구로 바뀌고 그 방향이 선택됩니다.
   - 입력칸에 포커스가 있거나 공개 목록·올리기 화면이 떠 있으면 키 입력을 가로채지 않습니다. 방향키를 눌러도 화면은 스크롤되지 않습니다.
 - 첫 화면의 '리플레이 열기'와 '탈출맵'은 한 줄에 큰 버튼 2개(높이 48px)로 놓았습니다. 휴대폰처럼 좁거나 터치하는 화면에서는 편집기 버튼도 높이 36~40px로 커집니다.
+
+## 진화 연구소 (1·2단계: 로컬)
+- 파일: `js/aimode.js`(GENE), `js/lab_core.js`(진화 엔진, `window.LAB`), `js/lab_worker.js`(웹 워커), `js/lab_ui.js`(오버레이 `#lab`), `main.js`(`startLabBattle`, `LG`).
+- 유전자 = 10개 항목 포인트(합 40, 0~12). `{v,char,charVer,p:{evade,prep,stance,gimmick,wall,follow,gate,band,move,approach}}`. 기본값은 `AIMODE.GENE.defaults()`; 기본 포인트인 항목은 덮어쓰지 않아 기본 AI와 비트 단위로 동일.
+- 적용: `AIMODE.GENE.overrides(gene)` → W 배율. `mul`=W×점수/기본, `inv`(gate)=회피기·방어기 문턱을 기본×기본/점수(0점이면 사실상 끔, 스칼렛은 ×점수/기본), `add`(approach)=W0+(점수−기본)×1. `withGene(b,u,fn)`이 단위별로 W를 바꿨다가 W0로 되돌림(동기).
+- 전투: `hooks.aiGenes[team]`이 있으면 적용. 연구소에서 시작한 판은 AI 모드 on, 스테이지는 기본 아레나 고정(탈출맵·미지원 맵 영향 없음). 리플레이는 `rec.genes`에 저장·복원(정규화).
+- 진화: 개체 8·엘리트 2·개체당 2경기(같은 캐릭터 기본 AI + 고정 상대)·최대 20초, 시드 재현(세대별 RNG = seed+세대). 점수 = (내 HP% − 상대 HP%)×100, 승리 +50. 교차(항목별)+복구(합 40)+포인트 이동 돌연변이. 상태 JSON `{v,char,charVer,seed,gen,pop,hist,top}`로 이어하기.
+- 워커: `lab_worker.js`가 `headless.js`와 같은 DOM 스텁 + 게임 스크립트를 `importScripts`. 프로토콜 init→ready/fail, run→prog/gen/done/paused, pause. `file://` 등 워커 불가 시 메인 스레드에서 개체마다 setTimeout로 쪼개 실행(폴백).
+- 저장: localStorage(내 저장 목록, 진행 중 실행 1건). 화면이 가려지면 마지막 완료 세대까지 저장 후 정지, 돌아오면 이어서.
+- 캐릭터 버전: `LAB.CHAR_VER`(기본 1). `LAB.upgrade(gene)`가 새 항목은 기본값, 사라진 항목은 제거 후 합 40으로 재정규화. 저장 목록에 "구버전" 표시. 3~4단계(온라인·서버 재계산)에서 사용.
+- 한계: 온라인 등록은 "준비 중". 폰에서 세대당 4~5초 예상(PC 약 1~2초).
