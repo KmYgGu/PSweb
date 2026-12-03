@@ -415,18 +415,20 @@ class Battle {
   // 직접 플레이의 스테이지 입력 (야구장 스윙·투구 게이지·송구 등, js/baseball.js BB.act). 받아들이면 true → 리플레이에 [스텝, 유닛, 종류, 값] 으로 기록
   // 직접 조종 이동 (속도 벡터 u.mv): 누르는 방향으로 가속(최고 속도 = 캐릭터 속도 × top), 손 떼면 미끄러지듯 감속, 급하게 꺾으면 드리프트(먼지),
   // 벽·캐릭터에 튕기면(u.bnc 증가) 튕긴 방향으로 속도의 bounce 만큼 유지. 입력 = 리플레이에 기록된 방향뿐이라 재현됨
+  // 혼란: 자동 이동과 같이 가끔 엉뚱한 방향(s.forced)으로 감. 직접 플레이·AI가 고른 방향을 이 값으로 덮음 (AI는 미리 보정하지 않음)
+  confusedDir(u) { const s = u.status && u.status('confusion'); return s && s.forced != null ? s.forced : null; }
   manualMove(u, dt) {
     const M = MANUAL, v = u.mv || (u.mv = [0, 0]);
     if (u.mbn !== (u.bnc || 0)) { u.mbn = u.bnc || 0; const s = Math.hypot(v[0], v[1]) * M.bounce; v[0] = Math.cos(u.dir) * s; v[1] = Math.sin(u.dir) * s; } // 튕김
-    const top = u.speed * M.top;
-    if (u.steer != null) {
-      const ice = this.stage.ice ? 0.3 : 1, tx = Math.cos(u.steer) * top, ty = Math.sin(u.steer) * top, a = 1 - Math.exp(-M.acc * ice * dt), sp0 = Math.hypot(v[0], v[1]); // 빙판: 가속·감속 30% (더 미끄러움)
-      if (sp0 > 120) { let d = u.steer - Math.atan2(v[1], v[0]); d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (d > M.drift && Math.random() < dt * 30) this.parts.push({ x: u.x + rand(-5, 5), y: u.y + 1, vx: -v[0] * 0.15 + rand(-20, 20), vy: -v[1] * 0.15 + rand(-20, 20), life: 0.35, max: 0.35, color: '#b8b0a0', size: 2.5 }); } // 드리프트 먼지
+    const top = u.speed * M.top, want = this.confusedDir(u) != null ? this.confusedDir(u) : u.steer; // 혼란 중엔 입력 대신 엉뚱한 방향
+    if (want != null) {
+      const ice = this.stage.ice ? 0.3 : 1, tx = Math.cos(want) * top, ty = Math.sin(want) * top, a = 1 - Math.exp(-M.acc * ice * dt), sp0 = Math.hypot(v[0], v[1]); // 빙판: 가속·감속 30% (더 미끄러움)
+      if (sp0 > 120) { let d = want - Math.atan2(v[1], v[0]); d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); if (d > M.drift && Math.random() < dt * 30) this.parts.push({ x: u.x + rand(-5, 5), y: u.y + 1, vx: -v[0] * 0.15 + rand(-20, 20), vy: -v[1] * 0.15 + rand(-20, 20), life: 0.35, max: 0.35, color: '#b8b0a0', size: 2.5 }); } // 드리프트 먼지
       v[0] += (tx - v[0]) * a; v[1] += (ty - v[1]) * a;
       const vm = Math.hypot(v[0], v[1]); if (vm > top * 1.6) { v[0] *= top * 1.6 / vm; v[1] *= top * 1.6 / vm; } // 튕김·넉백 뒤 과속 상한
     } else { const f = Math.exp(-M.fric * (this.stage.ice ? 0.3 : 1) * dt); v[0] *= f; v[1] *= f; }
     const sp = Math.hypot(v[0], v[1]);
-    if (sp < 6 && u.steer == null) { v[0] = v[1] = 0; u.moving = false; return; }
+    if (sp < 6 && want == null) { v[0] = v[1] = 0; u.moving = false; return; }
     u.dir = Math.atan2(v[1], v[0]); u.x += v[0] * dt; u.y += v[1] * dt; u.moving = true; u.walk += dt * Math.min(sp, 160) * 0.15;
     this.bounceWalls(u);
     u.trailT -= dt; if (u.trailT <= 0) { u.trailT = 0.035; this.fx.push({ type: 'after', x: u.x, y: u.y, def: u.fdef, back: !!u.lookUp, facing: u.facing, t: 0, dur: 0.16, a: 0.1 + 0.2 * Math.min(1, sp / (top * 1.2)) }); } // 빠를수록 진한 잔상
@@ -440,6 +442,7 @@ class Battle {
   holdFlip(u) {
     const H = u.flipHold;
     if (u.dead || u.action || this.time >= H.until) { u.flipHold = null; return; }
+    if (this.confusedDir(u) != null) return; // 혼란 중엔 반전 유지도 원하는 대로 안 됨
     if ((u.bnc || 0) !== H.n) { H.n = u.bnc || 0; H.dir = u.dir; return; }
     if (u.dir !== H.dir) { u.dir = H.dir; if (u.v) { const sp = Math.hypot(u.v[0], u.v[1]); u.v = [Math.cos(H.dir) * sp, Math.sin(H.dir) * sp]; } }
   }
@@ -506,8 +509,11 @@ class Battle {
     }
     if (u.action) return;
     const aiStay = !noMove && !u.manual && this.aiMode && window.AIMODE && AIMODE.active(this, u) && AIMODE.steer(this, u, e); // AI 모드: 점수 높은 방향으로 u.dir 설정 (true = 제자리)
+    const conf = this.confusedDir(u);
     if (u.manual && !noMove) { this.manualMove(u, dt); } else
-    if (noMove || aiStay) { u.moving = false; } else {
+    if (noMove || (aiStay && conf == null)) { u.moving = false; } else {
+    if (conf != null) u.dir = conf; // 혼란: AI가 고른 방향을 덮음 (미리 보정하지 않음)
+
     // 이동: 직선 주행 + 벽 반사 (DVD 로고 방식)
     const sp = u.speed;
     if (this.stage.ice) { // 빙판: 관성/미끄러짐 (빠를수록 접지력 낮음)

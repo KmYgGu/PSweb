@@ -47,7 +47,8 @@
     gateMax: 2.5,  // 기준 점수가 낮아 미룰 때 최대 미루는 시간(초). 넘으면 그냥 씀
     gateMaxR: 4,   // 회피·방어기(상대 공격에 반응하는 기술)의 최대 미루는 시간(초)
     gateGap: 0.5,  // 미루기가 이 시간(초) 넘게 끊기면 미룬 시간을 처음부터 다시 셈
-    evadeMin: 8,   // 회피기: 지금 자리에 머물면 받을 '기술 피해'(내 최대 체력 %, 행동불능 포함)가 이 이상일 때 씀
+    evadeMin: 4,   // 회피기: 지금 자리에 머물면 받을 기술·평타 피해(내 최대 체력 %, 행동불능 포함)가 이 이상일 때 씀. t347u: 8→4 (평타 앞에서도 구르기·몽키 점프가 나오게)
+    gimmick: 5,  // 기믹 스테이지 위험 최대 감점 (무조건 피하지는 않음, 기술 준비 가점과 비슷한 크기)
     blockMin: 4,   // 방어기(방벽·튕겨내기·가볍게 휘두르기): 막을 투사체·기술 피해 합이 이 이상일 때 씀
     scarlet: 0.4,  // 비색 파문추: 받는 피해 감소분(×0.6 → 0.4)과
     scarletCost: 6,//   체력 소비(6%)를 비교 — 다가오는 피해 × scarlet ≥ cost 일 때 씀
@@ -149,7 +150,7 @@
     pray:        { r: 0, gate: (c) => c.d >= W.farD && openDirs(c.b, c.u, c.u.x, c.u.y) >= W.openMin,
                    move: (c, x, y, dE) => 0.6 * Math.max(-1, Math.min(1, (dE - 110) / 150)) + 0.4 * (openDirs(c.b, c.u, x, y) / 8) },
     barrier:     { r: 1, gate: (c) => c.P >= W.blockMin },
-    bindingSeal: { r: 1, gate: (c) => c.T >= W.evadeMin },
+    bindingSeal: { r: 1, gate: (c) => c.T + c.B >= W.evadeMin },
     absorb:      { r: 0, gate: (c) => c.d <= W.absorbD && c.e.skills.some(s => !s.hidden && kb(s).dmg > 0) },
     schFinal:    { r: 0, gate: (c) => corner(c.b, c.e.x, c.e.y, W.wallNear) >= 1,
                    move: (c, x, y, dE, ep) => { const P = c.b.play || AR, cx = ep.x < P.x + P.w / 2 ? P.x : P.x + P.w, cy = ep.y < P.y + P.h / 2 ? P.y : P.y + P.h, ax = cx - ep.x, ay = cy - ep.y, bx = ep.x - x, by = ep.y - y, L = (Math.hypot(ax, ay) * Math.hypot(bx, by)) || 1;
@@ -157,8 +158,8 @@
     lmStand:     { r: 0, gate: (c) => !!(c.u.lmStand && !c.u.lmStand.dead && c.u.lmStand.summon && !c.u.lmStand.summon.ended) || c.d <= W.standD }, // 호출(이미 전개)은 그대로
     mcReload:    { r: 0, gate: (c) => c.T === 0 && c.P === 0 && c.d >= W.safeD },
     gjDeflect:   { r: 1, gate: (c) => c.P + c.T >= W.blockMin },
-    gjClimb:     { r: 0, gate: (c) => c.T >= W.evadeMin || atkReady(c.u, 'gjClimb') },
-    arRoll:      { r: 1, gate: (c) => c.T >= W.evadeMin },
+    gjClimb:     { r: 0, gate: (c) => c.T + c.B >= W.evadeMin || atkReady(c.u, 'gjClimb') },
+    arRoll:      { r: 1, gate: (c) => c.T + c.B >= W.evadeMin },
     arWhistle:   { r: 0, gate: (c) => { const e = c.e, C = e.aiCast; return !!e.action && (!!(e.action.tx != null) || (!!C && c.b.time - C.t < 1 && kHurt(kb(C.slot), e, c.u) >= W.evadeMin)); } },
     arCollect:   { r: 0, gate: (c) => c.T === 0 && c.P === 0 && c.d >= W.safeD },
     okSwat:      { r: 1, gate: (c) => c.P >= W.blockMin },
@@ -168,8 +169,8 @@
     jjScarlet:   { r: 1, gate: (c) => c.T * W.scarlet >= W.scarletCost },
     jjHate:      { r: 0, gate: (c) => c.T === 0 && c.P === 0 },
     dioFreeze:   { r: 0, gate: (c) => c.e.atkT <= W.preT || !!c.e.action },
-    dioMonkey:   { r: 1, gate: (c) => c.T >= W.evadeMin },
-    trIgnore:    { r: 1, gate: (c) => c.T >= W.evadeMin },
+    dioMonkey:   { r: 1, gate: (c) => c.T + c.B >= W.evadeMin },
+    trIgnore:    { r: 1, gate: (c) => c.T + c.B >= W.evadeMin },
     trFridge:    { r: 0, gate: (c) => pathDist(c.e, c.u.x + c.u.facing * 30, c.u.y) <= W.pathR,
                    move: (c, x, y) => 1 - Math.min(1, pathDist(c.e, x, y) / 160) },
     lzPad:       { r: 0, gate: (c) => c.e.moving && !c.e.blocked('blocksMove') && !c.e.airborne }, // 위치가 무작위 → 상대가 움직이는 동안
@@ -179,7 +180,7 @@
     aoSlam:      { r: 0, gate: (c) => c.T === 0 && c.d >= 100, move: (c, x, y, dE) => dE >= 120 && dE <= 260 ? 1 : -Math.min(1, (dE < 120 ? 120 - dE : dE - 260) / 120) },
     aoCloset:    { r: 0, gate: (c) => c.e.moving && !c.e.blocked('blocksMove') && !c.e.airborne },
     aoDoor:      { r: 0, gate: (c) => corner(c.b, c.e.x, c.e.y, W.wallNear) >= 1 },
-    jackStep:    { r: 1, gate: (c) => c.T >= W.evadeMin },
+    jackStep:    { r: 1, gate: (c) => c.T + c.B >= W.evadeMin },
   };
   // 스킬 지식 표에서 기술별 기준이 있는 스킬은 일반 준비 이동에서 빼고 기준대로 처리
 
@@ -212,6 +213,26 @@
     const e = Math.hypot(x - fx, y - fy); if (los) return e;
     const C = W.cell, i = Math.max(0, Math.min(G.w - 1, Math.floor((x - G.P.x) / C))), j = Math.max(0, Math.min(G.h - 1, Math.floor((y - G.P.y) / C))), d = G.dist[j * G.w + i];
     return d >= 1e9 ? e + 200 : Math.max(e, d * C / 10);
+  }
+
+  // ---------- 기믹 스테이지 주의 (적당한 감점, 무조건 회피 아님) ----------
+  function gimmickAt(b, u, x, y, th) {
+    let d = 0;
+    const z = b.zoneAt && b.zoneAt(x, y); if (z && z.oxygen && !(u && u.o2 > 1.2)) d = Math.max(d, 0.55);
+    if (b.iceSegs && b.iceSegs.length) { const P = b.play || AR, pd = (u && u.pad) || 0, m = 22;
+      for (const s of b.iceSegs) { if (!s.dead) continue;
+        const near = s.side === 'left' ? x - (P.x + 14 + pd) < m : s.side === 'right' ? P.x + P.w - 14 - pd - x < m : s.side === 'top' ? y - (P.y + 26 + pd) < m : P.y + P.h - 8 - pd * 0.5 - y < m;
+        const along = s.side === 'left' || s.side === 'right' ? y : x; if (near && along >= s.a0 && along < s.a1) d = Math.max(d, 1); } }
+    if (b.stage && b.stage.circle && !SKIP.has(b.stageId)) { const C = b.stage.circle, R = (b.circleR ? b.circleR() : C.r0) - 16, distC = Math.hypot(x - C.cx, y - C.cy); if (R < 1e8 && distC > R - 28) d = Math.max(d, 0.45 + 0.4 * Math.min(1, (distC - (R - 28)) / 28)); }
+    if (b.stage && b.stage.landShock) { for (const o of b.u) { if (o === u || o.dead || !o.air || !o.air.dur) continue; const left = o.air.dur - o.air.t; if (left > 0.55 || left < 0) continue;
+      if (Math.hypot(x - o.x, (y - o.y) / 0.7) < b.stage.landShock.r + 8) d = Math.max(d, 0.6); } }
+    if (b.tw && b.tw.hatch && b.tw.T) { const H = b.tw.hatch, h = b.tw.T.hatch; if (H.phase && H.phase !== 'closed' && x > h.x && x < h.x + h.w && y > h.y && y < h.y + h.h) d = Math.max(d, H.phase === 'closing' ? 0.7 : 1); }
+    if (b.sub && (b.sub.phase === 'arrive' || b.sub.phase === 'depart')) { const T = b.sub.S.train, x0 = b.sub.x0, x1 = x0 + b.sub.L; if (x > x0 - 20 && x < x1 + 20 && y > T.y - 8 && y < T.y + T.h + 8 && !(u && u.inTrain)) d = Math.max(d, 0.85); }
+    if (b.claw && b.claw.crane) { const Cr = b.claw.crane, R = (b.claw.C && b.claw.C.grabR) || 42; if ((Cr.state === 'aim' || Cr.state === 'drop' || Cr.state === 'side') && Math.hypot(x - Cr.x, y - Cr.y) < R + 16) d = Math.max(d, Cr.state === 'drop' ? 0.85 : 0.55); }
+    if (b.bbq && b.bbq.C) { const C = b.bbq.C; let on = false; for (const m of b.bbq.meats) { if (m.state === 'gone') continue; const dx = (x - m.x) / C.rx, dy = (y - m.y) / C.ry; if (dx * dx + dy * dy < 1) { on = true; break; } }
+      if (!on) d = Math.max(d, 0.35 + 0.35 * Math.min(1, ((u && u.bbqHeat) || 0) / 80)); }
+    if (b.cls && (b.cls.phase === 'look' || b.cls.phase === 'warn') && th != null) d = Math.max(d, b.cls.phase === 'look' ? 0.7 : 0.4);
+    return d;
   }
 
   // 후보 하나의 점수. 반환 { s: 점수, hurt: 맞는 감점 합 }
@@ -265,6 +286,7 @@
     // 위치
     let pos = 0;
     if (th != null && (blocked >= 2 || moved < sp * W.hz * 0.4)) pos -= W.wall;
+    pos -= W.gimmick * gimmickAt(b, u, x, y, th);
     const P = b.play || AR, nL = x - P.x < W.margin + u.pad + 14, nR = P.x + P.w - x < W.margin + u.pad + 14, nT = y - P.y < W.margin + u.pad + 26, nB = P.y + P.h - y < W.margin + u.pad + 8;
     const nh = (nL || nR ? 1 : 0) + (nT || nB ? 1 : 0); if (nh === 2) pos -= W.corner; else if (nh === 1) pos -= W.edge;
     return { s: gain - hurt + pos, hurt, skHurt, projS, rawB, p1 };
@@ -327,9 +349,9 @@
   function gate(b, u, e, slot, i) {
     const R = RULES[slot.id]; if (!R || !e || e.dead) return true;
     const A = u.ai || (u.ai = { next: 0, k: 0, last: 0, rev: [] }), G = A.gw || (A.gw = {});
-    const M = mkCtx(b, u, e); let T = 0, P = 0;
-    if (M) { const r = score(b, u, e, M.foes, M.paths, null, M.ctx); T = r.skHurt; P = r.projS; }
-    const c = { b, u, e, d: Math.hypot(u.x - e.x, u.y - e.y), T, P };
+    const M = mkCtx(b, u, e); let T = 0, P = 0, B = 0;
+    if (M) { const r = score(b, u, e, M.foes, M.paths, null, M.ctx); T = r.skHurt; P = r.projS; B = r.rawB || 0; }
+    const c = { b, u, e, d: Math.hypot(u.x - e.x, u.y - e.y), T, P, B };
     let ok = false; try { ok = !!R.gate(c); } catch (_) { ok = true; }
     const w = G[i]; if (ok) { if (w) delete G[i]; return true; }
     if (!w || b.time - w.last > W.gateGap) { G[i] = { t0: b.time, last: b.time }; b.stats.aiHold = (b.stats.aiHold || 0) + 1; return false; }

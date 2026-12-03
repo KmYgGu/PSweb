@@ -41,7 +41,7 @@ const STATUS_DEFS = {
     misdirect: 0.6,
     onUpdate(u, b, s, dt) { // 이따금 엉뚱한 방향으로 방향 전환
       s.turn = (s.turn ?? 0.3) - dt;
-      if (s.turn <= 0) { s.turn = rand(0.25, 0.55); u.dir = fixAngle(rand(0, Math.PI * 2)); }
+      if (s.turn <= 0) { s.turn = rand(0.25, 0.55); s.forced = fixAngle(rand(0, Math.PI * 2)); u.dir = s.forced; } // forced: 직접 플레이·AI가 덮어쓰지 못하게 (난수는 기존과 동일, 전투 시드)
     },
   },
   weaken: {
