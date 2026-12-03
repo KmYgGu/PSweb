@@ -18,6 +18,12 @@ module.exports = {
   SIM_TIMEOUT_MS: int('SIM_TIMEOUT_MS', 90000),               // 재검증 시뮬 최대 시간(워커 강제 종료)
   UPLOAD_PER_HOUR: int('UPLOAD_PER_HOUR', 5), UPLOAD_PER_DAY: int('UPLOAD_PER_DAY', 20),
   REPORT_PER_HOUR: int('REPORT_PER_HOUR', 30),
+  // 진화 연구소 왕위 쟁탈전 (lab/ranks.json)
+  LAB_KEEP: 3,                                                // 캐릭터마다 보관하는 AI 수
+  LAB_PER_HOUR: int('LAB_PER_HOUR', 6), LAB_PER_DAY: int('LAB_PER_DAY', 20), // 등록(도전) 횟수 제한 (주소별)
+  LAB_DUEL_SEC: int('LAB_DUEL_SEC', 120),                     // 대결 최대 시뮬 시간(초). 넘으면 체력 비율 판정
+  NICK_MAX: 12,
+  LAB_TEST_SEED: env.LAB_TEST_SEED || '',                     // 테스트 전용: 대결 시드 고정 (배포 서버에는 절대 설정하지 말 것)
   ADMIN_FAIL_PER_HOUR: 10,                                    // 관리자 키 틀림 허용 횟수 (주소별)
   BANNED_WORDS: ['씨발', '시발', '병신', '좆', '개새끼', 'fuck', 'shit', 'nigger'], // 간단 금칙어 (부분 일치, 대소문자 무시)
   ALLOWED_SIZES: [[720, 1280], [1080, 1920], [1440, 2560]],

@@ -4,7 +4,7 @@
 const http = require('http'), crypto = require('crypto'), path = require('path');
 const C = require('./config'), GH = require('./github'), SIM = require('./sim'), V = require('./validate');
 const game = require('../tools/headless.js').loadGame(path.join(__dirname, '..')); // normalize/캐릭터 목록용 (시뮬은 워커에서)
-const VERSION = '2.0.0';
+const VERSION = '2.1.0'; // 2.1: 진화 연구소 랭킹 (/lab)
 
 // ---------- 공통 ----------
 const salt = C.IP_SALT || ('psweb:' + C.GITHUB_REPO + ':' + C.ADMIN_KEY);
@@ -40,6 +40,7 @@ const ID_RE = /^[a-z0-9]{6,24}$/;
 const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
 const now = () => new Date().toISOString();
 const sortNew = a => a.sort((x, y) => String(y.created).localeCompare(String(x.created)));
+const LABS = require('./lab')({ GH, C, V, SIM, game, readBody: req => readBody(req), ipHash, limited, err, send, ready: () => ready(), newId, now }); // 진화 연구소 랭킹
 
 // ---------- 올리기 ----------
 async function upload(req, res) {
@@ -128,6 +129,8 @@ const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), p = u.pathname.replace(/\/+$/, '') || '/';
     if (req.method === 'GET' && (p === '/' || p === '/health')) return send(res, 200, { ok: true, service: 'psweb-escape', version: VERSION, configured: !!(C.GITHUB_TOKEN && C.GITHUB_REPO), admin: !!C.ADMIN_KEY, threshold: C.REPORT_THRESHOLD });
     if (req.method === 'POST' && p === '/maps') return await upload(req, res);
+    if (req.method === 'POST' && p === '/lab/entries') return await LABS.register(req, res);
+    if (req.method === 'GET' && p === '/lab/ranks') return await LABS.ranks(req, res);
     let m;
     if (req.method === 'POST' && (m = p.match(/^\/maps\/([^/]+)\/report$/))) { if (!ID_RE.test(m[1])) throw err(400, '잘못된 맵 id', 'invalid'); return await report(req, res, m[1]); }
     if (req.method === 'GET' && p === '/admin/review') return await adminReview(req, res);

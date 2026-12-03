@@ -1254,3 +1254,16 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - 저장: `state.mapVer`. 없으면 0 = 아레나만 (진행 중 이어하기 결과가 안 깨짐). 새 연구는 1. 옛 저장에서 '이어서 진화'를 누르면 그때부터 1.
 - 시험 한 판: `startLabBattle(..., stage)` , UI `#lbMap` (평가 맵 목록, 기본 아레나, 높이 44px).
 - 판 길이·일찍 끝내기는 그대로(10초, 4초 뒤 체력 차 60%p). 맵 16개를 1판씩 재 보니 아레나 대비 평균 약 0.7배(스트리트만 약 1.4배). 1000세대 예상은 크게 늘지 않음.
+
+### 진화 연구소 t362u: 온라인 등록(왕위 쟁탈전)·랭킹 (3·4단계)
+- 규칙: 캐릭터별 최대 `LAB_KEEP=3`. 빈자리면 대결 없이 1위로 넣고 기존은 한 칸씩 밀림 (A→B→C 등록 ⇒ C,B,A). 꽉 차면 도전자 vs 1위 한 판: 이기면 `[도전자, ...목록].slice(0,3)` (3위 삭제), 지면 거절(순위 그대로, 1위 `defends++`).
+- 판정 (`server/labworker.js`): `LAB.runMatch(1위, 도전자, seed, LAB_DUEL_SEC=120, null, map)`. 방어자 = P1(team 0), 도전자 = P2. KO·기믹 탈락이면 그 결과, 120초가 되면 남은 체력 비율 비교, 같으면(1e-9 이내) 방어자 승 (`reason`: ko / timeout / tie). 일반 판처럼 피버로 끝날 때까지 돌리지 않는 이유: 서버 시간 상한이 필요해서.
+- 서버 결정: 시드 = `crypto.randomBytes` (테스트만 `LAB_TEST_SEED`), 맵 = `MAPS[seed % 16]` (`LAB.MAPS` 중 서버 `STAGE_DEFS`에 있는 것). 클라이언트가 보낸 시드·맵·charVer는 쓰지 않음.
+- 유전자 검사 (`checkGene`): 캐릭터 존재, 항목 정확히 10개, 정수 0~12, 합 40. 아니면 400 `bad_gene` (정규화로 고쳐 주지 않고 거절). 같은 배분 중복은 409. 닉네임은 escape 맵과 같은 `V.clean`·`V.textErr` (1~12자, URL·금칙어 거절).
+- 캐릭터 버전: 저장할 때 `charVer = LAB.charVer(char)` (서버 코드 기준). 재검증·다시 보기는 언제나 **현재 코드**로 돌림 — 옛 코드를 보관·실행하는 건 비용이 크고, 랭킹은 지금 게임에서 누가 강한지가 의미 있기 때문. 랭킹 화면은 현재보다 낮은 charVer 에 '구버전' 표시.
+- API: `POST /lab/entries {char, p, nick, gens?}` → `{accepted, rank, entry, duel?, ranks}` (등록 201, 도전 패 200). `GET /lab/ranks` → `{chars, maps, keep}`. 횟수 제한 주소별 `LAB_PER_HOUR=6` / `LAB_PER_DAY=20` (429).
+- 저장: 맵 저장소 `lab/ranks.json` `{v:1, updated, chars:{[char]:[entry]}}` (GitHub Contents API, `GH.queue`로 직렬화 + sha 재시도). entry: id, char, charVer, nick, created, p, gens, defends, via(이긴 대결: seed, map, t, hp, reason, vsNick, vsChar, vsP, vsVer). 주소 해시는 저장 안 함. Render 무료 디스크가 지워져도 GitHub 파일이라 남음; 횟수 제한 카운터만 메모리라 재시작 때 초기화.
+- 클라이언트 (`js/lab_ui.js`): 결과 화면·저장 상세의 '🌐 온라인에 등록' → `reg`(닉네임 44px) → `regres`(승패·맵·판정·체력, '대결 다시 보기') ; 홈 '🏆 랭킹' → `rank`(캐릭터 선택, 1~3위, '한 판'·'왕위 다시 보기', 내 쪽은 기본 AI/내 저장 + 시험 맵). 목록은 raw `lab/ranks.json`(404면 빈 목록, 실패면 `GET /lab/ranks`), raw 캐시(~5분) 때문에 방금 받은 등록 응답 `ranks`를 10분간 우선. 서버 깨우기: `/health` 최대 75초 + 안내, 오프라인이면 바로 안내.
+- 다시 보기 (`js/main.js`): `startLabBattle(defChar, chalChar, [{p},{p}], map, {seed, duel:true})` → `startBattle({seed})`, `hooks.mode='A'`, `focusMode=false` (labworker 와 같은 조건). 확인: 서버 판정 hp [0, 0.073] KO 15.59초 = 브라우저 다시 보기 hp [0, 0.073] KO.
+- 시험: `node server/test/lab.js` (모의 GitHub, `LAB_TEST_SEED=12345`, 지하철역): A→B→C→D(승)→E(패), 변조(합 41·범위 13·소수·항목 추가), 중복, 닉네임, 횟수 제한, 서버 판정 = 로컬 재현. 20/20.
+

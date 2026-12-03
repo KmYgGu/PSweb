@@ -28,6 +28,7 @@ node server/test/run.js     # 모의 GitHub로 전체 흐름 테스트 (실제 G
 | `UPLOAD_PER_HOUR` / `UPLOAD_PER_DAY` | | `5` / `20` | 주소별 올리기 횟수 제한입니다 |
 | `REPORT_PER_HOUR` | | `30` | 주소별 신고 횟수 제한입니다 |
 | `GITHUB_API` | | `https://api.github.com` | 테스트용입니다(모의 서버) |
+| `LAB_TEST_SEED` | | (빈 값) | 진화 연구소 대결 시드를 고정합니다. **테스트 전용**이니 배포 서버에는 넣지 마세요 |
 
 제목 30자, 작성자 20자, 설명 200자, 금칙어 목록, 허용 크기는 `server/config.js`에서 고칩니다.
 
@@ -39,6 +40,11 @@ node server/test/run.js     # 모의 GitHub로 전체 흐름 테스트 (실제 G
 | `POST /maps/:id/report` | 신고합니다. 같은 주소에서는 한 번만 셉니다. `{count, threshold, review}` |
 | `GET /admin/review` (헤더 `X-Admin-Key`) | 확인 목록, 비공개 목록, 신고 수를 돌려줍니다 |
 | `POST /admin/maps/:id/hide` · `restore` · `dismiss` · `reset-reports` | 비공개 전환, 복원, 기각(확인 목록에서 빼고 신고 초기화), 신고만 초기화입니다 |
+
+| `POST /lab/entries` `{char, p, nick, gens?}` | 진화 연구소 AI 등록(왕위 쟁탈전). 빈자리면 1위로 넣고 `201`, 꽉 차면 서버가 고른 시드·맵으로 1위와 대결해 이기면 `201`, 지면 `200 {accepted:false}`. 응답에 `duel{seed,map,win,reason,hp,t,def,chal}`, `ranks` |
+| `GET /lab/ranks` | 캐릭터별 1~3위 `{chars, maps, keep}`. 게임은 보통 raw `lab/ranks.json`을 바로 읽습니다 |
+
+진화 연구소 설정(`server/config.js`): 캐릭터별 3자리, 주소별 시간당 6회·하루 20회, 대결 최대 120초, 닉네임 12자. 유전자는 10항목 정수 0~12, 합 40만 받습니다(변조는 400 `bad_gene`). 시험: `node server/test/lab.js`.
 
 오류는 `{ok:false, error, code}` 형태입니다. 코드: 400 형식, 413 크기, 422 검증, 409 중복, 429 횟수, 401 키, 503 미설정.
 

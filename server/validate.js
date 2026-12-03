@@ -87,4 +87,4 @@ function checkText(body) {
 }
 // 내용 해시: 제목/작성자와 무관하게 '같은 맵 + 같은 조건' 이면 같은 값
 const contentHash = n => { const a = [n.w, n.h, n.grid, n.starts, n.exit, n.chars, n.seed, n.timeLimit, n.rules]; if (n.breakables) a.push({ b: n.breakables }); if (n.movers) a.push({ m: n.movers }); return crypto.createHash('sha256').update(JSON.stringify(a)).digest('hex').slice(0, 20); }; // 새 요소가 없으면 기존과 같은 해시
-module.exports = { checkMap, checkText, contentHash, clean };
+module.exports = { checkMap, checkText, contentHash, clean, textErr };

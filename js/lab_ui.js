@@ -55,7 +55,7 @@
 
   // ---------- 상태 ----------
   const GENS = [10, 50, 100, 300, 1000], LS_SPD = 'psLabSpd';
-  let view = 'home', S = { char: null, p: G.defaults(), base: G.defaults(), gens: 100, opp: null, map: 'arena', name: '', author: load('psLabAuthor', ''), run: null, result: null, detail: null, srcId: null, msg: '' };
+  let view = 'home', S = { char: null, p: G.defaults(), base: G.defaults(), gens: 100, opp: null, map: 'arena', name: '', author: load('psLabAuthor', ''), nick: load('psLabNick', ''), run: null, result: null, detail: null, srcId: null, msg: '' };
   let POOL = undefined, wMode = '', mainCtl = null, resumeOnShow = false, running = false, wantResult = false, lastUpd = 0, lastGraph = 0, lastSave = 0;
   const saves = () => load(LS_SAVES, []);
   const ver = () => window.APP_VERSION || '';
@@ -164,6 +164,45 @@
     save(LS_RUN, { state: st, until: S.run.until, name: S.name, src: S.srcId }); go('run'); startJob();
   }
   const contCard = (gens) => `<div class="card2" style="display:flex;flex-direction:column;gap:8px"><b style="color:#e2ccff">이어서 진화 · 지금까지 ${gens}세대</b>${gensUI(S.gens, true)}<button class="lb go big" id="lbCont">▶ 이어서 진화</button></div>`;
+  // ---------- 온라인 (3·4단계): 등록 = 왕위 쟁탈전, 랭킹 (서버: ESCAPE_CONFIG.ESCAPE_SERVER_URL 의 /lab, 목록: 맵 저장소 lab/ranks.json) ----------
+  const CFG = () => window.ESCAPE_CONFIG || {};
+  const SRV = () => String(CFG().ESCAPE_SERVER_URL || '').replace(/\/+$/, '');
+  const RAWB = () => { const C = CFG(), R = C.MAPS_REPO || {}; return String(C.MAPS_RAW_BASE || `https://raw.githubusercontent.com/${R.owner}/${R.repo}/${R.branch || 'main'}`).replace(/\/+$/, ''); };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const offMsg = () => navigator.onLine === false ? '인터넷에 연결되어 있지 않아요. 연결을 확인해 주세요' : '';
+  async function net(path, { method = 'GET', body, timeout = 20000 } = {}) {
+    if (!SRV()) return { ok: false, error: '서버가 아직 연결되지 않았어요' };
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), timeout);
+    try {
+      const r = await fetch(SRV() + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, signal: ac.signal, cache: 'no-store' });
+      const j = await r.json().catch(() => null); return j ? { ...j, status: r.status } : { ok: false, status: r.status, error: `서버 응답이 이상해요 (${r.status})` };
+    } catch (e) { return { ok: false, net: true, error: offMsg() || (e && e.name === 'AbortError' ? '서버 응답이 늦어요' : '서버에 연결하지 못했어요') }; }
+    finally { clearTimeout(tm); }
+  }
+  async function wake(say) { // 무료 서버는 잠들면 깨는 데 ~1분
+    let r = await net('/health', { timeout: 8000 }); if (r.ok || offMsg()) return r;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 75000) { say(`서버를 깨우는 중… 무료 서버라 처음엔 최대 1분 걸려요 (${Math.round((Date.now() - t0) / 1000)}초)`); await sleep(3000); r = await net('/health', { timeout: 10000 }); if (r.ok) return r; if (offMsg()) return r; }
+    return { ok: false, error: '서버가 응답하지 않아요. 잠시 후 다시 시도해 주세요' };
+  }
+  const RK = { data: null, at: 0, fresh: {}, err: '' }; // fresh: 방금 등록 응답으로 받은 캐릭터별 최신 순위 (raw 파일은 몇 분 캐시됨)
+  async function loadRanks(force) {
+    if (RK.data && !force && Date.now() - RK.at < 60000) return RK.data;
+    RK.err = ''; let d = null;
+    try { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 15000); const r = await fetch(`${RAWB()}/lab/ranks.json`, { cache: 'no-cache', signal: ac.signal }); clearTimeout(tm); if (r.status === 404) d = { chars: {} }; else if (r.ok) d = await r.json(); } catch (e) {}
+    if (!d) { const r = await net('/lab/ranks', { timeout: 20000 }); if (r.ok) d = r; else RK.err = r.error || '랭킹을 불러오지 못했어요'; }
+    if (d) { RK.data = d; RK.at = Date.now(); }
+    return RK.data;
+  }
+  const ranksOf = char => { const f = RK.fresh[char]; if (f && Date.now() - f.at < 600000) return f.list; return (RK.data && RK.data.chars && RK.data.chars[char]) || []; };
+  const verTag = (char, v) => (v || 1) < LAB.charVer(char) ? `<span class="tag">구버전 v${v || 1}</span>` : '';
+  const REASON = { ko: '쓰러뜨림·탈락', timeout: '시간 초과 → 남은 체력 비율', tie: '시간 초과·체력 같음 → 방어자 승' };
+  const pct = v => Math.round((v || 0) * 100) + '%';
+  // 대결 다시 보기: 서버와 같은 시드·맵·유전자 (P1 = 방어자, P2 = 도전자)
+  const replayDuel = (defChar, defP, chalChar, chalP, seed, map) => { if (!window.startLabBattle) return; P.classList.add('hidden'); if (!window.startLabBattle(defChar, chalChar, [{ p: defP }, { p: chalP }], map, { seed, duel: true })) { P.classList.remove('hidden'); S.msg = '⚠ 시작하지 못했어요'; render(); } };
+  const openReg = (gene, gens, name) => { S.reg = { gene: LAB.upgrade(gene).gene, gens: gens || 0, name: name || '', back: view }; go('reg'); };
+  // 순위 카드 (1~3위). play: 한 판·왕위 다시 보기 버튼
+  const rankCards = (ch, list, play) => !list.length ? '<div class="card2 muted" style="text-align:center;padding:18px 8px">아직 등록된 AI가 없어요. 첫 번째 왕이 되어 보세요!</div>' : list.map((e, i) => `<div class="card2" style="display:flex;flex-direction:column;gap:6px"><div class="li" style="cursor:default;min-height:44px"><b style="font-size:20px;width:30px;text-align:center;color:${['#ffd24a', '#cfd6e6', '#d9945a'][i] || '#8a90a8'}">${i + 1}</b><img src="${portrait(e.char)}" alt=""><div class="tx"><b>${esc(e.nick)}${verTag(e.char, e.charVer)}</b><span class="muted">${esc(String(e.created || '').slice(0, 10))} · 캐릭터 v${e.charVer || 1}${e.gens ? ` · ${e.gens}세대` : ''}${e.defends ? ` · 방어 ${e.defends}회` : ''}</span></div></div>${play ? `<div class="row"><button class="lb go" data-play="${esc(e.id)}" style="flex:1">한 판</button>${e.via ? `<button class="lb" data-via="${esc(e.id)}" style="flex:1">왕위 다시 보기</button>` : ''}</div>` : ''}</div>`).join('');
   const hd = (title, back) => `<div class="hd"><button class="lb" id="lbBack" aria-label="뒤로">←</button><span class="tt">${title}</span>${back || ''}</div>`;
   function go(v) { view = v; render(); }
   function render() {
@@ -172,8 +211,8 @@
       const run = load(LS_RUN, null), n = saves().length;
       P.innerHTML = hd('🧬 진화 연구소') + `<div class="bd"><div class="card2"><b style="color:#e2ccff">같은 캐릭터, 다른 연구</b><div class="muted" style="margin-top:4px">AI의 성격을 포인트로 나누고, 세대를 반복해 내 입맛대로 캐릭터를 키워요. 기본 포인트면 지금 AI 모드와 똑같이 움직여요.</div></div>
         ${run ? `<button class="lb go big" id="lbResume">▶ 진행 중인 연구 이어하기<br><span style="font-size:11px;font-weight:normal">${esc(chr(run.state.char).name)} · ${run.state.gen}/${run.until}세대</span></button>` : ''}
-        <button class="lb ok big" id="lbNew">새 연구 시작</button><button class="lb big" id="lbSaves">내 저장 목록 (${n})</button><button class="lb big" disabled>온라인 캐릭터 · 준비 중</button><div class="msg">${esc(m)}</div></div>`;
-      $('#lbBack').onclick = leave; $('#lbNew').onclick = () => go('pick'); $('#lbSaves').onclick = () => go('saves');
+        <button class="lb ok big" id="lbNew">새 연구 시작</button><button class="lb big" id="lbSaves">내 저장 목록 (${n})</button><button class="lb big" id="lbRank">🏆 랭킹 (온라인 · 캐릭터별 1~3위)</button><div class="msg">${esc(m)}</div></div>`;
+      $('#lbBack').onclick = leave; $('#lbNew').onclick = () => go('pick'); $('#lbSaves').onclick = () => go('saves'); $('#lbRank').onclick = () => { S.rkChar = S.rkChar || S.char || 'swordsman'; go('rank'); };
       if (run) $('#lbResume').onclick = () => { S.srcId = run.src || null; S.name = run.name || ''; S.run = { state: run.state, until: run.until, status: 'paused', prog: { done: 0, n: LAB.POP }, src: S.srcId, name: S.name }; S.char = run.state.char; go('run'); startJob(); };
     } else if (view === 'pick') {
       P.innerHTML = hd('캐릭터 선택') + `<div class="bd"><div class="muted">연구할 캐릭터를 골라요.</div><div class="gr">${CHARACTERS.map(c => `<div class="ch" data-id="${c.id}"><img src="${portrait(c.id)}" alt=""><div class="n">${esc(c.name)}</div></div>`).join('')}</div></div>`;
@@ -202,7 +241,7 @@
       P.innerHTML = hd(`${esc(c.name)} · 연구 결과`) + `<div class="bd"><div class="card2"><b style="color:#ffe27a">${r.gens}세대 · 최종 1위 유전자</b>${r.fit != null ? `<span class="muted"> (점수 ${r.fit})</span>` : ''}<div class="muted" style="margin-top:2px">내가 나눈 배분에서 달라진 점이 오른쪽에 표시돼요.</div></div>
         ${bars(r.gene.p, S.base)}<canvas id="lbCv" width="320" height="130"></canvas>${mapsNote(r.state)}${contCard(r.gens)}
         <div><div class="muted" style="margin-bottom:4px">이름</div><input type="text" id="lbName" maxlength="20" value="${esc(S.name)}"></div><div><div class="muted" style="margin-bottom:4px">만든 사람</div><input type="text" id="lbAuthor" maxlength="12" value="${esc(S.author)}" placeholder="내 이름"></div>${oppSel()}${mapSel()}<div class="msg">${esc(m)}</div></div>
-        <div class="ft" style="flex-wrap:wrap">${S.srcId && saves().some(s => s.id === S.srcId) ? `<button class="lb ok" id="lbOver" style="flex-basis:30%">덮어쓰기</button><button class="lb ok" id="lbSave" style="flex-basis:30%">새로 저장</button><button class="lb go" id="lbPlay" style="flex-basis:30%">한 판</button>` : `<button class="lb ok" id="lbSave" style="flex-basis:40%">저장</button><button class="lb go" id="lbPlay" style="flex-basis:50%">이 캐릭터로 한 판</button>`}<button class="lb" id="lbRe" style="flex-basis:40%">배분 다시</button><button class="lb" id="lbHome" style="flex-basis:20%">홈</button><button class="lb" disabled style="flex-basis:100%;min-height:36px;font-size:12px">온라인에 등록 · 준비 중</button></div>`;
+        <div class="ft" style="flex-wrap:wrap">${S.srcId && saves().some(s => s.id === S.srcId) ? `<button class="lb ok" id="lbOver" style="flex-basis:30%">덮어쓰기</button><button class="lb ok" id="lbSave" style="flex-basis:30%">새로 저장</button><button class="lb go" id="lbPlay" style="flex-basis:30%">한 판</button>` : `<button class="lb ok" id="lbSave" style="flex-basis:40%">저장</button><button class="lb go" id="lbPlay" style="flex-basis:50%">이 캐릭터로 한 판</button>`}<button class="lb" id="lbRe" style="flex-basis:40%">배분 다시</button><button class="lb" id="lbHome" style="flex-basis:20%">홈</button><button class="lb" id="lbOnline" style="flex-basis:100%">🌐 온라인에 등록 (왕위 쟁탈전)</button></div>`;
       graph($('#lbCv'), LAB.histView(r.state), r.gens); bindGens(); $('#lbCont').onclick = () => contRun(r.state, S.srcId, S.name); $('#lbBack').onclick = () => go('home'); $('#lbHome').onclick = () => go('home');
       $('#lbName').oninput = e => { S.name = e.target.value; }; $('#lbAuthor').oninput = e => { S.author = e.target.value; }; bindMap();
       const doSave = over => { const list = saves(), ent = { id: Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), name: (S.name || '이름 없는 연구').slice(0, 20), author: (S.author || '').slice(0, 12), gene: r.gene, gens: r.gens, fit: r.fit, state: r.state, created: new Date().toISOString().slice(0, 10) };
@@ -210,17 +249,62 @@
         save('psLabAuthor', S.author); S.msg = save(LS_SAVES, out) ? '✔ 이 기기에 저장했어요 (내 저장 목록 · 이어서 진화 가능)' : '⚠ 저장 공간이 부족해요 (오래된 저장을 지워 보세요)'; render(); };
       $('#lbSave').onclick = () => doSave(false); if ($('#lbOver')) $('#lbOver').onclick = () => doSave(true);
       $('#lbPlay').onclick = () => playGene(r.gene, S.opp || r.gene.char);
+      $('#lbOnline').onclick = () => openReg(r.gene, r.gens, S.name);
       $('#lbRe').onclick = () => { S.char = r.gene.char; S.p = Object.assign({}, r.gene.p); S.base = G.defaults(); go('alloc'); };
+    } else if (view === 'reg') {
+      const R0 = S.reg; if (!R0) return go('home'); const c = chr(R0.gene.char);
+      P.innerHTML = hd('🌐 온라인에 등록') + `<div class="bd"><div class="card2 li" style="cursor:default"><img src="${portrait(R0.gene.char)}" alt=""><div class="tx"><b>${esc(c.name)} · ${esc(R0.name || '내 AI')}</b><span class="muted">${R0.gens}세대 · 캐릭터 v${LAB.charVer(R0.gene.char)}</span></div></div>
+        <div class="card2"><b style="color:#ffe27a">왕위 쟁탈전 규칙</b><div class="muted" style="margin-top:4px;line-height:1.5">캐릭터마다 3자리. 빈자리가 있으면 바로 1위가 되고 나머지는 한 칸씩 밀려요.<br>3자리가 차 있으면 1위와 한 판! 이기면 1위가 되고 3위는 사라져요. 지면 등록되지 않아요.<br>맵(평가 맵 16개 중)과 시드는 서버가 정하고, 서버가 직접 다시 돌려 판정해요. 시간이 다 되면 남은 체력 비율, 같으면 방어자 승.</div></div>
+        <div><div class="muted" style="margin-bottom:4px">닉네임 (1~12자, 랭킹에 보여요)</div><input type="text" id="lbNick" maxlength="12" value="${esc(S.nick || S.author || '')}" placeholder="닉네임"></div>
+        <div class="msg" id="lbNet">${esc(m)}</div></div>
+        <div class="ft"><button class="lb" id="lbRegNo">취소</button><button class="lb go" id="lbReg">🌐 등록하기</button></div>`;
+      $('#lbBack').onclick = $('#lbRegNo').onclick = () => go(R0.back || 'home');
+      $('#lbNick').oninput = e => { S.nick = e.target.value; };
+      $('#lbReg').onclick = async () => {
+        const nick = ($('#lbNick').value || '').trim(), say = t => { const e = $('#lbNet'); if (e) e.textContent = t; };
+        if (!nick) return say('닉네임을 입력해 주세요'); S.nick = nick; save('psLabNick', nick);
+        const b = $('#lbReg'); b.disabled = true; b.textContent = '등록 중…';
+        const w = await wake(say); if (!w.ok) { b.disabled = false; b.textContent = '🌐 다시 시도'; return say('⚠ ' + (w.error || '서버에 연결하지 못했어요')); }
+        say('서버가 검사하고, 자리가 차 있으면 1위와 대결을 돌리는 중… (수십 초 걸릴 수 있어요)');
+        const r = await net('/lab/entries', { method: 'POST', body: { char: R0.gene.char, p: R0.gene.p, nick, gens: R0.gens }, timeout: 150000 });
+        if (!r.ok) { b.disabled = false; b.textContent = '🌐 다시 시도'; return say('⚠ ' + (r.error || '등록하지 못했어요')); }
+        RK.fresh[R0.gene.char] = { list: r.ranks || [], at: Date.now() }; S.regRes = r; S.rkChar = R0.gene.char; go('regres');
+      };
+    } else if (view === 'regres') {
+      const r = S.regRes; if (!r) return go('home'); const d = r.duel, ch = (d && d.chal.char) || (r.entry && r.entry.char) || S.rkChar;
+      const head = r.accepted ? `<b style="color:#7cf0b0;font-size:17px">🏆 1위로 등록됐어요!</b>` : `<b style="color:#ffb070;font-size:17px">🛡 도전 실패 — 등록되지 않았어요</b>`;
+      const duelTx = d ? `<div class="muted" style="margin-top:6px;line-height:1.5">대결 맵: <b style="color:#e8ebf7">${esc(LAB.mapName(d.map))}</b><br>1위 ${esc(d.def.nick)}(P1) vs 나(P2) → ${d.win === 'chal' ? '<b style="color:#7cf0b0">도전자 승</b>' : '<b style="color:#ffb070">방어자 승</b>'}<br>판정: ${REASON[d.reason] || d.reason} · 체력 ${pct(d.hp[0])} : ${pct(d.hp[1])} · ${d.t}초</div>` : '<div class="muted" style="margin-top:6px">빈자리가 있어서 대결 없이 1위가 됐어요.</div>';
+      P.innerHTML = hd('등록 결과') + `<div class="bd"><div class="card2">${head}${duelTx}</div>${d ? '<button class="lb go big" id="lbDuelRp">▶ 대결 다시 보기</button>' : ''}
+        <div class="muted">${esc(chr(ch) ? chr(ch).name : ch)} 현재 순위</div>${rankCards(ch, r.ranks || [], false)}<div class="msg">${esc(m)}</div></div>
+        <div class="ft"><button class="lb" id="lbHome">홈</button><button class="lb go" id="lbToRank">🏆 랭킹 보기</button></div>`;
+      $('#lbBack').onclick = () => go('home'); $('#lbHome').onclick = () => go('home'); $('#lbToRank').onclick = () => { S.rkChar = ch; go('rank'); };
+      if (d) $('#lbDuelRp').onclick = () => replayDuel(d.def.char, d.def.p, d.chal.char, d.chal.p, d.seed, d.map);
+    } else if (view === 'rank') {
+      const ch = S.rkChar || 'swordsman', list = ranksOf(ch), my = saves();
+      const oppOpts = CHARACTERS.map(c => `<option value="def:${c.id}"${S.rkOpp === 'def:' + c.id || (!S.rkOpp && c.id === ch) ? ' selected' : ''}>기본 AI · ${esc(c.name)}</option>`).join('') + my.map(s => `<option value="my:${s.id}"${S.rkOpp === 'my:' + s.id ? ' selected' : ''}>내 AI · ${esc(s.name)} (${esc(chr(s.gene.char) ? chr(s.gene.char).name : '')})</option>`).join('');
+      P.innerHTML = hd('🏆 랭킹', '<button class="lb" id="lbRkRe" aria-label="새로고침">↻</button>') + `<div class="bd"><div><div class="muted" style="margin-bottom:4px">캐릭터</div><select id="lbRkChar">${CHARACTERS.map(c => `<option value="${c.id}"${c.id === ch ? ' selected' : ''}>${esc(c.name)}${(RK.data && RK.data.chars && RK.data.chars[c.id] && RK.data.chars[c.id].length) ? ` (${RK.data.chars[c.id].length})` : ''}</option>`).join('')}</select></div>
+        <div class="muted" id="lbRkSt">${RK.data ? '' : '불러오는 중…'}</div>${rankCards(ch, list, true)}
+        <div class="card2" style="display:flex;flex-direction:column;gap:8px"><b style="color:#e2ccff">등록된 AI와 한 판</b><div><div class="muted" style="margin-bottom:4px">내 쪽 (P1)</div><select id="lbRkOpp">${oppOpts}</select></div>${mapSel()}<div class="muted">각 순위의 "한 판"을 누르면 그 AI(P2)와 싸워요.</div></div><div class="msg">${esc(m)}</div></div>`;
+      $('#lbBack').onclick = () => go('home'); $('#lbRkChar').onchange = e => { S.rkChar = e.target.value; render(); }; $('#lbRkOpp').onchange = e => { S.rkOpp = e.target.value; }; bindMap();
+      $('#lbRkRe').onclick = () => { RK.fresh = {}; loadRanks(true).then(() => { if (view === 'rank') { if (RK.err) S.msg = '⚠ ' + RK.err; render(); } }); };
+      P.querySelectorAll('[data-play]').forEach(b => b.onclick = () => {
+        const e = list.find(x => x.id === b.dataset.play); if (!e) return; const o = S.rkOpp || 'def:' + ch;
+        let mineChar = o.slice(4), mineGene = null; if (o.startsWith('my:')) { const s = my.find(x => x.id === o.slice(3)); if (!s) return; const u = LAB.upgrade(s.gene).gene; mineChar = u.char; mineGene = u; }
+        P.classList.add('hidden'); if (!window.startLabBattle(mineChar, e.char, [mineGene, { p: G.normalize(e.p) }], S.map || 'arena')) { P.classList.remove('hidden'); S.msg = '⚠ 시작하지 못했어요'; render(); }
+      });
+      P.querySelectorAll('[data-via]').forEach(b => b.onclick = () => { const e = list.find(x => x.id === b.dataset.via); if (e && e.via) replayDuel(e.via.vsChar || e.char, e.via.vsP, e.char, e.p, e.via.seed, e.via.map); });
+      if (!RK.data || Date.now() - RK.at > 60000) loadRanks().then(() => { if (view !== 'rank') return; if (RK.err && !RK.data) { const s = $('#lbRkSt'); if (s) s.textContent = '⚠ ' + RK.err + ' (무료 서버가 잠들었거나 오프라인일 수 있어요. ↻로 다시)'; } else render(); });
     } else if (view === 'saves') {
       const list = saves();
       P.innerHTML = hd('내 저장 목록') + `<div class="bd">${list.length ? list.map(s => { const u = LAB.upgrade(s.gene); return `<div class="card2 li" data-id="${s.id}"><img src="${portrait(s.gene.char)}" alt=""><div class="tx"><b>${esc(s.name)}${u.old ? '<span class="tag">구버전</span>' : ''}</b><span class="muted">${esc(chr(s.gene.char) ? chr(s.gene.char).name : s.gene.char)} · ${s.gens}세대 · ${esc(s.author || '이름 없음')} · ${s.created}</span></div></div>`; }).join('') : '<div class="muted" style="text-align:center;padding:30px 0">저장한 유전자가 없어요.<br>새 연구를 시작해 보세요.</div>'}<div class="msg">${esc(m)}</div></div>`;
       $('#lbBack').onclick = () => go('home'); P.querySelectorAll('.li').forEach(el => el.onclick = () => { S.detail = list.find(s => s.id === el.dataset.id); S.opp = S.detail.gene.char; go('detail'); });
     } else if (view === 'detail') {
       const d = S.detail; if (!d || !chr(d.gene.char)) return go('saves'); const u = LAB.upgrade(d.gene);
-      P.innerHTML = hd(esc(d.name)) + `<div class="bd"><div class="card2"><b>${esc(chr(d.gene.char).name)}</b>${u.old ? `<span class="tag">구버전</span><div class="muted" style="margin-top:4px">캐릭터 버전 ${u.from} → ${u.to}. 새 항목은 기본값으로 채워 현재 버전에 적용해요.</div>` : ''}<div class="muted" style="margin-top:2px">${d.gens}세대 · ${esc(d.author || '이름 없음')} · ${d.created}</div></div>${bars(u.gene.p, G.defaults())}${d.state ? mapsNote(d.state) + contCard(d.gens) : '<div class="muted">이 저장은 이어하기 정보가 없어요. 아래 "다시 연구"로 이 배분에서 새로 진화할 수 있어요.</div>'}${oppSel()}${mapSel()}<div class="msg">${esc(m)}</div></div>
+      P.innerHTML = hd(esc(d.name)) + `<div class="bd"><div class="card2"><b>${esc(chr(d.gene.char).name)}</b>${u.old ? `<span class="tag">구버전</span><div class="muted" style="margin-top:4px">캐릭터 버전 ${u.from} → ${u.to}. 새 항목은 기본값으로 채워 현재 버전에 적용해요.</div>` : ''}<div class="muted" style="margin-top:2px">${d.gens}세대 · ${esc(d.author || '이름 없음')} · ${d.created}</div></div>${bars(u.gene.p, G.defaults())}${d.state ? mapsNote(d.state) + contCard(d.gens) : '<div class="muted">이 저장은 이어하기 정보가 없어요. 아래 "다시 연구"로 이 배분에서 새로 진화할 수 있어요.</div>'}${oppSel()}${mapSel()}<button class="lb big" id="lbOnline">🌐 온라인에 등록 (왕위 쟁탈전)</button><div class="msg">${esc(m)}</div></div>
         <div class="ft"><button class="lb bad" id="lbDel">삭제</button><button class="lb" id="lbAgain">다시 연구</button><button class="lb go" id="lbPlay">한 판</button></div>`;
       bindGens(); bindMap(); if (d.state) $('#lbCont').onclick = () => contRun(d.state, d.id, d.name); $('#lbBack').onclick = () => go('saves');
       $('#lbPlay').onclick = () => playGene(u.gene, S.opp || d.gene.char);
+      $('#lbOnline').onclick = () => openReg(u.gene, d.gens, d.name);
       $('#lbAgain').onclick = () => { S.char = u.gene.char; S.p = Object.assign({}, u.gene.p); S.base = G.defaults(); S.opp = S.char; go('alloc'); };
       $('#lbDel').onclick = () => { if ($('#lbDel').dataset.s) { save(LS_SAVES, saves().filter(s => s.id !== d.id)); S.msg = '삭제했어요'; go('saves'); } else { $('#lbDel').dataset.s = 1; $('#lbDel').textContent = '정말 삭제?'; } };
     }
@@ -240,7 +324,7 @@
     P.classList.add('hidden'); if (!window.startLabBattle(u.char, oppId || u.char, [u, null], stage || S.map || 'arena')) { P.classList.remove('hidden'); S.msg = '⚠ 시작하지 못했어요'; render(); }
   }
   function leave() { if (running) pauseJob(); P.classList.add('hidden'); $('#select').classList.remove('hidden'); }
-  function open() { if (window.leaveLab) window.leaveLab(); $('#select').classList.add('hidden'); P.classList.remove('hidden'); view = S.run ? 'run' : 'home'; render(); }
+  function open() { if (window.leaveLab) window.leaveLab(); $('#select').classList.add('hidden'); P.classList.remove('hidden'); view = S.run ? 'run' : (view === 'rank' || view === 'regres') ? view : 'home'; render(); } // 랭킹·등록 결과에서 대결하고 돌아오면 그 화면으로
   const ent = document.createElement('button'); ent.id = 'labEnter'; ent.type = 'button'; ent.innerHTML = '<span class="ic">🧬</span><span class="lb">진화 연구소</span>';
   $('#select').appendChild(ent); ent.onclick = open;
   window.LAB_UI = { open, leave, state: () => S, view: () => view, go };
