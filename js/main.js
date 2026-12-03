@@ -577,7 +577,7 @@
   if (typeof Settings !== 'undefined') Settings.define([{ key: 'gyroLab', group: '자이로', dev: 'mobile', label: '자이로 시험장', desc: '전투 없는 경기장에서 자이로를 맞춰 봐요.', type: 'buttons',
     buttons: [{ label: '들어가기', onClick: () => { Settings.close(); startBattle({ practice: true }); } }] }]);
   if (typeof Settings !== 'undefined') Settings.define([{ key: 'tutReplay', group: '튜토리얼', wide: true, label: '튜토리얼 다시 보기', desc: '보고 싶은 조작 설명을 고르세요.', type: 'buttons',
-    buttons: [{ label: '🏀 농구장', onClick: () => tutOpenFor('basket') }, { label: '⚾ 야구장', onClick: () => tutOpenFor('baseball') }, { label: '🔴 피구장', onClick: () => tutOpenFor('dodge') }, { label: '🧭 자이로', dev: 'mobile', onClick: () => { Settings.close(); startBattle({ practice: true, gyroTut: true }); } }] }]);
+    buttons: [{ label: '🏀 농구장', onClick: () => tutOpenFor('basket') }, { label: '⚾ 야구장', onClick: () => tutOpenFor('baseball') }, { label: '🔴 피구장', onClick: () => tutOpenFor('dodge') }, { label: '🧭 자이로', dev: 'mobile', onClick: () => { Settings.close(); startBattle({ practice: true, gyroTut: true }); } }, { label: '🧬 진화 연구소', onClick: () => { Settings.close(); if (window.LAB_UI) { LAB_UI.open(); LAB_UI.openTut(0); } } }] }]);
   if ($('#tut')) {
     $('#tut').querySelector('.tutNext').onclick = () => { if (tutPage < tutDef.pages.length - 1) { tutPage++; tutShow(); } else tutClose(); };
     $('#tut').querySelector('.tutPrev').onclick = () => { if (tutPage > 0) { tutPage--; tutShow(); } };

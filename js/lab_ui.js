@@ -50,6 +50,36 @@
 #lab .li .tx{flex:1;min-width:0}
 #lab .li .tx b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lab .msg{color:#ffe08a;font-size:12px;min-height:16px}
+#lab .hint{color:#a8b0c8;font-size:12px;line-height:1.45;background:#1a1e2e;border:1px dashed #3a4058;border-radius:8px;padding:8px 10px}
+#labTut{position:absolute;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;padding:8px;background:rgba(8,10,18,.72);box-sizing:border-box}
+#labTut.hidden{display:none}
+#labTut .labTutHole{position:absolute;border:3px solid #ffd75e;border-radius:12px;box-shadow:0 0 0 9999px rgba(8,10,18,.72);pointer-events:none;z-index:0}
+#labTut .labTutHole.hidden{display:none}
+#labTut .labTutCard{position:relative;z-index:1;width:100%;max-width:344px;max-height:100%;overflow:auto;background:#262a3c;border:3px solid #ffd75e;border-radius:12px;padding:10px 12px 12px;box-shadow:0 8px 30px rgba(0,0,0,.5);box-sizing:border-box}
+#labTut .labTutCard.flip{animation:labTutIn .25s ease-out}
+@keyframes labTutIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#labTut .tutTop{font-size:11px;color:#9aa3c0;margin-bottom:4px;text-align:center}
+#labTut h3{margin:4px 0 6px;font-size:16px;color:#ffe27a;text-align:center;line-height:1.3}
+#labTut .tutBody,#labTut .itemList{word-break:keep-all;overflow-wrap:break-word}#labTut .tutBody{margin:0;font-size:13px;line-height:1.55;color:#dfe3f0}
+#labTut .tutBody b{color:#ffe27a}
+#labTut .tutArt{margin:2px 0 8px;display:flex;align-items:center;justify-content:center;gap:10px}
+#labTut .tutArt .face{text-align:center}
+#labTut .tutArt .face img{width:48px;height:48px;border-radius:8px;border:2px solid #14151f;background:#14151f;display:block;margin:0 auto 4px}
+#labTut .tutArt .face span{display:block;font-size:11px;color:#c9cee0}
+#labTut .tutArt .vs{font-size:12px;font-weight:bold;color:#ffd75e}
+#labTut .miniBtn{display:inline-block;background:#7a52d0;color:#fff;font-weight:bold;border-radius:8px;padding:8px 12px;font-size:12px;line-height:1.3;text-align:center}
+#labTut .miniBtn.ok{background:#3bbf7a;color:#08200f}
+#labTut .miniBtn.dark{background:#2e3346;color:#d6daea}
+#labTut .itemList{display:grid;grid-template-columns:1fr 1fr;gap:5px 8px;margin-top:6px}
+#labTut .itemList i{font-style:normal;display:block;font-size:11px;line-height:1.3;color:#c9cee0}
+#labTut .itemList i b{display:block;font-size:12px;color:#e8ebf7}
+#labTut .tutDots{display:flex;justify-content:center;gap:5px;margin:8px 0;flex-wrap:wrap}
+#labTut .tutDots i{width:6px;height:6px;border-radius:50%;background:#4a5070}
+#labTut .tutDots i.on{background:#ffd75e;width:16px;border-radius:3px}
+#labTut .tutBtns{display:flex;gap:6px}
+#labTut .tutBtns button{flex:1;min-height:44px;min-width:44px;font-size:14px;border-radius:8px;border:0;font-family:inherit;cursor:pointer;box-shadow:0 2px 0 #14151f}
+#labTut .tutPrev,#labTut .tutSkip{background:#2e3346;color:#d6daea}
+#labTut .tutNext{background:#7a52d0;color:#fff;font-weight:bold}
 `; document.head.appendChild(css);
   const P = document.createElement('div'); P.id = 'lab'; P.className = 'hidden'; $('#stage').appendChild(P);
 
@@ -203,7 +233,7 @@
   const openReg = (gene, gens, name) => { S.reg = { gene: LAB.upgrade(gene).gene, gens: gens || 0, name: name || '', back: view }; go('reg'); };
   // 순위 카드 (1~3위). play: 한 판·왕위 다시 보기 버튼
   const rankCards = (ch, list, play) => !list.length ? '<div class="card2 muted" style="text-align:center;padding:18px 8px">아직 등록된 AI가 없어요. 첫 번째 왕이 되어 보세요!</div>' : list.map((e, i) => `<div class="card2" style="display:flex;flex-direction:column;gap:6px"><div class="li" style="cursor:default;min-height:44px"><b style="font-size:20px;width:30px;text-align:center;color:${['#ffd24a', '#cfd6e6', '#d9945a'][i] || '#8a90a8'}">${i + 1}</b><img src="${portrait(e.char)}" alt=""><div class="tx"><b>${esc(e.nick)}${verTag(e.char, e.charVer)}</b><span class="muted">${esc(String(e.created || '').slice(0, 10))} · 캐릭터 v${e.charVer || 1}${e.gens ? ` · ${e.gens}세대` : ''}${e.defends ? ` · 방어 ${e.defends}회` : ''}</span></div></div>${play ? `<div class="row"><button class="lb go" data-play="${esc(e.id)}" style="flex:1">한 판</button>${e.via ? `<button class="lb" data-via="${esc(e.id)}" style="flex:1">왕위 다시 보기</button>` : ''}</div>` : ''}</div>`).join('');
-  const hd = (title, back) => `<div class="hd"><button class="lb" id="lbBack" aria-label="뒤로">←</button><span class="tt">${title}</span>${back || ''}</div>`;
+  const hd = (title, back) => `<div class="hd"><button class="lb" id="lbBack" aria-label="뒤로">←</button><span class="tt">${title}</span>${back || ''}<button class="lb" id="lbHelp" aria-label="도움말">❓</button></div>`;
   function go(v) { view = v; render(); }
   function render() {
     const m = S.msg; S.msg = '';
@@ -211,16 +241,16 @@
       const run = load(LS_RUN, null), n = saves().length;
       P.innerHTML = hd('🧬 진화 연구소') + `<div class="bd"><div class="card2"><b style="color:#e2ccff">같은 캐릭터, 다른 연구</b><div class="muted" style="margin-top:4px">AI의 성격을 포인트로 나누고, 세대를 반복해 내 입맛대로 캐릭터를 키워요. 기본 포인트면 지금 AI 모드와 똑같이 움직여요.</div></div>
         ${run ? `<button class="lb go big" id="lbResume">▶ 진행 중인 연구 이어하기<br><span style="font-size:11px;font-weight:normal">${esc(chr(run.state.char).name)} · ${run.state.gen}/${run.until}세대</span></button>` : ''}
-        <button class="lb ok big" id="lbNew">새 연구 시작</button><button class="lb big" id="lbSaves">내 저장 목록 (${n})</button><button class="lb big" id="lbRank">🏆 랭킹 (온라인 · 캐릭터별 1~3위)</button><div class="msg">${esc(m)}</div></div>`;
-      $('#lbBack').onclick = leave; $('#lbNew').onclick = () => go('pick'); $('#lbSaves').onclick = () => go('saves'); $('#lbRank').onclick = () => { S.rkChar = S.rkChar || S.char || 'swordsman'; go('rank'); };
+        <button class="lb ok big" id="lbNew">새 연구 시작</button><button class="lb big" id="lbSaves">내 저장 목록 (${n})</button><button class="lb big" id="lbRank">🏆 랭킹 (온라인 · 캐릭터별 1~3위)</button><button class="lb big" id="lbHelpHome">❓ 도움말</button><div class="msg">${esc(m)}</div></div>`;
+      $('#lbBack').onclick = leave; $('#lbNew').onclick = () => go('pick'); $('#lbSaves').onclick = () => go('saves'); $('#lbRank').onclick = () => { S.rkChar = S.rkChar || S.char || 'swordsman'; go('rank'); }; $('#lbHelpHome').onclick = () => openTut(0);
       if (run) $('#lbResume').onclick = () => { S.srcId = run.src || null; S.name = run.name || ''; S.run = { state: run.state, until: run.until, status: 'paused', prog: { done: 0, n: LAB.POP }, src: S.srcId, name: S.name }; S.char = run.state.char; go('run'); startJob(); };
     } else if (view === 'pick') {
-      P.innerHTML = hd('캐릭터 선택') + `<div class="bd"><div class="muted">연구할 캐릭터를 골라요.</div><div class="gr">${CHARACTERS.map(c => `<div class="ch" data-id="${c.id}"><img src="${portrait(c.id)}" alt=""><div class="n">${esc(c.name)}</div></div>`).join('')}</div></div>`;
+      P.innerHTML = hd('캐릭터 선택') + `<div class="bd"><div class="muted">연구할 캐릭터를 골라요. 고른 캐릭터의 AI만 이 연구에서 바뀌어요.</div><div class="gr">${CHARACTERS.map(c => `<div class="ch" data-id="${c.id}"><img src="${portrait(c.id)}" alt=""><div class="n">${esc(c.name)}</div></div>`).join('')}</div></div>`;
       $('#lbBack').onclick = () => go('home'); P.querySelectorAll('.ch').forEach(el => el.onclick = () => { S.char = el.dataset.id; S.p = G.defaults(); S.base = G.defaults(); S.opp = S.char; S.name = ''; go('alloc'); });
     } else if (view === 'alloc') {
       const t = sum(S.p), ok = t === G.TOTAL, c = chr(S.char);
       P.innerHTML = hd(`${esc(c.name)} · 포인트 분배`) + `<div class="bd"><div class="sum ${ok ? 'ok' : 'no'}" id="lbSum">${ok ? '총합 40/40 · 준비 완료' : `총합 ${t}/40 · ${t > 40 ? t - 40 + '포인트 줄이세요' : 40 - t + '포인트 남았어요'}`}</div>
-        ${IT.map(it => `<div class="it" data-k="${it.id}"><div class="nm"><b>${it.name}</b><span>${esc(it.desc)}</span><div class="bar"><i style="width:${S.p[it.id] / G.MAX * 100}%"></i></div></div><button class="lb pm" data-d="-1" ${S.p[it.id] <= G.MIN ? 'disabled' : ''}>−</button><div class="v${S.p[it.id] !== it.def ? ' d' : ''}">${S.p[it.id]}</div><button class="lb pm" data-d="1" ${S.p[it.id] >= G.MAX || t >= G.TOTAL ? 'disabled' : ''}>+</button></div>`).join('')}
+        <div class="hint">포인트는 합쳐 40, 한 항목은 0~12예요. 기본값이면 지금 AI 모드와 같아요. ❓에서 항목 설명을 다시 볼 수 있어요.</div>${IT.map(it => `<div class="it" data-k="${it.id}"><div class="nm"><b>${it.name}</b><span>${esc(it.desc)}</span><div class="bar"><i style="width:${S.p[it.id] / G.MAX * 100}%"></i></div></div><button class="lb pm" data-d="-1" ${S.p[it.id] <= G.MIN ? 'disabled' : ''}>−</button><div class="v${S.p[it.id] !== it.def ? ' d' : ''}">${S.p[it.id]}</div><button class="lb pm" data-d="1" ${S.p[it.id] >= G.MAX || t >= G.TOTAL ? 'disabled' : ''}>+</button></div>`).join('')}
         ${gensUI(S.gens)}${oppSel()}${mapSel()}<div class="msg">${esc(m)}</div></div>
         <div class="ft"><button class="lb" id="lbReset">기본값</button><button class="lb" id="lbTest" ${ok ? '' : 'disabled'}>시험전</button><button class="lb go" id="lbEvo" ${ok ? '' : 'disabled'}>진화 시작</button></div>`;
       $('#lbBack').onclick = () => go('pick');
@@ -283,7 +313,7 @@
       const ch = S.rkChar || 'swordsman', list = ranksOf(ch), my = saves();
       const oppOpts = CHARACTERS.map(c => `<option value="def:${c.id}"${S.rkOpp === 'def:' + c.id || (!S.rkOpp && c.id === ch) ? ' selected' : ''}>기본 AI · ${esc(c.name)}</option>`).join('') + my.map(s => `<option value="my:${s.id}"${S.rkOpp === 'my:' + s.id ? ' selected' : ''}>내 AI · ${esc(s.name)} (${esc(chr(s.gene.char) ? chr(s.gene.char).name : '')})</option>`).join('');
       P.innerHTML = hd('🏆 랭킹', '<button class="lb" id="lbRkRe" aria-label="새로고침">↻</button>') + `<div class="bd"><div><div class="muted" style="margin-bottom:4px">캐릭터</div><select id="lbRkChar">${CHARACTERS.map(c => `<option value="${c.id}"${c.id === ch ? ' selected' : ''}>${esc(c.name)}${(RK.data && RK.data.chars && RK.data.chars[c.id] && RK.data.chars[c.id].length) ? ` (${RK.data.chars[c.id].length})` : ''}</option>`).join('')}</select></div>
-        <div class="muted" id="lbRkSt">${RK.data ? '' : '불러오는 중…'}</div>${rankCards(ch, list, true)}
+        <div class="hint">캐릭터마다 자리는 3개예요. 자리가 차 있으면 1위에게 도전해야 올라가요. 자세한 규칙은 ❓ 도움말에서 볼 수 있어요.</div><div class="muted" id="lbRkSt">${RK.data ? '' : '불러오는 중…'}</div>${rankCards(ch, list, true)}
         <div class="card2" style="display:flex;flex-direction:column;gap:8px"><b style="color:#e2ccff">등록된 AI와 한 판</b><div><div class="muted" style="margin-bottom:4px">내 쪽 (P1)</div><select id="lbRkOpp">${oppOpts}</select></div>${mapSel()}<div class="muted">각 순위의 "한 판"을 누르면 그 AI(P2)와 싸워요.</div></div><div class="msg">${esc(m)}</div></div>`;
       $('#lbBack').onclick = () => go('home'); $('#lbRkChar').onchange = e => { S.rkChar = e.target.value; render(); }; $('#lbRkOpp').onchange = e => { S.rkOpp = e.target.value; }; bindMap();
       $('#lbRkRe').onclick = () => { RK.fresh = {}; loadRanks(true).then(() => { if (view === 'rank') { if (RK.err) S.msg = '⚠ ' + RK.err; render(); } }); };
@@ -308,6 +338,8 @@
       $('#lbAgain').onclick = () => { S.char = u.gene.char; S.p = Object.assign({}, u.gene.p); S.base = G.defaults(); S.opp = S.char; go('alloc'); };
       $('#lbDel').onclick = () => { if ($('#lbDel').dataset.s) { save(LS_SAVES, saves().filter(s => s.id !== d.id)); S.msg = '삭제했어요'; go('saves'); } else { $('#lbDel').dataset.s = 1; $('#lbDel').textContent = '정말 삭제?'; } };
     }
+    const hb = $('#lbHelp'); if (hb) hb.onclick = () => openTut(tutPageOf(view));
+    if (tut.on) placeHi();
   }
   function upd() { // 진행 중 화면 갱신 (전체를 다시 그리지 않음, 그래프는 1초에 한 번)
     if (view !== 'run' || !S.run) return; const R = S.run, N = R.until, g = R.state.gen, d = R.prog ? R.prog.done : 0, n = R.prog ? R.prog.n : LAB.POP;
@@ -323,9 +355,70 @@
     if (!window.startLabBattle) return; const u = LAB.upgrade(gene).gene;
     P.classList.add('hidden'); if (!window.startLabBattle(u.char, oppId || u.char, [u, null], stage || S.map || 'arena')) { P.classList.remove('hidden'); S.msg = '⚠ 시작하지 못했어요'; render(); }
   }
-  function leave() { if (running) pauseJob(); P.classList.add('hidden'); $('#select').classList.remove('hidden'); }
-  function open() { if (window.leaveLab) window.leaveLab(); $('#select').classList.add('hidden'); P.classList.remove('hidden'); view = S.run ? 'run' : (view === 'rank' || view === 'regres') ? view : 'home'; render(); } // 랭킹·등록 결과에서 대결하고 돌아오면 그 화면으로
+
+  // ---------- 튜토리얼 (직접 플레이 창과 같은 카드·이전/다음/건너뛰기, 터치 44px). 처음 입장 때 자동, 홈의 ❓ 도움말·각 화면 ❓로 다시 보기 ----------
+  const LS_TUT = 'psLabTut';
+  const tutSeen = () => { try { return localStorage.getItem(LS_TUT) === '1'; } catch (e) { return true; } };
+  const tutMark = () => { try { localStorage.setItem(LS_TUT, '1'); } catch (e) {} };
+  const tut = { on: false, page: 0 };
+  const tutPageOf = v => ({ home: 0, pick: 1, alloc: 2, run: 3, result: 5, saves: 5, detail: 5, rank: 7, reg: 7, regres: 7 }[v] || 0);
+  const spark = '<svg width="200" height="56" viewBox="0 0 200 56" aria-hidden="true"><rect width="200" height="56" rx="8" fill="#12141f"/><path d="M8 40 L28 34 L48 38 L68 22 L88 28 L108 16 L128 24 L148 12 L168 18 L192 10" fill="none" stroke="#8f6be0" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 46 L192 46" stroke="#2f3550" stroke-width="1"/></svg>';
+  const podium = '<svg width="200" height="64" viewBox="0 0 200 64" aria-hidden="true"><rect x="70" y="8" width="60" height="48" rx="4" fill="#ffd24a"/><text x="100" y="38" text-anchor="middle" font-size="18" font-weight="bold" fill="#3a2a00">1</text><rect x="18" y="24" width="50" height="32" rx="4" fill="#cfd6e6"/><text x="43" y="46" text-anchor="middle" font-size="16" font-weight="bold" fill="#2a3040">2</text><rect x="132" y="32" width="50" height="24" rx="4" fill="#d9945a"/><text x="157" y="50" text-anchor="middle" font-size="16" font-weight="bold" fill="#3a2010">3</text></svg>';
+  const TUT_PAGES = [
+    { h: '왜 이 연구소가 있나요?', hi: null, art: () => `<div class="tutArt"><div class="face"><img src="${portrait('swordsman')}" alt=""><span>회피 위주</span></div><div class="vs">VS</div><div class="face"><img src="${portrait('swordsman')}" alt=""><span>기믹 조심</span></div></div>`,
+      body: '안녕하세요! 진화 연구소에 오신 걸 환영해요.<br><br>같은 캐릭터라도, 연구한 사람에 따라 AI가 달라져요. 어떤 분은 잘 피하게, 어떤 분은 맵의 위험을 더 조심하게 키울 수 있어요.<br><br>그래서 게임을 잘하는 고수 AI끼리 싸우는 모습도 볼 수 있어요. 하나씩 천천히 알려 드릴게요.' },
+    { h: '캐릭터 선택', hi: '#lbNew', art: () => `<div class="tutArt"><span class="miniBtn ok">새 연구 시작</span></div>`,
+      body: '먼저, 어떤 캐릭터의 AI를 키울지 골랐어요.<br><br>홈에서 <b>새 연구 시작</b>을 누르면 캐릭터 목록이 나와요. 고른 캐릭터의 AI만 이 연구에서 바뀌어요.' },
+    { h: '포인트 분배', hi: null, art: () => `<div class="tutArt"><span class="miniBtn dark">총합 40 / 40</span></div>`,
+      body: `AI의 성격은 포인트 10가지로 나눠요. 모두 합쳐 <b>40포인트</b>이고, 한 항목은 <b>0~12</b>예요. 기본값으로 두면 지금 AI 모드와 똑같이 움직여요.` + `<div class="itemList">${IT.map(it => `<i><b>${esc(it.name)}</b>${esc(it.desc)}</i>`).join('')}</div>` },
+    { h: '진화는 이렇게 진행돼요', hi: null, art: () => `<div class="tutArt"><span class="miniBtn dark">10</span><span class="miniBtn dark">50</span><span class="miniBtn">100</span><span class="miniBtn dark">300</span><span class="miniBtn dark">1000</span></div>`,
+      body: '포인트를 나눠 둔 뒤, 여러 배분을 만들어 실제로 싸워 보고 잘한 것만 남겨요. 잘한 배분을 조금씩 바꿔 다음 세대를 만들고, 이 일을 여러 번 반복해요. 한 번 반복하는 단위가 <b>세대</b>예요.<br><br>세대 수는 10부터 1000까지 고를 수 있어요. 처음엔 적은 수부터 시험해 보세요. 많이 돌릴수록 오래 걸리지만, 더 다듬어질 여지가 있어요.' },
+    { h: '평가 맵과 그래프', hi: null, art: () => `<div class="tutArt">${spark}</div>`,
+      body: '평가할 때는 아레나만이 아니라, 일반 1대1 맵을 돌아가며 씁니다. 물이나 열차 같은 기믹이 있는 맵에서도 잘하도록 하기 위해서예요.<br><br>그래프가 들쭉날쭉해 보여도 걱정하지 마세요. 그때그때 상대와 맵이 달라서, 잘하던 배분도 가끔 점수가 내려갈 수 있어요. 길게 보면 조금씩 좋아지는 편이 보통이에요.' },
+    { h: '저장하고 이어서 진화하기', hi: '#lbSaves', art: () => `<div class="tutArt"><span class="miniBtn ok">저장</span><span class="miniBtn">이어서 진화</span></div>`,
+      body: '결과가 마음에 들면 이 기기에 저장해 두세요. 저장한 연구는 나중에 <b>이어서 진화</b>시킬 수 있어요. 개체군과 누적 세대, 그래프가 그대로 이어져요.<br><br>진화 중에 화면을 나가도, 마지막에 끝난 세대까지는 보관돼요. 홈의 <b>진행 중인 연구 이어하기</b>로 다시 시작할 수 있어요.' },
+    { h: '한 판 시험', hi: null, art: () => `<div class="tutArt"><span class="miniBtn">한 판</span></div>`,
+      body: '저장한 AI나 방금 나온 결과로, 실제로 한 판을 볼 수 있어요. 버튼 이름은 <b>한 판</b>이에요.<br><br>상대는 기본 AI나 내가 저장한 AI를 고르고, 시험 맵도 고를 수 있어요. 랭킹에 올라 있는 AI와 붙여 볼 수도 있어요.' },
+    { h: '온라인 등록과 왕위 쟁탈전', hi: '#lbRank', art: () => `<div class="tutArt">${podium}</div>`,
+      body: '키운 AI를 온라인에 등록할 수 있어요. 캐릭터마다 자리는 <b>3개</b>예요.<br><br>빈자리가 있으면 바로 1위가 되고, 나머지는 한 칸씩 밀려요. 3자리가 차 있으면 <b>1위와 한 판</b> 붙어야 해요. 이기면 1위가 되고 3위는 사라져요. 지면 등록되지 않아요.<br><br>맵과 시드는 서버가 정하고, 서버가 직접 다시 돌려 공정하게 판정해요. 랭킹 화면에서 등록된 AI와 한 판 붙거나, 왕위 대결을 다시 볼 수도 있어요.' }
+  ];
+  const TBOX = document.createElement('div'); TBOX.id = 'labTut'; TBOX.className = 'hidden'; TBOX.setAttribute('role', 'dialog'); TBOX.setAttribute('aria-modal', 'true'); TBOX.setAttribute('aria-label', '진화 연구소 도움말');
+  $('#stage').appendChild(TBOX);
+  function placeHi() {
+    const hole = TBOX.querySelector('.labTutHole'); if (!hole) return;
+    const page = TUT_PAGES[tut.page], sel = page && page.hi, el = sel && P.querySelector(sel);
+    if (!el || P.classList.contains('hidden')) { hole.classList.add('hidden'); TBOX.style.background = 'rgba(8,10,18,.72)'; TBOX.style.alignItems = 'center'; return; }
+    const r = el.getBoundingClientRect(), pr = TBOX.getBoundingClientRect();
+    const cardH = (TBOX.querySelector('.labTutCard') || {}).offsetHeight || 280;
+    const below = pr.bottom - r.bottom, above = r.top - pr.top, need = cardH + 12;
+    if (below < need && above < need) { hole.classList.add('hidden'); TBOX.style.background = 'rgba(8,10,18,.72)'; TBOX.style.alignItems = 'center'; return; }
+    hole.classList.remove('hidden');
+    Object.assign(hole.style, { left: (r.left - pr.left - 4) + 'px', top: (r.top - pr.top - 4) + 'px', width: (r.width + 8) + 'px', height: (r.height + 8) + 'px' });
+    TBOX.style.background = 'transparent';
+    TBOX.style.alignItems = below >= need ? 'flex-end' : 'flex-start';
+  }
+  function drawTut() {
+    const PGS = TUT_PAGES, i = tut.page, p = PGS[i], last = i === PGS.length - 1;
+    TBOX.innerHTML = `<div class="labTutHole hidden"></div><div class="labTutCard"><div class="tutTop">진화 연구소 도움말 ${i + 1} / ${PGS.length}</div>${p.art ? p.art() : ''}<h3>${p.h}</h3><div class="tutBody">${p.body}</div><div class="tutDots">${PGS.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div><div class="tutBtns"><button type="button" class="tutPrev"${i ? '' : ' style="visibility:hidden"'}>이전</button><button type="button" class="tutSkip">건너뛰기</button><button type="button" class="tutNext">${last ? (tutSeen() ? '닫기' : '시작하기') : '다음'}</button></div></div>`;
+    const card = TBOX.querySelector('.labTutCard'); card.classList.remove('flip'); void card.offsetWidth; card.classList.add('flip');
+    TBOX.querySelector('.tutPrev').onclick = () => { if (tut.page > 0) { tut.page--; drawTut(); } };
+    TBOX.querySelector('.tutNext').onclick = () => { if (tut.page < PGS.length - 1) { tut.page++; drawTut(); } else closeTut(true); };
+    TBOX.querySelector('.tutSkip').onclick = () => closeTut(true);
+    placeHi();
+    const body = TBOX.querySelector('.labTutCard'); if (body) body.scrollTop = 0;
+  }
+  function openTut(page) {
+    tut.on = true; tut.page = Math.max(0, Math.min(TUT_PAGES.length - 1, page | 0));
+    TBOX.classList.remove('hidden'); drawTut();
+  }
+  function closeTut(done) {
+    tut.on = false; TBOX.classList.add('hidden'); TBOX.style.background = 'rgba(8,10,18,.72)';
+    if (done) tutMark();
+  }
+
+  function leave() { if (running) pauseJob(); closeTut(false); P.classList.add('hidden'); $('#select').classList.remove('hidden'); }
+  function open() { if (window.leaveLab) window.leaveLab(); $('#select').classList.add('hidden'); P.classList.remove('hidden'); view = S.run ? 'run' : (view === 'rank' || view === 'regres') ? view : 'home'; render(); if (!tutSeen() && view === 'home') setTimeout(() => { if (!tutSeen() && view === 'home' && !P.classList.contains('hidden') && !tut.on) openTut(0); }, 200); } // 랭킹·등록 결과에서 대결하고 돌아오면 그 화면으로. 처음 입장이면 튜토리얼
   const ent = document.createElement('button'); ent.id = 'labEnter'; ent.type = 'button'; ent.innerHTML = '<span class="ic">🧬</span><span class="lb">진화 연구소</span>';
   $('#select').appendChild(ent); ent.onclick = open;
-  window.LAB_UI = { open, leave, state: () => S, view: () => view, go };
+  window.LAB_UI = { open, leave, state: () => S, view: () => view, go, openTut, tutPage: () => tut.on ? tut.page : -1 };
 })();
