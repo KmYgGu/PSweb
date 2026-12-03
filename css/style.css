@@ -47,10 +47,10 @@ img { image-rendering: pixelated; }
 
 /* 선택 화면 */
 #select { position: absolute; inset: 0; padding: 12px 10px; background: rgba(22,24,36,.94); display: flex; flex-direction: column; align-items: center; }
-#select h1 { font-size: 18px; color: #ffe27a; text-shadow: 0 2px 0 #6a4b1a; margin-bottom: 5px; letter-spacing: 1px; }
-#select h1 { position: relative; } /* 버전 글자는 제목 오른쪽에 붙여서 제목 가운데 정렬은 그대로 */
-#select h1 .appver { position: absolute; left: 100%; bottom: 3px; margin-left: 5px; white-space: nowrap; font-size: 9px; color: #9aa3c0; text-shadow: none; letter-spacing: 0; font-weight: normal; opacity: .85; pointer-events: none; }
+#select h1 { font-size: 18px; color: #ffe27a; text-shadow: 0 2px 0 #6a4b1a; margin-bottom: 2px; letter-spacing: 1px; display: flex; flex-direction: column; align-items: center; }
+#select h1 .appver { position: static; margin: 0; white-space: nowrap; font-size: 9px; line-height: 12px; color: #9aa3c0; text-shadow: none; letter-spacing: 0; font-weight: normal; opacity: .85; pointer-events: none; }
 #select h1 .appver:empty { display: none; }
+#select > .modesel { margin-bottom: 0; } /* 버전을 제목 아래로 옮긴 높이만큼 아래 여백을 줄여 목록 2줄을 유지 */
 .slots { display: flex; gap: 8px; width: 100%; }
 .slot { flex: 1; height: 318px; overflow-y: auto; border-radius: 8px; background: #262a3c; border: 2px solid #34394f; padding: 7px; cursor: pointer; transition: border-color .2s, box-shadow .2s; }
 .slot.p0.active { border-color: #6aa8ff; box-shadow: 0 0 0 2px rgba(106,168,255,.25); }
@@ -272,10 +272,10 @@ img { image-rendering: pixelated; }
 /* 첫 화면 보조 버튼 (리플레이 열기 · 설정): 한 줄 큰 버튼 (터치 48px) */
 #select .extrabtns { display: flex; gap: 10px; width: 100%; margin-top: 8px; flex: none; }
 #select .extrabtns .rpload { flex: 1 1 0; min-width: 0; margin: 0; height: 48px; padding: 0 8px; border-radius: 8px; font-size: 14px; font-weight: bold; border: 1px solid #454b66; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* 탈출맵·진화 연구소: 제목 좌우 빈칸 전환 버튼 (터치 44px, 버전·P1/P2와 겹치지 않음) */
-#select #escEnter, #select #labEnter { position: absolute; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 44px; padding: 3px 4px; border-radius: 8px; font-size: 11px; font-weight: bold; line-height: 1.15; text-align: center; white-space: normal; word-break: keep-all; box-shadow: 0 2px 0 #14151f; }
-#select #escEnter { left: 10px; top: 14px; width: 80px; height: 50px; background: #2f4a3c; border: 1px solid #4f8a6a; color: #d6ffe6; }
-#select #labEnter { right: 10px; top: 36px; width: 86px; height: 44px; background: #3c3358; border: 1px solid #7a62b8; color: #eadcff; }
+/* 탈출맵·진화 연구소: 제목 좌우 빈칸 전환 버튼 (같은 크기·위치, 좌우 대칭, 터치 44px 이상) */
+#select #escEnter, #select #labEnter { position: absolute; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; top: 14px; width: 86px; height: 50px; min-height: 44px; padding: 3px 4px; border-radius: 8px; font-size: 11px; font-weight: bold; line-height: 1.15; text-align: center; white-space: normal; word-break: keep-all; border: 1px solid; box-shadow: 0 2px 0 #14151f; }
+#select #escEnter { left: 10px; background: #2f4a3c; border-color: #4f8a6a; color: #d6ffe6; }
+#select #labEnter { right: 10px; background: #3c3358; border-color: #7a62b8; color: #eadcff; }
 #select #escEnter .ic, #select #labEnter .ic { font-size: 14px; line-height: 1; }
 #select #escEnter .lb, #select #labEnter .lb { font-size: 11px; }
 
