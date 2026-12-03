@@ -22,15 +22,19 @@
     dealK: 1.0,    // 내 평타·몸 충돌이 들어감: 상대 최대 체력 % × dealK 가점 (빨리 들어갈수록 많이)
     early: 0.4,    // 늦게 들어가면 깎는 비율 (마지막 단계 = 1 − early)
     skill: 3,      // 쓸 수 있는 스킬이 있고 상대가 스킬 거리 안: 가점
-    approach: 3,   // 근접 캐릭터: 상대에게 다가간 만큼 (최고 속도로 hz 초 = 1)
-    band: 3,       // 원거리 캐릭터: 상대 근접 사거리 밖 + 내 사거리 안에 있음: 가점
+    approach: 4,   // 근접 캐릭터: 상대에게 다가간 만큼 (최고 속도로 hz 초 = 1). 경로 거리 기준(장애물 돌아감)
+    band: 4,       // 원거리 캐릭터: 사격 자리(사선이 트이고 알맞은 거리)에 가까울수록 가점. 사선이 막히면 트이는 쪽으로 경로 거리 접근
+    move: 0.15,    // 움직이는 후보 기본 가점 (위협·이득이 다 같을 때 가만히 있지 않게)
+    keep: 0.15,    // 직전에 가던 방향 유지 가점 (동점일 때 한쪽으로 꾸준히 감)
+    cell: 20,      // 길찾기 격자 한 칸(px)
+    gridT: 0.5,    // 장애물 격자 갱신 주기(초) — 움직이는 벽·변하는 맵 대응
     wall: 4,       // 벽·건물에 막혀 거의 못 움직임: 감점
-    corner: 4,     // 끝 위치가 구석(두 벽 모두 가까움): 감점
-    edge: 1,       // 끝 위치가 벽 가까이: 감점
+    corner: 3,     // 끝 위치가 구석(두 벽 모두 가까움): 감점
+    edge: 0.5,     // 끝 위치가 벽 가까이: 감점
     margin: 34,    // 구석·벽 가까움 기준 거리(px)
-    turn: 0.3,     // 직전 방향과 다름: 감점 (제자리로 바꾸는 건 0)
-    reverse: 1.5,  // 직전 방향과 반대 쪽(100°↑): 추가 감점
-    osc: 0.8,      // 최근 1초 동안 반대로 꺾은 횟수 × osc: 추가 감점 (왔다 갔다 방지)
+    turn: 0,       // 직전 방향과 다름: 감점 (제자리로 바꾸는 건 0)
+    reverse: 0,    // 직전 방향과 반대 쪽(100°↑): 추가 감점
+    osc: 0,        // 최근 1초 동안 반대로 꺾은 횟수 × osc: 추가 감점 (왔다 갔다 방지)
   };
   // 특수 규칙 스테이지: 이동이 경기 규칙 자체라 AI 모드를 적용하지 않음
   const SKIP = new Set(['soccer', 'basket', 'baseball', 'dodge', 'race', 'bey', 'snake']);
@@ -63,10 +67,42 @@
     return false;
   }
 
+
+  // ---------- 길찾기: 장애물 격자(blockAt 표본) + 상대 위치에서 퍼지는 경로 거리 ----------
+  function getGrid(b, u) {
+    const P = b.play || AR, C = W.cell, pad = Math.round(u.pad / 4) * 4; const M = b._aiG || (b._aiG = {}); let G = M[pad];
+    if (!G || G.w !== Math.ceil(P.w / C) || b.time >= G.t) {
+      const w = Math.ceil(P.w / C), h = Math.ceil(P.h / C), blk = G && G.w === w ? G.blk : new Uint8Array(w * h);
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = P.x + (i + 0.5) * C, y = P.y + (j + 0.5) * C, q = b.clampPos(x, y, pad, u);
+        blk[j * w + i] = (Math.abs(q.x - x) > 1 || Math.abs(q.y - y) > 1 || b.blockAt(x, y - 4, 8 + pad)) ? 1 : 0; }
+      G = M[pad] = { pad, w, h, blk, t: b.time + W.gridT, P, dist: new Int32Array(w * h) };
+    }
+    return G;
+  }
+  // 경로 거리 장: 비용 10(직선)·14(대각선), 버킷 큐. 대각선은 양옆이 열려 있을 때만.
+  function distField(G, tx, ty) {
+    const { w, h, blk, dist, P } = G, C = W.cell, INF = 1e9; dist.fill(INF);
+    const ci = Math.max(0, Math.min(w - 1, Math.floor((tx - P.x) / C))), cj = Math.max(0, Math.min(h - 1, Math.floor((ty - P.y) / C)));
+    const buckets = [[cj * w + ci]]; dist[cj * w + ci] = 0; let lim = 0;
+    for (let d = 0; d <= lim; d++) { const q = buckets[d]; if (!q) continue;
+      for (let n = 0; n < q.length; n++) { const id = q[n]; if (dist[id] !== d) continue; const i = id % w, j = (id / w) | 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const a = i + di, c = j + dj; if (a < 0 || c < 0 || a >= w || c >= h) continue;
+          const nid = c * w + a; if (blk[nid]) continue; if (di && dj && (blk[j * w + a] || blk[c * w + i])) continue;
+          const nd = d + (di && dj ? 14 : 10); if (nd < dist[nid]) { dist[nid] = nd; (buckets[nd] || (buckets[nd] = [])).push(nid); if (nd > lim) lim = nd; } } } }
+    G.dist = dist; return G;
+  }
+  const losClear = (b, u, x0, y0, x1, y1) => { const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 14); for (let i = 1; i < n; i++) { const t = i / n; if (b.blockAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - 4, 6 + u.pad)) return false; } return true; };
+  // (x,y)에서 상대까지의 '걸어서' 거리: 사선이 트이면 직선, 막히면 경로 거리(둘 중 큰 값)
+  function walkDist(G, x, y, fx, fy, los) {
+    const e = Math.hypot(x - fx, y - fy); if (los) return e;
+    const C = W.cell, i = Math.max(0, Math.min(G.w - 1, Math.floor((x - G.P.x) / C))), j = Math.max(0, Math.min(G.h - 1, Math.floor((y - G.P.y) / C))), d = G.dist[j * G.w + i];
+    return d >= 1e9 ? e + 200 : Math.max(e, d * C / 10);
+  }
+
   // 후보 하나의 점수. 반환 { s: 점수, hurt: 맞는 감점 합 }
   function score(b, u, e, foes, paths, th, ctx) {
     const N = W.steps, dt = W.hz / N, sp = u.speed, z = b.airZ ? b.airZ(u) : 0;
-    let x = u.x, y = u.y, hurt = 0, gain = 0, blocked = 0, moved = 0;
+    let x = u.x, y = u.y, hurt = 0, gain = 0, dealG = 0, blocked = 0, moved = 0;
     const hitP = new Set(), hitT = new Set(), hitF = new Set(); let dealt = false, bumped = false;
     for (let k = 1; k <= N; k++) {
       const t = k * dt;
@@ -88,13 +124,16 @@
         else if (!hitF.has(f) && !b.modeB && d < body && (f.bumpT || 0) <= t) { hitF.add(f); hurt += pct(f.st.atk * 0.85, u) * W.hitK; } }
       // 4) 내 공격 (주 상대 기준, 처음 들어가는 단계일수록 높게)
       const ep = paths[ctx.ei][k - 1], de = Math.hypot(x - ep.x, y - ep.y), early = 1 - W.early * (k - 1) / Math.max(1, N - 1);
-      if (!dealt && !e.airborne && u.st.range < MELEE && u.atkT <= t && de <= u.reach) { dealt = true; gain += pct(u.st.atk, e) * W.dealK * early; }
-      if (!bumped && !b.modeB && !e.airborne && de < 15 * (u.size + e.size) + 2 && (u.bumpT || 0) <= t) { bumped = true; gain += pct(u.st.atk * 0.85, e) * W.dealK * early; }
+      if (!dealt && !e.airborne && u.st.range < MELEE && u.atkT <= t && de <= u.reach) { dealt = true; dealG += pct(u.st.atk, e) * W.dealK * early; }
+      if (!bumped && !b.modeB && !e.airborne && de < 15 * (u.size + e.size) + 2 && (u.bumpT || 0) <= t) { bumped = true; dealG += pct(u.st.atk * 0.85, e) * W.dealK * early; }
     }
-    const ep = paths[ctx.ei][N - 1], dEnd = Math.hypot(x - ep.x, y - ep.y);
-    if (ctx.skillReady && dEnd <= ctx.skillR) gain += W.skill;
-    if (u.st.range < MELEE) { if (ctx.d0 > u.reach) gain += W.approach * Math.max(-1, Math.min(1, (ctx.d0 - dEnd) / Math.max(1, sp * W.hz))); }
-    else if (dEnd > e.reach + 15 && dEnd <= u.st.range + 30) gain += W.band;
+    const ep = paths[ctx.ei][N - 1], dEnd = Math.hypot(x - ep.x, y - ep.y), los = losClear(b, u, x, y, ep.x, ep.y);
+    if (los) gain += dealG; // 벽 너머로는 못 때림
+    const wd = walkDist(ctx.G, x, y, ep.x, ep.y, los);
+    if (ctx.skillReady && los && dEnd <= ctx.skillR) gain += W.skill;
+    if (u.st.range < MELEE) { if (ctx.wd0 > u.reach) gain += W.approach * Math.max(-1, Math.min(1, (ctx.wd0 - wd) / Math.max(1, sp * W.hz))); }
+    else if (!los) gain += W.band * Math.max(-1, Math.min(1, (ctx.wd0 - wd) / Math.max(1, sp * W.hz))); // 사선이 막힘: 트일 때까지 경로로 접근
+    else gain += W.band * Math.max(0, 1 - Math.abs(dEnd - ctx.ideal) / 120); // 사선 트임: 알맞은 사격 거리에 가까울수록
     // 위치
     let pos = 0;
     if (th != null && (blocked >= 2 || moved < sp * W.hz * 0.4)) pos -= W.wall;
@@ -117,13 +156,15 @@
     let ei = foes.indexOf(e); if (ei < 0) { foes.push(e); ei = foes.length - 1; }
     const paths = foes.map(f => foePath(b, f, N, dt));
     const skillReady = u.skills.some((s, i) => u.skillT[i] <= 0 && !s.hidden);
-    const ctx = { ei, d0: Math.hypot(u.x - e.x, u.y - e.y), skillReady, skillR: u.st.range < MELEE ? u.reach + 60 : u.st.range + 30 };
+    const G = distField(getGrid(b, u), e.x, e.y), los0 = losClear(b, u, u.x, u.y, e.x, e.y);
+    const ctx = { ei, G, wd0: walkDist(G, u.x, u.y, e.x, e.y, los0), ideal: Math.max(e.reach + 40, Math.min(u.st.range * 0.75, u.st.range - 20)), skillReady, skillR: u.st.range < MELEE ? u.reach + 60 : u.st.range + 30 };
     while (A.rev.length && A.rev[0] < b.time - 1) A.rev.shift();
     const res = DIRS.map(th => score(b, u, e, foes, paths, th, ctx)), stayHurt = res[0].hurt;
     let best = 0, bs = -Infinity;
     for (let k = 0; k < DIRS.length; k++) {
       let s = res[k].s;
       if (k > 0) {
+        s += W.move; if (k === A.last) s += W.keep;
         if (stayHurt > 0 && res[k].hurt === 0) s += W.dodge;
         if (A.last > 0 && k !== A.last) { s -= W.turn; if (angDiff(DIRS[k], DIRS[A.last]) > 1.75) s -= W.reverse + W.osc * A.rev.length; }
       }
