@@ -69,6 +69,12 @@
     turn: 0,       // 직전 방향과 다름: 감점 (제자리로 바꾸는 건 0)
     reverse: 0,    // 직전 방향과 반대 쪽(100°↑): 추가 감점
     osc: 0,        // 최근 1초 동안 반대로 꺾은 횟수 × osc: 추가 감점 (왔다 갔다 방지)
+    // ---- 대치 이동 (t349u, 벨트스크롤 적처럼 맞추기 어렵게) ----
+    stance: 2.2,     // 대치 중 횡·대각 이동 최대 가점 (원거리 사격 자리 점수 band(4)보다 작아 사격 위치를 해치지 않음)
+    stanceHold: 0.5, // 대치 중 같은 방향을 최소 이 시간(초) 유지 (떨림 방지)
+    stanceLine: 1.8, // 상대 조준선(상대→나) 위에 오래 머물면 감점
+    stanceEdge: 1.0, // 사거리 경계 근처에서 들어갔다 빠지는 가점
+    stanceR: 100,    // 대치 판정: 교전 사거리(양쪽 사거리·리치)에서 이만큼 이내일 때만
   };
   // 특수 규칙 스테이지: 이동이 경기 규칙 자체라 AI 모드를 적용하지 않음
   const SKIP = new Set(['soccer', 'basket', 'baseball', 'dodge', 'race', 'bey', 'snake']);
@@ -84,6 +90,51 @@
   const pct = (dmg, tgt) => Math.max(0, dmg) / Math.max(1, tgt.maxHp) * 100;
   const segDist = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)); return Math.hypot(px - ax - dx * t, py - ay - dy * t); };
   const angDiff = (a, c) => Math.abs(Math.atan2(Math.sin(a - c), Math.cos(a - c)));
+  // 대치 패턴 시드: 전투 시간과 팀·캐릭터 id 만 사용 (그리는 난수 금지, 위치가 바뀌어도 유지 시간 안이 흔들리지 않음)
+  function stanceSeed(b, u) {
+    const slot = Math.floor(b.time / W.stanceHold);
+    let h = ((slot + 1) * 0x9E3779B9) ^ ((u.team + 3) * 0x85EBCA6B);
+    const id = (u.def && u.def.id) || '';
+    for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0xA24BAED5);
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+  function inStance(b, u, e, ctx, stayHurt, hasF) {
+    if (hasF || (ctx.prep && ctx.prep.length) || (ctx.rule && ctx.rule.length)) return false;
+    if (stayHurt > 1e-9) return false;
+    if (!e || e.dead) return false;
+    const d = Math.hypot(u.x - e.x, u.y - e.y);
+    const reach = Math.max(u.st.range || 0, e.st.range || 0, u.reach || 0, e.reach || 0, 80);
+    return d <= reach + W.stanceR;
+  }
+  // 대치 점수: 조준선에서 빗겨 서는 횡·대각, 사거리 경계의 드나듦. 반환은 가점(양수·음수) 합
+  function stanceScore(b, u, e, x, y, th, A, ideal) {
+    const dx = u.x - e.x, dy = u.y - e.y, d0 = Math.hypot(dx, dy) || 1;
+    const ax = dx / d0, ay = dy / d0; // 조준선: 상대 → 나 (상대 평타·투사체가 날아오는 축)
+    const mx = th == null ? 0 : Math.cos(th), my = th == null ? 0 : Math.sin(th);
+    const along = mx * ax + my * ay, perp = mx * -ay + my * ax;
+    const side = A.stSide || 1, phase = A.stPhase || 0, want = phase === 2 ? -side : side;
+    let s = 0;
+    if (th == null) s -= 0.35 * W.stance; // 가만히 있으면 맞추기 쉬움
+    else {
+      const p = perp * want, absP = Math.abs(perp), absA = Math.abs(along);
+      if (absP >= 0.45) s += W.stance * (0.7 + 0.3 * Math.max(0, p)); // 횡이동·대각선
+      if (absA > 0.85 && absP < 0.4) s -= W.stance * 0.5; // 조준선 위를 그대로 오감
+    }
+    const off = Math.abs((x - e.x) * -ay + (y - e.y) * ax);
+    s += 0.2 * W.stance * Math.min(1, off / 36); // 조준선에서 빗겨 선 만큼
+    if ((e.st.range || 0) < MELEE && Math.abs(y - e.y) > 18 && th != null && Math.abs(my) > 0.4) s += 0.15 * W.stance; // 근접 상대 정면(가로 축)에서 벗어남
+    const bear0 = Math.atan2(dy, dx), bear1 = Math.atan2(y - e.y, x - e.x);
+    if ((A.bearT || 0) > 0.35 && angDiff(bear1, bear0) < 0.2) s -= W.stanceLine; // 같은 직선에 오래
+    const ranged = u.st.range >= MELEE;
+    const ring = ranged ? ideal : Math.max((e.reach || 50) + 16, 64);
+    const amp = ranged ? 18 : 26;
+    const wantD = phase === 1 ? ring + amp : phase === 3 ? ring - amp : ring;
+    const d1 = Math.hypot(x - e.x, y - e.y);
+    s += W.stanceEdge * (1 - Math.min(1, Math.abs(d1 - wantD) / 40));
+    if (ranged && Math.abs(d1 - ideal) > 50) s -= W.stance * 0.6 * Math.min(1, (Math.abs(d1 - ideal) - 50) / 60); // 사격 자리를 너무 벗어나지 않음
+    return s;
+  }
+
 
   // 상대 위치 예측: 돌진 중이면 목표점으로, 아니면 지금 방향·속도로 직선 (경기장 안으로)
   function foePath(b, e, N, dt) {
@@ -356,7 +407,7 @@
     pos -= W.gimmick * gimmickAt(b, u, x, y, th);
     const P = b.play || AR, nL = x - P.x < W.margin + u.pad + 14, nR = P.x + P.w - x < W.margin + u.pad + 14, nT = y - P.y < W.margin + u.pad + 26, nB = P.y + P.h - y < W.margin + u.pad + 8;
     const nh = (nL || nR ? 1 : 0) + (nT || nB ? 1 : 0); if (nh === 2) pos -= W.corner; else if (nh === 1) pos -= W.edge;
-    return { s: gain - hurt + pos, hurt, skHurt, projS, rawB, p1, f1 };
+    return { s: gain - hurt + pos, hurt, skHurt, projS, rawB, p1, f1, stuck: th != null && (blocked >= 2 || moved < sp * W.hz * 0.4), x, y };
   }
 
   // 판단 + 이동 방향 적용. 반환 true = 이번 스텝은 제자리
@@ -393,9 +444,18 @@
     let skMin = Infinity; for (const r of res) if (r.skHurt < skMin) skMin = r.skHurt;
     const cut = skMin <= 1e-9 ? 0 : skMin;
     const hasF = !!(ctx.F && Object.keys(ctx.F).length);
+    const stance = inStance(b, u, e, ctx, stayHurt, hasF);
+    const bear = Math.atan2(u.y - e.y, u.x - e.x);
+    if (A.bear != null && angDiff(bear, A.bear) < 0.25) A.bearT = (A.bearT || 0) + W.period; else { A.bear = bear; A.bearT = 0; }
+    if (stance) {
+      if (!A.stUntil || b.time >= A.stUntil - 1e-9) {
+        const h = stanceSeed(b, u); A.stSide = (h & 1) ? 1 : -1; A.stPhase = h & 3; A.stUntil = b.time + W.stanceHold; A.stK = -1;
+      }
+    } else { A.stUntil = 0; A.stK = -1; }
     let f1max = -Infinity; for (let k = 0; k < DIRS.length; k++) if (res[k].skHurt <= cut + 1e-9 && res[k].f1 > f1max) f1max = res[k].f1;
     let p1max = -Infinity; for (let k = 0; k < DIRS.length; k++) if (res[k].skHurt <= cut + 1e-9 && (!hasF || res[k].f1 >= f1max - W.followTier) && res[k].p1 > p1max) p1max = res[k].p1;
     let best = 0, bs = -Infinity, free = 0, fs = -Infinity; // free = 안전 필터만 적용했을 때 고를 후보
+    const hold = stance && A.stK > 0 && b.time < A.stUntil && res[A.stK] && res[A.stK].skHurt <= cut + 1e-9 && !res[A.stK].stuck;
     for (let k = 0; k < DIRS.length; k++) {
       let s = res[k].s;
       if (k > 0) {
@@ -403,15 +463,21 @@
         if (stayHurt > 0 && res[k].skHurt === 0) s += W.dodge;
         if (A.last > 0 && k !== A.last) { s -= W.turn; if (angDiff(DIRS[k], DIRS[A.last]) > 1.75) s -= W.reverse + W.osc * A.rev.length; }
       }
+      if (stance) s += stanceScore(b, u, e, res[k].x, res[k].y, DIRS[k], A, ctx.ideal);
       if (res[k].skHurt > cut + 1e-9) continue;
       if (s > fs + 1e-9) { fs = s; free = k; }
       if (hasF && res[k].f1 < f1max - W.followTier) continue; // 후속 동작(벽에 꽂기 등)에서 밀리는 후보 제외
       if (res[k].p1 < p1max - W.tier) continue; // 1순위(내 스킬 준비)에서 밀리는 후보는 제외
+      if (hold) continue;
       if (s > bs + 1e-9) { bs = s; best = k; }
     }
+    if (hold) { best = A.stK; bs = res[best].s; }
+    if (stance) { b.stats.aiStance = (b.stats.aiStance || 0) + 1; if (A.stK !== best && A.stK > 0) b.stats.aiStanceTurn = (b.stats.aiStanceTurn || 0) + 1; A.stK = best; }
     if (hasF && res[best] && res[best].f1 > 0) b.stats.aiFollow = (b.stats.aiFollow || 0) + 1;
     if (best !== free) b.stats.aiPrep = (b.stats.aiPrep || 0) + 1;
     for (let k = 0; k < DIRS.length; k++) if (res[k].skHurt + 1e-9 < res[best].skHurt) { b.stats.aiPrepIn = (b.stats.aiPrepIn || 0) + 1; break; } // 1순위 때문에 더 위험한 기술 범위에 들어감
+    b.stats.aiDec = (b.stats.aiDec || 0) + 1;
+    if (A.last > 0 && best !== A.last) b.stats.aiTurn = (b.stats.aiTurn || 0) + 1;
     if (best > 0 && A.last > 0 && angDiff(DIRS[best], DIRS[A.last]) > 1.75) A.rev.push(b.time);
     if (stayHurt > 0 && best > 0 && res[best].skHurt === 0) b.stats.aiDodge = (b.stats.aiDodge || 0) + 1;
     A.k = best; if (best > 0) A.last = best; A.score = bs;
