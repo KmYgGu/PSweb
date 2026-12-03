@@ -4,7 +4,7 @@
  *  판단: W.period 초마다(전투 시간 기준) 후보 9개(제자리 + 8방향)를 W.hz 초 앞까지 가볍게 예측해 점수가 가장 높은 쪽으로 이동.
  *   점수 단위는 대략 '체력 %'. 맞을 것 같으면 −(예상 피해 %), 내가 때릴 수 있으면 +(상대 체력 대비 %).
  *   예측 대상(공통 구조): 상대 팀 투사체(b.proj: 위치·속도·반경, 유도/필중 = 제외), 상대가 건 예고 판정(b.tele: 원·선·부채꼴),
- *   상대 근접 평타 사거리(reach·atkT), 몸 충돌(기본 공격), 상대 돌진(action dash/charge 의 목표점).
+ *   상대 돌진(action dash/charge 의 목표점), 예고 없는 근접 스킬(시전 직후). 평타·몸통 박치기는 점수에서 뺌(W.dealK·basic·bump = 0).
  *  결정적: 난수 안 씀, 동점은 후보 순서(제자리 → 오른쪽부터 시계 방향)로 깸 → 리플레이 그대로 재현.
  *  꺼짐 / 탈출맵 / 연습 / 특수 규칙 스테이지(SKIP) / 직접 플레이의 내 팀(aiSkipTeam) / 소환수 / 직접 조작 유닛은 기존 이동 그대로.
  */
@@ -26,10 +26,12 @@
     prepC: 0.5,    // [1순위] 스킬 거리 안에서 '가장 좋은 거리'에서 벗어난 만큼 깎는 비율
     prepWall: 3,   // [1순위] 돌진·넉백 스킬: 상대 뒤에 벽이 오는 각도: 가점
     tier: 1.0,     // [1순위] 1순위 점수가 최고점과 이만큼 이내인 후보들 중에서 나머지(2순위 회피 등) 점수로 고름
-    dash: 10,      // 돌진하는 상대와 부딪힘: 최소 감점
+    dash: 10,      // 돌진하는 상대와 부딪힘(기술): 최소 감점
     dodge: 4,      // 제자리면 맞는데 이 이동은 피함: 추가 점수
-    dealK: 1.0,    // 내 평타·몸 충돌이 들어감: 상대 최대 체력 % × dealK 가점 (빨리 들어갈수록 많이)
-    early: 0.4,    // 늦게 들어가면 깎는 비율 (마지막 단계 = 1 − early)
+    dealK: 0,      // 내 평타·몸 충돌이 들어감: 상대 최대 체력 % × dealK 가점 (t341u: 0 = 점수에서 뺌)
+    early: 0.4,    // 늦게 들어가면 깎는 비율 (마지막 단계 = 1 − early). dealK 가 0이면 쓰이지 않음
+    basic: 0,      // 상대 평타 감점 배수 (t341u: 0 = 점수에서 뺌, 다시 켜려면 1)
+    bump: 0,       // 상대 몸통 박치기 감점 배수 (t341u: 0 = 점수에서 뺌, 다시 켜려면 1)
     skill: 3,      // 쓸 수 있는 스킬(거리 조건을 못 읽은 스킬만)이 있고 상대가 스킬 거리 안: 가점
     approach: 4,   // 근접 캐릭터: 상대에게 다가간 만큼 (최고 속도로 hz 초 = 1). 경로 거리 기준(장애물 돌아감)
     band: 4,       // 원거리 캐릭터: 사격 자리(사선이 트이고 알맞은 거리)에 가까울수록 가점. 사선이 막히면 트이는 쪽으로 경로 거리 접근
@@ -149,7 +151,7 @@
   // 후보 하나의 점수. 반환 { s: 점수, hurt: 맞는 감점 합 }
   function score(b, u, e, foes, paths, th, ctx) {
     const N = W.steps, dt = W.hz / N, sp = u.speed, z = b.airZ ? b.airZ(u) : 0;
-    let x = u.x, y = u.y, hurt = 0, gain = 0, dealG = 0, blocked = 0, moved = 0;
+    let x = u.x, y = u.y, hurt = 0, skHurt = 0, gain = 0, dealG = 0, blocked = 0, moved = 0;
     const hitP = new Set(), hitT = new Set(), hitF = new Set(); let dealt = false, bumped = false;
     for (let k = 1; k <= N; k++) {
       const t = k * dt;
@@ -159,20 +161,20 @@
       for (const p of b.proj) { if (p.life <= 0 || p.done || p.homing || !p.src || p.src.team === u.team || hitP.has(p) || (p.hitSet && p.hitSet.has(u))) continue;
         if (p.life < t - dt) continue; const vx = p.vx || 0, vy = p.vy || 0; if (!vx && !vy && !p.r) continue;
         const px = p.x + vx * t, py = p.y + vy * t, R = (p.r || (p.pierce ? 18 : 12)) + (p.r ? u.pad * 0.6 : 0) + 3;
-        if (Math.hypot(x - px, y - 18 - z - py) < R) { hitP.add(p); hurt += Math.max(W.hitMin, pct(p.dmg || 0, u) * W.hitK); } }
+        if (Math.hypot(x - px, y - 18 - z - py) < R) { hitP.add(p); const h = Math.max(W.hitMin, pct(p.dmg || 0, u) * W.hitK); hurt += h; skHurt += h; } }
       // 2) 상대 예고 판정 (끝나는 순간 그 안에 있으면)
       for (const T of b.tele) { if (T.team === u.team || hitT.has(T)) continue; const K = T.sk && T.src ? kb(T.sk) : null; if (K && K.sure) continue;
         const left = T.dur - T.t, tail = K && K.dash && T.type === 'line' ? 0.3 : 0; if (left + tail < t - dt || left > t) continue; // 돌진 예고: 예고가 끝난 뒤 돌진하는 동안도 위험
-        if (inTele(T, x, y, u.pad + (K ? W.telePad : 0))) { hitT.add(T); hurt += K ? kHurt(K, T.src, u) + (K.wall && wallBehind(b, u, x, y, T.src.x, T.src.y, 60) ? W.wallHit : 0) : W.tele; } }
+        if (inTele(T, x, y, u.pad + (K ? W.telePad : 0))) { hitT.add(T); const h = K ? kHurt(K, T.src, u) + (K.wall && wallBehind(b, u, x, y, T.src.x, T.src.y, 60) ? W.wallHit : 0) : W.tele; hurt += h; skHurt += h; } }
       // 2-2) 예고 없는 근접 스킬: 시전 직후 시전자 주변 (여러 번 때리면 안에 머문 단계 수만큼)
       for (let i = 0; i < foes.length; i++) { const f = foes[i], C = f.aiCast; if (!C || b.time - C.t > W.castWin) continue; const K = kb(C.slot); if (!K.zone) continue;
-        const fp = paths[i][k - 1], R = (K.selfR || K.hi) + u.pad + 6; if (Math.hypot(x - fp.x, y - fp.y) < R && (K.hits > 1 || !hitF.has('z' + i))) { hitF.add('z' + i); hurt += kHurt(K, f, u) / (K.hits > 1 ? N : 1) + (K.wall && wallBehind(b, u, x, y, fp.x, fp.y, 60) ? W.wallHit / N : 0); } }
+        const fp = paths[i][k - 1], R = (K.selfR || K.hi) + u.pad + 6; if (Math.hypot(x - fp.x, y - fp.y) < R && (K.hits > 1 || !hitF.has('z' + i))) { hitF.add('z' + i); const h = kHurt(K, f, u) / (K.hits > 1 ? N : 1) + (K.wall && wallBehind(b, u, x, y, fp.x, fp.y, 60) ? W.wallHit / N : 0); hurt += h; skHurt += h; } }
       // 3) 상대 근접 평타·돌진·몸 충돌
       for (let i = 0; i < foes.length; i++) { const f = foes[i], fp = paths[i][k - 1], d = Math.hypot(x - fp.x, y - fp.y), body = 15 * (u.size + f.size) + 2;
         if (f.airborne || f.hidden) continue;
-        if (fp.dash && d < body + 6 && !hitF.has(f)) { hitF.add(f); hurt += Math.max(W.dash, pct(f.st.atk * 1.5, u) * W.hitK); continue; }
-        if (!hitF.has(f) && f.st.range < MELEE && !f.blocked('blocksAct') && !f.action && f.atkT <= t && d <= f.reach) { hitF.add(f); hurt += pct(f.st.atk, u) * W.hitK; }
-        else if (!hitF.has(f) && !b.modeB && d < body && (f.bumpT || 0) <= t) { hitF.add(f); hurt += pct(f.st.atk * 0.85, u) * W.hitK; } }
+        if (fp.dash && d < body + 6 && !hitF.has(f)) { hitF.add(f); const h = Math.max(W.dash, pct(f.st.atk * 1.5, u) * W.hitK); hurt += h; skHurt += h; continue; }
+        if (!hitF.has(f) && f.st.range < MELEE && !f.blocked('blocksAct') && !f.action && f.atkT <= t && d <= f.reach) { hitF.add(f); hurt += pct(f.st.atk, u) * W.hitK * W.basic; }
+        else if (!hitF.has(f) && !b.modeB && d < body && (f.bumpT || 0) <= t) { hitF.add(f); hurt += pct(f.st.atk * 0.85, u) * W.hitK * W.bump; } }
       // 4) 내 공격 (주 상대 기준, 처음 들어가는 단계일수록 높게)
       const ep = paths[ctx.ei][k - 1], de = Math.hypot(x - ep.x, y - ep.y), early = 1 - W.early * (k - 1) / Math.max(1, N - 1);
       if (!dealt && !e.airborne && u.st.range < MELEE && u.atkT <= t && de <= u.reach) { dealt = true; dealG += pct(u.st.atk, e) * W.dealK * early; }
@@ -198,7 +200,7 @@
     if (th != null && (blocked >= 2 || moved < sp * W.hz * 0.4)) pos -= W.wall;
     const P = b.play || AR, nL = x - P.x < W.margin + u.pad + 14, nR = P.x + P.w - x < W.margin + u.pad + 14, nT = y - P.y < W.margin + u.pad + 26, nB = P.y + P.h - y < W.margin + u.pad + 8;
     const nh = (nL || nR ? 1 : 0) + (nT || nB ? 1 : 0); if (nh === 2) pos -= W.corner; else if (nh === 1) pos -= W.edge;
-    return { s: gain - hurt + pos, hurt, p1 };
+    return { s: gain - hurt + pos, hurt, skHurt, p1 };
   }
 
   // 판단 + 이동 방향 적용. 반환 true = 이번 스텝은 제자리
@@ -221,24 +223,28 @@
     const G = distField(getGrid(b, u), e.x, e.y), los0 = losClear(b, u, u.x, u.y, e.x, e.y);
     const ctx = { ei, G, wd0: walkDist(G, u.x, u.y, e.x, e.y, los0), ideal: Math.max(e.reach + 40, Math.min(u.st.range * 0.75, u.st.range - 20)), prep, skillReady, skillR: u.st.range < MELEE ? u.reach + 60 : u.st.range + 30 };
     while (A.rev.length && A.rev[0] < b.time - 1) A.rev.shift();
-    const res = DIRS.map(th => score(b, u, e, foes, paths, th, ctx)), stayHurt = res[0].hurt;
-    let best = 0, bs = -Infinity, p1max = -Infinity;
-    for (const r of res) if (r.p1 > p1max) p1max = r.p1;
-    let free = 0, fs = -Infinity; // 1순위가 없었다면 고를 후보 (통계용)
+    const res = DIRS.map(th => score(b, u, e, foes, paths, th, ctx)), stayHurt = res[0].skHurt;
+    // 이미 시전된 기술 범위(예고·투사체·돌진·예고 없는 근접기)에 들어가는 후보는 1순위 전에 제외. 안전한 후보가 없으면 피해가 가장 적은 후보만 남김.
+    let skMin = Infinity; for (const r of res) if (r.skHurt < skMin) skMin = r.skHurt;
+    const cut = skMin <= 1e-9 ? 0 : skMin;
+    let p1max = -Infinity; for (let k = 0; k < DIRS.length; k++) if (res[k].skHurt <= cut + 1e-9 && res[k].p1 > p1max) p1max = res[k].p1;
+    let best = 0, bs = -Infinity, free = 0, fs = -Infinity; // free = 안전 필터만 적용했을 때 고를 후보
     for (let k = 0; k < DIRS.length; k++) {
       let s = res[k].s;
       if (k > 0) {
         s += W.move; if (k === A.last) s += W.keep;
-        if (stayHurt > 0 && res[k].hurt === 0) s += W.dodge;
+        if (stayHurt > 0 && res[k].skHurt === 0) s += W.dodge;
         if (A.last > 0 && k !== A.last) { s -= W.turn; if (angDiff(DIRS[k], DIRS[A.last]) > 1.75) s -= W.reverse + W.osc * A.rev.length; }
       }
+      if (res[k].skHurt > cut + 1e-9) continue;
       if (s > fs + 1e-9) { fs = s; free = k; }
       if (res[k].p1 < p1max - W.tier) continue; // 1순위(내 스킬 준비)에서 밀리는 후보는 제외
       if (s > bs + 1e-9) { bs = s; best = k; }
     }
     if (best !== free) b.stats.aiPrep = (b.stats.aiPrep || 0) + 1;
+    for (let k = 0; k < DIRS.length; k++) if (res[k].skHurt + 1e-9 < res[best].skHurt) { b.stats.aiPrepIn = (b.stats.aiPrepIn || 0) + 1; break; } // 1순위 때문에 더 위험한 기술 범위에 들어감
     if (best > 0 && A.last > 0 && angDiff(DIRS[best], DIRS[A.last]) > 1.75) A.rev.push(b.time);
-    if (stayHurt > 0 && best > 0 && res[best].hurt === 0) b.stats.aiDodge = (b.stats.aiDodge || 0) + 1;
+    if (stayHurt > 0 && best > 0 && res[best].skHurt === 0) b.stats.aiDodge = (b.stats.aiDodge || 0) + 1;
     A.k = best; if (best > 0) A.last = best; A.score = bs;
   }
   window.AIMODE = { W, SKIP, active, steer, kb }; // kb: 스킬 지식 표 (확인용)
