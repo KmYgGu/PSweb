@@ -38,7 +38,7 @@
 #lab .bar{height:5px;border-radius:3px;background:#2b3048;margin-top:3px;overflow:hidden}
 #lab .bar i{display:block;height:100%;background:#8f6be0}
 #lab .pm{width:44px;height:44px;font-size:22px;padding:0}
-#lab .sum{font-size:15px;font-weight:bold;text-align:center;padding:6px;border-radius:8px;background:#232840}
+#lab .sum{flex:none;font-size:15px;font-weight:bold;text-align:center;padding:6px;border-radius:8px;background:#232840}
 #lab .sum.ok{color:#7cf0b0}#lab .sum.no{color:#ffb070}
 #lab canvas{width:100%;height:auto;background:#12141f;border:1px solid #2f3550;border-radius:6px;display:block}
 #lab .pbar{height:12px;border-radius:6px;background:#2b3048;overflow:hidden}
@@ -50,15 +50,15 @@
 #lab .li .tx{flex:1;min-width:0}
 #lab .li .tx b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lab .msg{color:#ffe08a;font-size:12px;min-height:16px}
-#lab .hint{color:#a8b0c8;font-size:12px;line-height:1.45;background:#1a1e2e;border:1px dashed #3a4058;border-radius:8px;padding:8px 10px}
+#lab .hint{flex:0 0 auto;flex-shrink:0;align-self:stretch;display:block;height:auto;min-height:min-content;max-height:none;color:#a8b0c8;font-size:12px;line-height:1.5;background:#1a1e2e;border:1px dashed #3a4058;border-radius:8px;padding:9px 10px;word-break:keep-all;overflow-wrap:break-word;overflow:visible;box-sizing:content-box}
 #lab .lb.hb{min-height:46px;font-size:15px}
 #lab .hm{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;gap:8px}
 #lab .hmL{grid-row:1/3;display:flex;flex-direction:column;align-items:center;background:#1a1e2e;border:1px solid #2f3550;border-radius:8px;padding:6px 4px 6px;min-width:0}
 #lab .hmL canvas{width:100%;height:auto;display:block}
 #lab .hmN{font-size:12px;color:#c9cee0;margin-top:2px;text-align:center}
-#lab .hmW{min-width:0;padding:7px 8px;display:flex;flex-direction:column;justify-content:center}
-#lab .hmW b{font-size:20px;color:#ffe27a;line-height:1.2}
-#lab .hmW .muted{font-size:11px;line-height:1.3}
+#lab .hmW{min-width:0;padding:7px 8px;display:flex;flex-direction:column;justify-content:center;overflow:visible}
+#lab .hmW b{font-size:20px;color:#ffe27a;line-height:1.2;flex:none}
+#lab .hmW .muted{font-size:11px;line-height:1.35;word-break:keep-all;overflow-wrap:break-word;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 #lab .hmX{min-width:0;padding:4px}
 #lab .hmX canvas{width:100%;height:auto;display:block}
 #labTut{position:absolute;inset:0;z-index:40;pointer-events:auto;background:transparent}
@@ -167,7 +167,10 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (running) { resumeOnShow = true; pauseJob(); } }
     else if (resumeOnShow && S.run && view === 'run') { resumeOnShow = false; startJob(); }
-    if (!document.hidden && view === 'home' && !P.classList.contains('hidden') && spinArgs && spinArgs[0].isConnected && !spinRaf) startSpin(spinArgs[0], spinArgs[1]);
+    if (!document.hidden && view === 'home' && !P.classList.contains('hidden')) {
+      if (spinArgs && spinArgs[0].isConnected && !spinRaf) startSpin(spinArgs[0], spinArgs[1]);
+      if (homeCur && homeCur.study && homeCur.study.stats && !animRaf) startHomeAnim(homeCur.study.stats);
+    }
   });
   addEventListener('pagehide', () => { if (running) pauseJob(); });
 
@@ -243,6 +246,12 @@
   const hd = (title, back) => `<div class="hd"><button class="lb" id="lbBack" aria-label="뒤로">←</button><span class="tt">${title}</span>${back || ''}<button class="lb" id="lbHelp" aria-label="도움말">❓</button></div>`;
   // ---------- 홈: 회전 캐릭터(팽이 경기장과 같은 4프레임 앞/뒤·좌/우 번갈아 그리기) + 승률 + 육각형 (t368u) ----------
   const AXES = [['hit', '명중'], ['dodge', '회피'], ['move', '이동력'], ['surv', '생존력'], ['adapt', '적응력'], ['dom', '우세도']];
+  function studyTag(name, gens) { // 이름에 이미 'N세대'가 있으면 한 번만
+    const n = String(name || '이름 없는 연구').trim(), g = gens != null && gens !== '' ? String(gens) + '세대' : '';
+    if (!g) return n;
+    if (n === g || n.endsWith(g) || n.endsWith(' ' + g) || n.endsWith('·' + g) || n.endsWith('· ' + g)) return n;
+    return n + ' · ' + g;
+  }
   function homePick() { // 연구가 있으면 연구가 있는 캐릭터 중 무작위(그 캐릭터의 가장 최근 저장, 없으면 진행 중 연구), 없으면 전체 중 무작위. 통계 없는 연구는 stats = null (가짜 수치 없음)
     const list = saves(), run = load(LS_RUN, null), set = new Set();
     list.forEach(s => { if (s.gene && chr(s.gene.char)) set.add(s.gene.char); }); if (run && run.state && chr(run.state.char)) set.add(run.state.char);
@@ -252,25 +261,45 @@
     if (s) return { id, study: { name: s.name || '이름 없는 연구', gens: s.gens, stats: (s.state && s.state.stats) || null } };
     return { id, study: { name: (run && run.name) || '진행 중인 연구', gens: run.state.gen, stats: run.state.stats || null } };
   }
-  let homeSeen = false, homeCur = null, spinRaf = 0, spinArgs = null;
+  let homeSeen = false, homeCur = null, spinRaf = 0, spinArgs = null, animRaf = 0;
   function stopSpin() { if (spinRaf) cancelAnimationFrame(spinRaf); spinRaf = 0; }
+  function stopAnim() { if (animRaf) cancelAnimationFrame(animRaf); animRaf = 0; }
+  function reduceMotion() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function spriteReady(s) { const im = s && s.img; return !!(s && im && (im.naturalWidth || im.width) > 0 && s.dw > 0 && s.dh > 0); }
+  function spriteOf(id) {
+    const def = chr(id); if (!def || typeof Sprites === 'undefined') return { def, s: null };
+    try { const s = Sprites.get(def); return { def, s: spriteReady(s) ? s : null }; } catch (e) { return { def, s: null }; }
+  }
+  // 팽이 경기장과 같은 4프레임. 스프라이트가 아직 없으면 매 프레임 다시 읽고, 로드가 끝나면 그리기 시작 (캐시된 빈 그림을 붙잡지 않음)
   function startSpin(cv, id) {
-    stopSpin(); spinArgs = [cv, id]; let def = chr(id), s = null; try { s = def && Sprites.get(def); } catch (e) {} if (!s || !cv) return;
-    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, t0 = performance.now(), SQ = [[0, 1], [1, 1], [1, -1], [0, -1]]; ctx.imageSmoothingEnabled = false;
+    stopSpin(); if (!cv) return; spinArgs = [cv, id];
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, t0 = performance.now(), SQ = [[0, 1], [1, 1], [1, -1], [0, -1]];
+    ctx.imageSmoothingEnabled = false; let asked = false;
     const loop = now => {
-      if (!cv.isConnected || P.classList.contains('hidden') || view !== 'home' || document.hidden) { spinRaf = 0; return; } // 화면을 나가거나 숨기면 멈춤 (배터리)
-      const F = SQ[Math.floor((now - t0) / 100) % 4]; let sp = s, back = false; if (F[0] && s.back) { sp = s.back; back = true; }
-      const kk = Math.min(3.2, H * 0.6 / sp.dh, W * 0.8 / sp.dw), sx = typeof spriteSX === 'function' ? spriteSX(def, back, F[1]) : F[1];
-      ctx.clearRect(0, 0, W, H); const cx = W / 2, fy = H * 0.8;
-      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(cx, fy + 3, 16 * kk, 5.5 * kk, 0, 0, 6.3); ctx.fill();
-      ctx.strokeStyle = 'rgba(143,107,224,.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cx, fy + 3, 18 * kk, 6.5 * kk, 0, 0, 6.3); ctx.stroke();
-      ctx.save(); ctx.translate(cx, fy); ctx.scale(sx * kk, kk); try { Sprites.draw(ctx, sp, 0, false); } catch (e) {} ctx.restore();
+      if (!cv.isConnected || P.classList.contains('hidden') || view !== 'home' || document.hidden) { spinRaf = 0; return; }
+      try {
+        ctx.clearRect(0, 0, W, H);
+        const got = spriteOf(id), def = got.def, s = got.s;
+        const fi = ((Math.floor(Math.max(0, (now || 0) - t0) / 100) % 4) + 4) % 4, F = SQ[fi];
+        let sp = s, back = false;
+        if (sp && F[0] && spriteReady(sp.back)) { sp = sp.back; back = true; }
+        const dw = sp ? sp.dw : 54, dh = sp ? sp.dh : 54;
+        const kk = Math.min(3.2, H * 0.62 / Math.max(8, dh), W * 0.82 / Math.max(8, dw));
+        const cx = W / 2, fy = H * 0.82;
+        ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(cx, fy + 3, 16 * kk, 5.5 * kk, 0, 0, 6.3); ctx.fill();
+        ctx.strokeStyle = 'rgba(143,107,224,.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cx, fy + 3, 18 * kk, 6.5 * kk, 0, 0, 6.3); ctx.stroke();
+        if (sp) {
+          const sx = typeof spriteSX === 'function' ? spriteSX(def, back, F[1]) : F[1];
+          ctx.save(); ctx.translate(cx, fy); ctx.scale(sx * kk, kk); try { Sprites.draw(ctx, sp, 0, false); } catch (e) {} ctx.restore();
+        } else if (def && !asked && typeof Sprites !== 'undefined' && Sprites.preload) { asked = true; try { Sprites.preload([def]); } catch (e) {} }
+      } catch (e) {}
       spinRaf = requestAnimationFrame(loop);
     };
     spinRaf = requestAnimationFrame(loop);
   }
   // 육각형: 바깥 테두리(최대 반지름)는 승률이 높을수록 커짐 (승률 0% = 전체의 55%, 100% = 꽉 참). 값 없음(stats null)이면 빈 육각형
   function drawHex(cv, stats) {
+    if (!cv) return;
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, cx = W / 2, cy = H * 0.47, full = Math.min(W * 0.25, H * 0.29), win = stats ? stats.win : 0, mx = full * (0.55 + 0.45 * win / 100);
     const pt = (i, r) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
     ctx.clearRect(0, 0, W, H);
@@ -284,11 +313,33 @@
       ctx.textAlign = i === 0 || i === 3 ? 'center' : i < 3 ? 'left' : 'right'; const x = i === 0 || i === 3 ? q[0] : q[0] + (i < 3 ? -14 : 14), y = q[1] + (i === 0 ? -6 : i === 3 ? 12 : 0);
       ctx.fillStyle = '#9aa3c0'; ctx.fillText(s1, x, y - (s2 ? 11 : 0)); if (s2) { ctx.fillStyle = v == null ? '#6a7088' : '#ffe27a'; ctx.fillText(s2, x, y + 11); } });
   }
+  function scaleStats(st, k) {
+    const ax = {}; AXES.forEach(a => { const v = st.ax[a[0]]; ax[a[0]] = v == null ? null : Math.round(v * k); });
+    return { win: Math.round(st.win * k), ax, n: st.n, wins: st.wins, gen: st.gen };
+  }
+  function startHomeAnim(stats) { // 홈에 들어올 때마다 0에서 솟아오름. 화면을 나가면 멈춤. 통계 없거나 모션 감소면 최종값만
+    stopAnim();
+    const hex = $('#hmHex'), winEl = $('#hmWinN');
+    if (!stats) { drawHex(hex, null); return; }
+    if (reduceMotion()) { drawHex(hex, stats); if (winEl) winEl.textContent = stats.win + '%'; return; }
+    const t0 = performance.now(), durH = 1100, durW = 1100;
+    const tick = now => {
+      if (view !== 'home' || P.classList.contains('hidden') || document.hidden) { animRaf = 0; return; }
+      const pH = Math.min(1, (now - t0) / durH), pW = Math.min(1, (now - t0) / durW);
+      const kH = 1 - Math.pow(1 - pH, 3);
+      const kW = pW >= 1 ? 1 : Math.max(0, Math.min(1, (1 - Math.pow(1 - pW, 2)) + (1 - pW) * 0.06 * Math.sin(pW * 48)));
+      drawHex(hex, scaleStats(stats, kH));
+      if (winEl) winEl.textContent = Math.round(stats.win * kW) + '%';
+      if (pH < 1 || pW < 1) animRaf = requestAnimationFrame(tick); else { drawHex(hex, stats); if (winEl) winEl.textContent = stats.win + '%'; animRaf = 0; }
+    };
+    drawHex(hex, scaleStats(stats, 0)); if (winEl) winEl.textContent = '0%';
+    animRaf = requestAnimationFrame(tick);
+  }
   function homeHtml() {
     const c = chr(homeCur.id), st = homeCur.study, S0 = st && st.stats;
     const win = !st ? '<b style="font-size:15px;color:#c9cee0">아직 연구 없음</b><div class="muted">연구하면 승률이 나와요</div>'
-      : !S0 ? `<b style="font-size:14px;color:#c9cee0">통계 없음</b><div class="muted">${esc(st.name)} · ${st.gens}세대<br>이어서 진화하면 생겨요</div>`
-      : `<div class="muted">승률 (${esc(st.name)} · ${S0.gen}세대)</div><b>${S0.win}%</b><div class="muted">${S0.n}판 ${S0.wins}승${S0.gen !== st.gens ? ` · 이전 ${S0.gen}세대 기준` : ''}</div>`;
+      : !S0 ? `<b style="font-size:14px;color:#c9cee0">통계 없음</b><div class="muted">${esc(studyTag(st.name, st.gens))}<br>이어서 진화하면 생겨요</div>`
+      : `<div class="muted">승률 · ${esc(studyTag(st.name, S0.gen))}</div><b id="hmWinN">0%</b><div class="muted">${S0.n}판 ${S0.wins}승${S0.gen !== st.gens ? ` · ${S0.gen}세대 기준` : ''}</div>`;
     return `<div class="hm"><div class="hmL"><canvas id="hmCv" width="320" height="330"></canvas><div class="hmN">${esc(c ? c.name : '')}</div></div><div class="card2 hmW" id="hmWin">${win}</div><div class="card2 hmX"><canvas id="hmHex" width="320" height="290"></canvas></div></div>`;
   }
   function go(v) { view = v; render(); }
@@ -300,9 +351,9 @@
       P.innerHTML = hd('🧬 진화 연구소') + `<div class="bd"><div class="card2"><b style="color:#e2ccff">같은 캐릭터, 다른 연구</b><div class="muted" style="margin-top:4px">AI의 성격을 포인트로 나누고, 세대를 반복해 내 입맛대로 캐릭터를 키워요. 기본 포인트면 지금 AI 모드와 똑같이 움직여요.</div></div>
         ${homeHtml()}
         ${run ? `<button class="lb go hb" id="lbResume">▶ 진행 중인 연구 이어하기 · ${esc(chr(run.state.char).name)} ${run.state.gen}/${run.until}세대</button>` : ''}
-        <button class="lb ok hb" id="lbNew">새 연구 시작</button><button class="lb hb" id="lbSaves">내 저장 목록 (${n})</button><button class="lb hb" id="lbRank">🏆 랭킹 (온라인 · 캐릭터별 1~3위)</button><button class="lb hb" id="lbHelpHome">❓ 도움말</button><div class="msg">${esc(m)}</div></div>`;
-      drawHex($('#hmHex'), homeCur.study && homeCur.study.stats); startSpin($('#hmCv'), homeCur.id);
-      $('#lbBack').onclick = leave; $('#lbNew').onclick = () => go('pick'); $('#lbSaves').onclick = () => go('saves'); $('#lbRank').onclick = () => { S.rkChar = S.rkChar || S.char || 'swordsman'; go('rank'); }; $('#lbHelpHome').onclick = () => openTut(0);
+        <button class="lb ok hb" id="lbNew">새 연구 시작</button><button class="lb hb" id="lbSaves">내 저장 목록 (${n})</button><button class="lb hb" id="lbRank">🏆 랭킹 (온라인 · 캐릭터별 1~3위)</button><div class="msg">${esc(m)}</div></div>`;
+      startHomeAnim(homeCur.study && homeCur.study.stats); startSpin($('#hmCv'), homeCur.id);
+      $('#lbBack').onclick = leave; $('#lbNew').onclick = () => go('pick'); $('#lbSaves').onclick = () => go('saves'); $('#lbRank').onclick = () => { S.rkChar = S.rkChar || S.char || 'swordsman'; go('rank'); };
       if (run) $('#lbResume').onclick = () => { S.srcId = run.src || null; S.name = run.name || ''; S.run = { state: run.state, until: run.until, status: 'paused', prog: { done: 0, n: LAB.POP }, src: S.srcId, name: S.name }; S.char = run.state.char; go('run'); startJob(); };
     } else if (view === 'pick') {
       P.innerHTML = hd('캐릭터 선택') + `<div class="bd"><div class="muted">연구할 캐릭터를 골라요. 고른 캐릭터의 AI만 이 연구에서 바뀌어요.</div><div class="gr">${CHARACTERS.map(c => `<div class="ch" data-id="${c.id}"><img src="${portrait(c.id)}" alt=""><div class="n">${esc(c.name)}</div></div>`).join('')}</div></div>`;
@@ -607,11 +658,11 @@
   if (window.visualViewport) visualViewport.addEventListener('resize', tutRelayout);
   addEventListener('orientationchange', () => setTimeout(tutRelayout, 200));
 
-  function leave() { homeSeen = false; stopSpin(); closeTut(false, { resume: false }); if (running) pauseJob(); P.classList.add('hidden'); $('#select').classList.remove('hidden'); }
+  function leave() { homeSeen = false; stopSpin(); stopAnim(); closeTut(false, { resume: false }); if (running) pauseJob(); P.classList.add('hidden'); $('#select').classList.remove('hidden'); }
   function open() { homeSeen = false; if (window.leaveLab) window.leaveLab(); $('#select').classList.add('hidden'); P.classList.remove('hidden'); view = S.run ? 'run' : (view === 'rank' || view === 'regres') ? view : 'home'; render(); if (!tutSeen() && view === 'home') setTimeout(() => { if (!tutSeen() && view === 'home' && !P.classList.contains('hidden') && !tut.on) openTut(0); }, 200); } // 랭킹·등록 결과에서 대결하고 돌아오면 그 화면으로. 처음 입장이면 튜토리얼
   const ent = document.createElement('button'); ent.id = 'labEnter'; ent.type = 'button'; ent.innerHTML = '<span class="ic">🧬</span><span class="lb">진화 연구소</span>';
   $('#select').appendChild(ent); ent.onclick = open;
-  window.LAB_UI = { spinning: () => !!spinRaf, open, leave, state: () => S, view: () => view, go, openTut, tutPage: () => tut.on ? tut.page : -1, tutPages: () => TUT_PAGES, tutMeasure };
+  window.LAB_UI = { spinning: () => !!spinRaf, animating: () => !!animRaf, previewHomeAnim: k => { stopAnim(); const st = homeCur && homeCur.study && homeCur.study.stats, kk = Math.max(0, Math.min(1, +k || 0)); if (!st) { drawHex($('#hmHex'), null); return null; } drawHex($('#hmHex'), kk >= 1 ? st : scaleStats(st, 1 - Math.pow(1 - kk, 3))); const w = $('#hmWinN'); if (w) w.textContent = Math.round(st.win * kk) + '%'; return { k: kk, win: Math.round(st.win * kk) }; }, showHomeChar: id => { if (!chr(id)) return false; homeCur = { id, study: homeCur && homeCur.id === id ? homeCur.study : null }; homeSeen = true; if (view === 'home' && $('#hmCv')) { const n = document.querySelector('#lab .hmN'); if (n) n.textContent = chr(id).name; startSpin($('#hmCv'), id); } return true; }, open, leave, state: () => S, view: () => view, go, openTut, tutPage: () => tut.on ? tut.page : -1, tutPages: () => TUT_PAGES, tutMeasure };
   function tutMeasure() {
     const p = TUT_PAGES[tut.page], hole = TBOX.querySelector('.labTutHole'), el = hiEl(), sc = stageScale();
     const box = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cssH: e.offsetHeight, cssW: e.offsetWidth }; };
