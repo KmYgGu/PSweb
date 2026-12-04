@@ -5,6 +5,7 @@
   const $ = s => document.querySelector(s), G = AIMODE.GENE, IT = G.ITEMS, LS_SAVES = 'psLabGenes', LS_RUN = 'psLabRun';
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const save = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+  const sgn = v => (v > 0 ? '+' : '') + v; // 기본 AI 대비 점수 표시
   const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const chr = id => CHARACTERS.find(c => c.id === id);
   const css = document.createElement('style'); css.textContent = `
@@ -88,7 +89,7 @@
   const P = document.createElement('div'); P.id = 'lab'; P.className = 'hidden'; $('#stage').appendChild(P);
 
   // ---------- 상태 ----------
-  const GENS = [10, 50, 100, 300, 1000], LS_SPD = 'psLabSpd';
+  const GENS = [10, 50, 100, 300, 1000], LS_SPD = 'psLabSpd2'; // t370u: 세대당 판 수가 늘어 예전 속도 기록(psLabSpd)은 쓰지 않음
   let view = 'home', S = { char: null, p: G.defaults(), base: G.defaults(), gens: 100, opp: null, map: 'arena', name: '', author: load('psLabAuthor', ''), nick: load('psLabNick', ''), run: null, result: null, detail: null, srcId: null, msg: '' };
   let POOL = undefined, wMode = '', mainCtl = null, resumeOnShow = false, running = false, wantResult = false, lastUpd = 0, lastGraph = 0, lastSave = 0;
   const saves = () => load(LS_SAVES, []);
@@ -141,7 +142,7 @@
     const ws = await ensurePool();
     const on = e => {
       const now = elapsed();
-      if (e.type === 'prog') { R.prog = { done: e.done, n: e.n }; if (now - lastUpd > 120) { lastUpd = now; upd(); } }
+      if (e.type === 'prog') { R.prog = { done: e.done, n: e.n, val: !!e.val }; if (now - lastUpd > 120) { lastUpd = now; upd(); } }
       else if (e.type === 'gen') {
         R.state = e.state; R.prog = { done: 0, n: LAB.POP }; const dt = (now - R.lastT) / 1000; R.lastT = now; R.ema = R.ema ? R.ema * 0.85 + dt * 0.15 : dt;
         if (now - lastSave > 2000) { lastSave = now; save(LS_RUN, { state: R.state, until: R.until, name: R.name, src: R.src }); save(LS_SPD, +R.ema.toFixed(3)); }
@@ -153,15 +154,16 @@
     };
     LAB.run(R.state, R.until, on, ctl, ws && ws.length ? mkEvaluator(ws) : undefined).catch(err => on({ type: 'fail', error: String((err && err.message) || err) }));
   }
-  function pauseJob(thenResult) {
+  function pauseJob(thenResult) { // thenResult = '그만두고 결과 보기': 진행 중 세대는 버리고 최종 검증을 한 뒤 결과로
+    if (thenResult && !running) { const R = S.run; if (!R) return; R.until = R.state.gen; startJob(); return; } // 멈춰 있던 연구: 세대는 더 안 돌리고 검증만 (이미 검증했으면 바로 결과)
     if (thenResult) wantResult = true;
-    if (!running) { if (thenResult) { wantResult = false; finish(); } return; }
-    if (mainCtl) mainCtl.pause = true;
+    if (!running) return;
+    if (mainCtl) { if (thenResult) mainCtl.stop = true; mainCtl.pause = true; }
   }
   function finish() { // 마지막 완료 세대의 1위 유전자로 결과 (누적 세대·개체군·그래프 요약 포함)
     if (tut.on) return;
     const R = S.run; if (!R.state.stats || R.state.stats.gen !== R.state.gen) { try { R.state = { ...R.state, stats: LAB.measure(R.state) }; } catch (e) { console.warn('[lab] 통계 계산 실패', e); } } // 통계(승률·육각형): 최종 1위를 8판 관찰 (진화 계산과 별개, 결과 영향 없음)
-    const st = R.state; S.srcId = R.src || null; S.result = { gene: LAB.makeGene(st.char, st.top.p), gens: st.gen, state: st, fit: st.top.fit };
+    const st = R.state; S.srcId = R.src || null; S.result = { gene: LAB.makeGene(st.char, st.top.p), gens: st.gen, state: st, fit: st.top.fit, val: st.top.val || 0 };
     S.name = S.name || `${chr(st.char).name} ${st.gen}세대`; save(LS_RUN, null); S.run = null; go('result');
   }
   document.addEventListener('visibilitychange', () => {
@@ -180,19 +182,20 @@
   const oppSel = () => `<div><div class="muted" style="margin-bottom:4px">상대 (기본 AI로 움직여요)</div><select id="lbOpp">${CHARACTERS.map(c => `<option value="${c.id}"${c.id === (S.opp || S.char || (S.detail && S.detail.gene.char)) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>`;
   const mapSel = () => `<div><div class="muted" style="margin-bottom:4px">시험 맵</div><select id="lbMap">${LAB.MAPS.map(id => `<option value="${id}"${id === (S.map || 'arena') ? ' selected' : ''}>${esc(LAB.mapName(id))}</option>`).join('')}</select></div>`;
   const bindMap = () => { const e = $('#lbOpp'); if (e) e.onchange = ev => { S.opp = ev.target.value; }; const m = $('#lbMap'); if (m) m.onchange = ev => { S.map = ev.target.value; }; };
-  const mapsNote = (st) => { const mv = st && st.mapVer, multi = (mv || 0) >= (LAB.MAP_VER || 1); if (!multi) return '<div class="muted">평가 맵: 기본 아레나 (옛 연구)</div>'; const env = st ? LAB.envOf(st.char, st.seed, st.gen, st.mapVer) : null, n = env ? env.maps.map(LAB.mapName) : []; return `<div class="muted">평가 맵: 여러 스테이지 순환${n.length ? ` · 지금 ${esc(n[0])} · ${esc(n[1])}` : ''}</div>`; };
+  const mapsNote = (st) => { const mv = st && st.mapVer, multi = (mv || 0) >= (LAB.MAP_VER || 1); if (!multi) return '<div class="muted">평가 맵: 기본 아레나 (옛 연구)</div>'; const env = st ? LAB.envOf(st.char, st.seed, st.gen, st.mapVer, st.ev) : null, n = env ? [...new Set((env.sets || [env]).flatMap(x => x.maps))].map(LAB.mapName) : []; return `<div class="muted">평가 맵: 여러 스테이지 순환${n.length ? ` · 지금 ${n.map(esc).join(' · ')}` : ''}</div>`; };
 
-  function graph(cv, hist, total) { // hist 는 LAB.histView(state) (최대 257점으로 합쳐진 기록), total = 누적 세대 수
+  function graph(cv, hist, total, h0, rel) { // hist 는 LAB.histView(state) (최대 257점으로 합쳐진 기록), total = 누적 세대 수, h0 = 그래프가 시작한 세대(옛 연구를 새 방식으로 이어 한 곳), rel = 기본 AI 대비 점수(ev 2)
     hist = hist || [];
     const x = cv.getContext('2d'), w = cv.width, h = cv.height; x.clearRect(0, 0, w, h); x.fillStyle = '#12141f'; x.fillRect(0, 0, w, h);
     const L = 34, T = 10, R = w - 8, B = h - 20; x.strokeStyle = '#2a2f44'; x.fillStyle = '#8a90a8'; x.font = '11px sans-serif'; x.lineWidth = 1;
     let lo = -100, hi = 150; if (hist.length) { lo = Math.min(...hist.map(q => Math.min(q.avg, q.best))); hi = Math.max(...hist.map(q => Math.max(q.avg, q.best))); const m = Math.max(10, (hi - lo) * 0.15); lo -= m; hi += m; }
     const X = i => L + (hist.length > 1 ? i / (hist.length - 1) : 0.5) * (R - L), Y = v => B - (v - lo) / (hi - lo) * (B - T);
     for (let k = 0; k <= 2; k++) { const v = lo + (hi - lo) * k / 2, y = Y(v); x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.stroke(); x.fillText(Math.round(v), 2, y + 4); }
-    x.fillText(total ? total + '세대' : '세대', R - (total ? 44 : 26), h - 4); if (!hist.length) { x.fillText('첫 세대가 끝나면 그래프가 그려져요', L + 10, h / 2); return; }
+    x.fillText(total ? (h0 ? h0 + '~' : '') + total + '세대' : '세대', R - (total ? (h0 ? 70 : 44) : 26), h - 4); if (!hist.length) { x.fillText('첫 세대가 끝나면 그래프가 그려져요', L + 10, h / 2); return; }
     const line = (key, col) => { x.strokeStyle = col; x.lineWidth = hist.length > 80 ? 1.5 : 2; x.beginPath(); hist.forEach((q, i) => { const px = X(i), py = Y(q[key]); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); if (hist.length <= 40) { x.fillStyle = col; hist.forEach((q, i) => { x.beginPath(); x.arc(X(i), Y(q[key]), 3, 0, 7); x.fill(); }); } };
+    if (rel && lo < 0 && hi > 0) { const y = Y(0); x.strokeStyle = '#7a8099'; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.stroke(); x.setLineDash([]); x.fillStyle = '#9aa0b8'; x.fillText('기본 AI', R - 40, y - 3); }
     line('avg', '#6fb6ff'); line('best', '#ffd24a');
-    x.font = '11px sans-serif'; x.fillStyle = '#ffd24a'; x.fillText('● 최고', L + 4, T + 8); x.fillStyle = '#6fb6ff'; x.fillText('● 평균', L + 50, T + 8);
+    x.font = '11px sans-serif'; x.fillStyle = '#ffd24a'; x.fillText(rel ? '● 1위(누적)' : '● 최고', L + 4, T + 8); x.fillStyle = '#6fb6ff'; x.fillText(rel ? '● 세대 평균' : '● 평균', L + (rel ? 74 : 50), T + 8);
   }
   const est = n => { const s = spd(); return s ? `예상 ${fmtT(n * s)} (이 기기에서 지난번에 잰 속도 기준)` : '처음 돌려 보면 이 기기의 예상 시간을 알려 드려요'; };
   const gensUI = (cur, more) => `<div><div class="muted" style="margin-bottom:4px">${more ? '이어서 진화할 세대 수' : '진화 세대 수 (한 번에 최대 1000)'}</div><div class="row" id="lbGens">${GENS.map(n => `<button class="lb${n === cur ? ' go' : ''}" data-g="${n}" style="flex:1 1 0;min-width:0;padding:0">${n}</button>`).join('')}</div><div class="muted" id="lbEst" style="margin-top:4px">${est(cur)}</div></div>`;
@@ -372,18 +375,18 @@
     } else if (view === 'run') {
       const R = S.run; if (!R) return go('home'); const c = chr(R.state.char), N = R.until, g = R.state.gen;
       P.innerHTML = hd(`${esc(c.name)} · 진화 중`) + `<div class="bd"><div class="row" style="justify-content:space-between"><b style="font-size:16px;color:#e2ccff" id="lbGenTx"></b><span class="muted" id="lbState"></span></div><div class="pbar"><i id="lbBar"></i></div><div class="muted" id="lbSub"></div><div id="lbEta" style="font-size:13px;color:#ffe08a;min-height:18px"></div>
-        <canvas id="lbCv" width="320" height="170"></canvas><div id="lbMaps"></div><div class="muted">점수 = (내 체력% − 상대 체력%)×100, 이기면 +50. 한 세대 = 8개체 × 2판(최대 10초, 크게 기울면 일찍 끝). 상대·전투 시드·평가 맵은 2세대마다 바뀌어요.</div><div class="muted" id="lbMode"></div><div class="msg">${esc(m)}</div></div>
+        <canvas id="lbCv" width="320" height="170"></canvas><div id="lbMaps"></div><div class="muted">판 점수 = (내 체력% − 상대 체력%)×100, 이기면 +50. 그래프·순위는 같은 판에서 <b>기본 AI 배분</b>이 받은 점수를 뺀 값(0 = 기본 AI와 같음). 한 세대 = 8개체 × ${LAB.SETS * 2}판(최대 10초, 크게 기울면 일찍 끝), 상대·맵은 세대마다 바뀌고 살아남은 배분은 점수가 쌓여요. 끝나면 상위 후보를 새 상대·맵 ${LAB.VSETS * 2}판으로 다시 재서 1위를 정해요.</div><div class="muted" id="lbMode"></div><div class="msg">${esc(m)}</div></div>
         <div class="ft"><button class="lb" id="lbPause"></button><button class="lb bad" id="lbStop">그만두고 결과 보기</button></div>`;
       $('#lbBack').onclick = () => { if (running) pauseJob(); go('home'); };
       $('#lbPause').onclick = () => { if (running) pauseJob(); else startJob(); };
       $('#lbStop').onclick = () => pauseJob(true); upd();
     } else if (view === 'result') {
       const r = S.result, c = chr(r.gene.char);
-      P.innerHTML = hd(`${esc(c.name)} · 연구 결과`) + `<div class="bd"><div class="card2"><b style="color:#ffe27a">${r.gens}세대 · 최종 1위 유전자</b>${r.fit != null ? `<span class="muted"> (점수 ${r.fit})</span>` : ''}<div class="muted" style="margin-top:2px">내가 나눈 배분에서 달라진 점이 오른쪽에 표시돼요.</div></div>
+      P.innerHTML = hd(`${esc(c.name)} · 연구 결과`) + `<div class="bd"><div class="card2"><b style="color:#ffe27a">${r.gens}세대 · 최종 1위 유전자</b>${r.fit != null ? `<span class="muted"> (${r.val ? `새 상대·맵 ${r.val}판 검증: 기본 AI 대비 ${sgn(r.fit)}` : `점수 ${r.fit}`})</span>` : ''}<div class="muted" style="margin-top:2px">내가 나눈 배분에서 달라진 점이 오른쪽에 표시돼요.</div></div>
         ${bars(r.gene.p, S.base)}<canvas id="lbCv" width="320" height="130"></canvas>${mapsNote(r.state)}${contCard(r.gens)}
         <div><div class="muted" style="margin-bottom:4px">이름</div><input type="text" id="lbName" maxlength="20" value="${esc(S.name)}"></div><div><div class="muted" style="margin-bottom:4px">만든 사람</div><input type="text" id="lbAuthor" maxlength="12" value="${esc(S.author)}" placeholder="내 이름"></div>${oppSel()}${mapSel()}<div class="msg">${esc(m)}</div></div>
         <div class="ft" style="flex-wrap:wrap">${S.srcId && saves().some(s => s.id === S.srcId) ? `<button class="lb ok" id="lbOver" style="flex-basis:30%">덮어쓰기</button><button class="lb ok" id="lbSave" style="flex-basis:30%">새로 저장</button><button class="lb go" id="lbPlay" style="flex-basis:30%">한 판</button>` : `<button class="lb ok" id="lbSave" style="flex-basis:40%">저장</button><button class="lb go" id="lbPlay" style="flex-basis:50%">이 캐릭터로 한 판</button>`}<button class="lb" id="lbRe" style="flex-basis:40%">배분 다시</button><button class="lb" id="lbHome" style="flex-basis:20%">홈</button><button class="lb" id="lbOnline" style="flex-basis:100%">🌐 온라인에 등록 (왕위 쟁탈전)</button></div>`;
-      graph($('#lbCv'), LAB.histView(r.state), r.gens); bindGens(); $('#lbCont').onclick = () => contRun(r.state, S.srcId, S.name); $('#lbBack').onclick = () => go('home'); $('#lbHome').onclick = () => go('home');
+      graph($('#lbCv'), LAB.histView(r.state), r.gens, r.state.h0, (r.state.ev || 1) >= 2); bindGens(); $('#lbCont').onclick = () => contRun(r.state, S.srcId, S.name); $('#lbBack').onclick = () => go('home'); $('#lbHome').onclick = () => go('home');
       $('#lbName').oninput = e => { S.name = e.target.value; }; $('#lbAuthor').oninput = e => { S.author = e.target.value; }; bindMap();
       const doSave = over => { const list = saves(), ent = { id: Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), name: (S.name || '이름 없는 연구').slice(0, 20), author: (S.author || '').slice(0, 12), gene: r.gene, gens: r.gens, fit: r.fit, state: r.state, created: new Date().toISOString().slice(0, 10) };
         let out; if (over) { const k = list.findIndex(s => s.id === S.srcId); if (k >= 0) { ent.id = S.srcId; list[k] = ent; out = list; } } if (!out) { list.unshift(ent); S.srcId = ent.id; out = list.slice(0, 40); }
@@ -457,10 +460,11 @@
     if (view !== 'run' || !S.run) return; const R = S.run, N = R.until, g = R.state.gen, d = R.prog ? R.prog.done : 0, n = R.prog ? R.prog.n : LAB.POP;
     const e = id => $(id); if (!e('#lbGenTx')) return;
     e('#lbGenTx').textContent = `${Math.min(g + (running ? 1 : 0), N)} / ${N}세대`; e('#lbState').textContent = running ? '진화 중…' : R.status === 'paused' ? '⏸ 일시정지' : '';
-    e('#lbBar').style.width = Math.min(100, (g + d / n) / N * 100) + '%'; e('#lbSub').textContent = `${g}세대 완료${running ? ` · 지금 ${d}/${n}개체` : ''}${R.state.top && R.state.top.fit != null ? ` · 최고 ${R.state.top.fit}` : ''}`;
+    e('#lbBar').style.width = Math.min(100, (g + d / n) / N * 100) + '%'; const vl = running && R.prog && R.prog.val, tf = R.state.top && R.state.top.fit; e('#lbSub').textContent = vl ? `${g}세대 완료 · 최종 검증 중 ${d}/${n}후보 (새 상대·맵 ${LAB.VSETS * 2}판)` : `${g}세대 완료${running ? ` · 지금 ${d}/${n}배분` : ''}${tf != null ? ` · 1위 기본 AI 대비 ${sgn(tf)}` : ''}`;
+    if (vl) e('#lbBar').style.width = '100%';
     const sp = R.ema || spd(), left = N - g; e('#lbEta').textContent = running ? (R.ema && g > (R.started || 0) ? `남은 시간 ${fmtT(sp * left)} · 세대당 ${sp.toFixed(2)}초` : '속도를 재는 중…') : (sp ? `남은 시간 ${fmtT(sp * left)} (일시정지 중)` : '');
     e('#lbPause').textContent = running ? '⏸ 일시정지' : '▶ 이어서'; e('#lbMode').textContent = wMode ? '계산: ' + wMode + ' · 화면을 나가면 마지막 완료 세대를 저장하고 멈춰요' : ''; if (e('#lbMaps')) e('#lbMaps').innerHTML = mapsNote(R.state);
-    const now = elapsed(); if (!running || now - lastGraph > 1000) { lastGraph = now; graph(e('#lbCv'), LAB.histView(R.state), g); }
+    const now = elapsed(); if (!running || now - lastGraph > 1000) { lastGraph = now; graph(e('#lbCv'), LAB.histView(R.state), g, R.state.h0, (R.state.ev || 1) >= 2); }
   }
   // 내 유전자로 한 판 (기본 아레나, 양쪽 AI 모드, 상대는 기본 AI)
   function playGene(gene, oppId, stage) {
@@ -483,7 +487,7 @@
     { h: '포인트 항목', view: 'alloc', hi: '.it[data-k="evade"]', body: '각 항목이 무엇을 바꾸는지는 이름 아래에 있어요. <b>+</b>와 <b>−</b>로 나눠 보세요.' },
     { h: '세대 수', view: 'alloc', hi: '#lbGens', body: '여러 배분을 만들어 싸워 보고, 잘한 것만 남겨 조금씩 바꿔 다음 세대를 만들어요. 한 번 반복하는 단위가 <b>세대</b>예요. 10부터 1000까지 고를 수 있어요. 처음엔 적은 수부터 시험해 보세요.' },
     { h: '진화 시작', view: 'alloc', hi: '#lbEvo', body: '준비되면 <b>진화 시작</b>을 누르세요. 시간이 걸릴 수 있어요.' },
-    { h: '점수 그래프', view: 'home', hi: null, img: 'lab_run_graph', body: '진행 화면의 그래프예요. 들쭉날쭉해 보여도 걱정하지 마세요. 그때그때 상대와 맵이 달라서, 잘하던 배분도 가끔 점수가 내려갈 수 있어요. 길게 보면 조금씩 좋아지는 편이 보통이에요.' },
+    { h: '점수 그래프', view: 'home', hi: null, img: 'lab_run_graph', body: '진행 화면의 그래프예요. 점수는 같은 판에서 <b>기본 AI</b>보다 얼마나 잘했는지예요(점선 0 = 기본 AI와 같음). 노란 선은 여러 세대 동안 쌓인 1위의 점수, 파란 선은 그 세대 평균이에요. 끝나면 상위 후보를 처음 보는 상대·맵에서 다시 재서 진짜 1위를 골라요.' },
     { h: '평가 맵', view: 'home', hi: null, img: 'lab_run_maps', body: '평가할 때는 아레나만이 아니라, 일반 1대1 맵을 돌아가며 씁니다. 물이나 열차 같은 기믹이 있는 맵에서도 잘하도록 하기 위해서예요.' },
     { h: '저장하기', view: 'home', hi: null, img: 'lab_result_save', body: '결과가 마음에 들면 이 기기에 <b>저장</b>해 두세요. 진화 중에 화면을 나가도, 마지막에 끝난 세대까지는 보관돼요.' },
     { h: '이어서 진화하기', view: 'home', hi: null, img: 'lab_result_cont', body: '저장한 연구는 나중에 <b>이어서 진화</b>시킬 수 있어요. 개체군과 누적 세대, 그래프가 그대로 이어져요.' },

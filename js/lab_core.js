@@ -6,18 +6,20 @@
  *  교차·변이는 '포인트 옮기기'라 총합 40·0~12가 항상 유지됨. 모든 난수는 시드(전투 시드·세대 번호)에서만 나옴 → 같은 시드 = 같은 결과.
  *  t358u 속도: ① 승부가 크게 기울면 일찍 끝냄(진화 평가에서만) ② 상대·전투 시드는 2세대마다 바뀌고, 같은 환경에서 같은 유전자는 다시 돌리지 않음(메모, 결과에 영향 없음)
  *  ③ 개체 평가를 여러 워커에 나눠 줘도(evaluator) 개체마다 독립 계산이라 결과는 같음 ④ 세대 수 제한 없음, 그래프는 256점으로 합쳐 저장(hist·hstep) — 이어하기는 pop·seed·gen 그대로.
+ *  t370u 평가 개편(ev 2): 세대마다 새 평가 세트 3개(6판) · 점수 = 같은 판 기본 AI 배분 대비 · 살아남은 배분은 점수 누적(acc) · 끝나면 상위 후보를 진화에 안 쓴 16판으로 최종 검증해 1위를 정함.
  * ========================================================= */
 (() => {
   const G = window.AIMODE && AIMODE.GENE; if (!G) return;
   // 캐릭터 버전: 리메이크·기술 추가로 캐릭터가 달라지면 그 캐릭터 값을 올림 (없으면 1). 유전자는 만들 때의 버전을 저장 → 낮으면 '구버전' 표시 후 현재 버전에 맞춰 적용
   const CHAR_VER = {};
   const charVer = id => CHAR_VER[id] || 1;
-  const POP = 8, ELITE = 2, MATCHES = 2, MAXSEC = 20, EVALSEC = 10, HMAX = 256, STEP = 1 / 120, MUT = 0.3, FOES = ['swordsman', 'archer', 'tank', 'mage', 'assassin', 'lancer'];
+  const POP = 8, ELITE = 2, MATCHES = 2, MAXSEC = 20, EVALSEC = 10, HMAX = 256, STEP = 1 / 120, MUT = 0.3, SETS = 3, VSETS = 8, NCAND = 3, PRIOR = 1, EV = 2, FOES = ['swordsman', 'archer', 'tank', 'mage', 'assassin', 'lancer'];
   const CH = id => CHARACTERS.find(c => c.id === id);
   const mkRng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   const mix = (a, b) => (Math.imul((a ^ (b + 0x9E3779B9)) >>> 0, 0x85EBCA6B) ^ (b >>> 7)) >>> 0;
   const tick = () => new Promise(r => setTimeout(r, 0));
   const ids = G.ITEMS.map(it => it.id), sumP = p => ids.reduce((s, k) => s + p[k], 0);
+  const pkey = p => ids.map(k => p[k]).join(',');
 
   // ---- 유전자 객체 ----
   const makeGene = (char, p) => ({ v: 1, char, charVer: charVer(char), p: G.normalize(p) });
@@ -101,15 +103,27 @@
   const mapOf = (seed, e, match) => mapId(MAPS[(mix(seed, e * 17 + match * 101 + 3)) % MAPS.length]);
   const mapName = id => { const s = STAGE_DEFS[mapId(id)]; return (s && (s.short || s.name)) || '기본 아레나'; };
   // 평가 환경: 2세대마다 바뀜(상대·전투 시드·맵 세트). 같은 세대의 개체는 같은 맵 두 판. 같은 환경에서 같은 유전자 = 같은 적합도 → 메모해도 결과 불변
-  const envOf = (char, seed, gen, mapVer) => {
-    const e = gen >> 1, use = (mapVer || 0) >= MAP_VER;
-    return { e, foe: foeOf(char, e), seed: mix(seed, e * 31 + 1), maps: use ? [mapOf(seed, e, 0), mapOf(seed, e, 1)] : ['arena', 'arena'], mapVer: use ? MAP_VER : 0 };
+  // 평가 세트 하나 = 상대·전투 시드·맵 두 개 (i 번째 세트). 옛 envOf(세대>>1 = i)와 같은 값
+  const setOf = (char, seed, i, mapVer) => { const use = (mapVer || 0) >= MAP_VER; return { foe: foeOf(char, i), seed: mix(seed, i * 31 + 1), maps: use ? [mapOf(seed, i, 0), mapOf(seed, i, 1)] : ['arena', 'arena'] }; };
+  // ev 1(옛 방식, 통계 measure 가 씀): 2세대마다 세트 하나. ev 2(t370u): 세대마다 새 세트 SETS 개 — 개체 하나를 SETS×2판으로 재서 운의 영향을 줄임
+  const envOf = (char, seed, gen, mapVer, ev) => {
+    const mv = (mapVer || 0) >= MAP_VER ? MAP_VER : 0;
+    if ((ev || 1) < 2) { const e = gen >> 1; return { e, ...setOf(char, seed, e, mapVer), mapVer: mv }; }
+    const sets = []; for (let k = 0; k < SETS; k++) sets.push(setOf(char, seed, gen * SETS + k, mapVer));
+    return { e: gen, ...sets[0], sets, mapVer: mv };
   };
-  // 개체 하나의 적합도: 1판 = 같은 캐릭터 기본 AI(내가 팀 0), 2판 = 고정 상대(내가 팀 1). 순수 함수 (워커 어디서 돌려도 같음)
-  function evalEnv(char, p, env, early) {
-    const g = { p }, ea = early === undefined ? EARLY : early, s = env.seed, m = env.maps || ['arena', 'arena'];
+  // 최종 검증 세트: 진화 중에는 한 번도 안 쓰는 시드 (VSETS 개 = VSETS×2판)
+  const valEnv = (char, seed, mapVer) => { const vs = mix(seed, 0x7A11D), sets = []; for (let k = 0; k < VSETS; k++) sets.push(setOf(char, vs, k, mapVer)); return { e: -1, ...sets[0], sets, mapVer: (mapVer || 0) >= MAP_VER ? MAP_VER : 0 }; };
+  // 세트 하나의 점수: 1판 = 같은 캐릭터 기본 AI(내가 팀 0), 2판 = 고정 상대(내가 팀 1). 순수 함수 (워커 어디서 돌려도 같음)
+  function evalSet(char, p, env, ea) {
+    const g = { p }, s = env.seed, m = env.maps || ['arena', 'arena'];
     const r1 = runMatch(char, g, char, null, s, EVALSEC, ea, m[0]), r2 = runMatch(env.foe, null, char, g, s + 1, EVALSEC, ea, m[1]);
     return (score(r1.a, r1.b, r1.win === 0) + score(r2.b, r2.a, r2.win === 1)) / MATCHES;
+  }
+  // 개체 하나의 점수 = 세트들의 평균 (env.sets 가 없으면 옛 방식 세트 하나)
+  function evalEnv(char, p, env, early) {
+    const ea = early === undefined ? EARLY : early; if (!env.sets) return evalSet(char, p, env, ea);
+    let t = 0; for (const st of env.sets) t += evalSet(char, p, st, ea); return t / env.sets.length;
   }
   // ---- 연구 통계 (t368u): 최종 세대 1위 개체를 평가 규칙(EVALSEC·EARLY) 그대로 4개 환경 × 2판 = 8판 돌려 관찰. 진화 계산과 따로 도는 순수 함수(결과·시드 영향 없음) ----
   //  승률 = 8판 중 이긴 판(승자 팀이 나, 시간 초과·일찍 끝남이면 체력 비율이 높은 쪽) / 8.
@@ -161,14 +175,20 @@
   // ---- 진화 상태 (JSON 으로 저장·재개 가능) ----
   // 상태: { v, char, charVer, seed, gen(누적 세대), pop[8], hist[{best,avg}](최대 256점), hstep, hp, top{p,fit}, mapVer(평가 맵 방식, 없으면 0=아레나만) }
   // RNG 상태는 따로 저장하지 않음: 세대 g 의 난수는 항상 mkRng(mix(seed, g+7)) 에서 새로 만들어지므로 seed+gen 만 있으면 이어 해도 한 번에 돌린 것과 같음
+  // 상태(ev 2, t370u): + ev, p0(처음 배분), acc{유전자 키: [기본 AI 대비 점수 합, 평가 횟수]}(지금 개체군 것만), h0(그래프가 시작한 세대), val(최종 검증 결과)
   function start(char, p0, seed) {
     const base = G.normalize(p0), rng = mkRng(mix(seed, 0xABCD)), pop = [Object.assign({}, base)];
     for (let i = 1; i < POP; i++) { const q = Object.assign({}, base); for (let k = 0, n = 1 + (i % 3); k < n; k++) movePoint(q, rng); pop.push(q); }
-    return { v: 1, char, charVer: charVer(char), seed: seed >>> 0, gen: 0, pop, hist: [], hstep: 1, hp: null, top: { p: base, fit: null }, mapVer: MAP_VER };
+    return { v: 1, ev: EV, char, charVer: charVer(char), seed: seed >>> 0, gen: 0, pop, p0: Object.assign({}, base), acc: {}, hist: [], hstep: 1, hp: null, h0: 0, top: { p: base, fit: null }, val: null, mapVer: MAP_VER };
   }
+  // 옛 평가 방식(ev 1) 연구를 이어 할 때: 개체군·세대는 그대로, 점수 기준이 바뀌므로 그래프는 지금 세대부터 새로 (h0)
+  const evUp = s => (s.ev || 1) >= EV ? s : { ...s, ev: EV, acc: {}, p0: s.p0 || Object.assign({}, s.top && s.top.p || s.pop[0]), hist: [], hstep: 1, hp: null, h0: s.gen, top: { p: s.top.p, fit: null }, val: null };
   // 저장된 연구를 이어하기 전: 개체군을 현재 캐릭터 버전에 맞춤 (새 항목 기본값, 총합 40)
   function upgradeState(st) {
-    const s = JSON.parse(JSON.stringify(st)); s.pop = s.pop.map(p => G.normalize(p)); s.top = { p: G.normalize(s.top.p), fit: s.top.fit }; s.charVer = charVer(s.char); s.hstep = s.hstep || 1; s.hp = s.hp || null; s.mapVer = s.mapVer || 0; return s; // mapVer 없는 옛 저장은 0(아레나만) 유지 → 진행 중 이어하기 결과가 안 깨짐
+    const s = JSON.parse(JSON.stringify(st)); s.pop = s.pop.map(p => G.normalize(p)); s.top = { p: G.normalize(s.top.p), fit: s.top.fit, val: s.top.val }; s.charVer = charVer(s.char); s.hstep = s.hstep || 1; s.hp = s.hp || null; s.mapVer = s.mapVer || 0; // mapVer 없는 옛 저장은 0(아레나만) 유지
+    if (s.p0) s.p0 = G.normalize(s.p0);
+    if ((s.ev || 1) >= EV) { const acc = {}; for (const p of s.pop) { const k = pkey(p), a = s.acc && s.acc[k]; if (a) acc[k] = a; } s.acc = acc; } // 캐릭터 버전이 바뀌어 유전자가 보정되면 그 점수 기록은 버림
+    return evUp(s);
   }
   // 그래프 기록: 한 세대씩 쌓다가 256점을 넘으면 둘씩 합쳐(최고 = 큰 값, 평균 = 평균) 점 하나가 담는 세대 수를 두 배로. 저장 용량 고정
   function pushHist(s, best, avg) {
@@ -180,10 +200,12 @@
   }
   // 화면용: 합치는 중인 마지막 점까지 포함
   const histView = s => { const h = s.hist.slice(); if (s.hp && s.hp.n) h.push({ best: Math.round(s.hp.b * 10) / 10, avg: Math.round(s.hp.a / s.hp.n * 10) / 10 }); return h; };
-  const pkey = p => ids.map(k => p[k]).join(',');
-  // 평가 결과(fit[8])로 한 세대 진행: 순위 → 엘리트 2 + 교차·변이. 순수 함수
-  function advance(state, fit) {
-    const g = state.gen, order = fit.map((f, i) => i).sort((x, y) => fit[y] - fit[x] || x - y), best = fit[order[0]], avg = fit.reduce((s, f) => s + f, 0) / fit.length;
+  // 누적 적합도 = 기본 AI 대비 점수 합 ÷ (평가 횟수 + PRIOR): 한 번만 잰 새 개체는 0(기본 AI 수준) 쪽으로 당겨서, 운 좋은 한 번으로 오래 살아남은 엘리트를 앞지르지 못하게 함
+  const accFit = a => a ? a[0] / (a[1] + PRIOR) : 0;
+  // 평가 결과(fit[8])로 한 세대 진행: 순위 → 엘리트 2 + 교차·변이. 순수 함수. avg = 이번 세대 개체들의 기본 AI 대비 평균(그래프용)
+  function advance(state, fit, avg) {
+    const g = state.gen, order = fit.map((f, i) => i).sort((x, y) => fit[y] - fit[x] || x - y), best = fit[order[0]];
+    if (avg === undefined) avg = fit.reduce((s, f) => s + f, 0) / fit.length;
     const rng = mkRng(mix(state.seed, g + 7)), next = [];
     for (let i = 0; i < ELITE; i++) next.push(Object.assign({}, state.pop[order[i]]));
     while (next.length < state.pop.length) {
@@ -192,7 +214,9 @@
       for (let tr = 0; tr < 4 && next.some(q => pkey(q) === pkey(c)); tr++) movePoint(c, rng); // 이미 있는 개체와 같으면 포인트를 더 옮겨 다양성 유지 (같은 개체를 또 돌리는 낭비도 없음)
       next.push(c);
     }
-    return { ...state, gen: g + 1, pop: next, ...pushHist(state, best, avg), top: { p: Object.assign({}, state.pop[order[0]]), fit: Math.round(best * 10) / 10 } };
+    const acc = {}; if (state.acc) for (const q of next) { const k = pkey(q); if (state.acc[k]) acc[k] = state.acc[k]; } // 살아남은 유전자는 점수 기록을 이어 감
+    const ta = state.acc && state.acc[pkey(state.pop[order[0]])];
+    return { ...state, gen: g + 1, pop: next, acc, ...pushHist(state, best, avg), top: { p: Object.assign({}, state.pop[order[0]]), fit: Math.round(best * 10) / 10, n: ta ? ta[1] : undefined } };
   }
   // 한 스레드에서 차례로 평가 (워커가 없을 때). 40ms 일하면 화면에 양보. 일시정지면 null
   async function seqEval(char, ps, g, env, ctl, onDone) {
@@ -204,28 +228,49 @@
     }
     return out;
   }
+  const bad = (res, n) => !res || res.length < n || res.some(v => typeof v !== 'number');
   // until 세대(누적)까지 돌림. emit(이벤트) 로 진행 알림, ctl.pause 가 켜지면 멈춤(그 세대는 처음부터 다시 — 상태는 마지막 완료 세대 그대로).
-  // evaluator(char, ps, gen, env, ctl, onDone) → 적합도 배열 | null: 개체를 여러 워커에 나눠 주는 곳. 없으면 이 스레드에서 차례로. 개체마다 독립 계산이라 어디서·어떤 순서로 돌려도 결과는 같음
+  // evaluator(char, ps, gen, env, ctl, onDone) → 점수 배열 | null: 개체를 여러 워커에 나눠 주는 곳. 없으면 이 스레드에서 차례로. 개체마다 독립 계산이라 어디서·어떤 순서로 돌려도 결과는 같음
+  // 세대마다 (t370u): 개체(중복 제외) + 기본 AI 배분을 같은 SETS 세트로 잼 → 개체 점수 − 기본 AI 점수를 acc 에 더함 → 누적 적합도로 선택.
+  // 끝나거나 ctl.stop 이면 최종 검증: 누적 상위 NCAND + 처음 배분(p0)을 진화에 안 쓴 VSETS 세트로 다시 재고, 기본 AI 대비가 가장 높은 것을 1위(top, val)로.
   async function run(state, until, emit, ctl, evaluator) {
-    ctl = ctl || {}; emit = emit || (() => {}); evaluator = evaluator || seqEval;
-    const memo = new Map(); let memoE = -1;
+    ctl = ctl || {}; emit = emit || (() => {}); evaluator = evaluator || seqEval; state = evUp(state);
+    const dp = G.defaults(), dk = pkey(dp);
     while (state.gen < until) {
-      const g = state.gen, n = state.pop.length, env = envOf(state.char, state.seed, g, state.mapVer);
-      if (env.e !== memoE) { memo.clear(); memoE = env.e; }
-      const keys = state.pop.map(pkey), fit = new Array(n), todo = [], seen = new Set();
-      keys.forEach((k, i) => { if (memo.has(k)) fit[i] = memo.get(k); else if (!seen.has(k)) { seen.add(k); todo.push(i); } });
-      let done = n - keys.filter((k, i) => fit[i] === undefined).length; emit({ type: 'prog', gen: g, done, n });
-      if (todo.length) {
-        if (ctl.pause) { emit({ type: 'paused', state }); return state; }
-        const res = await evaluator(state.char, todo.map(i => state.pop[i]), g, env, ctl, c => { done += c; emit({ type: 'prog', gen: g, done: Math.min(done, n), n }); });
-        if (!res || res.length < todo.length || res.some(v => typeof v !== 'number')) { emit({ type: 'paused', state }); return state; }
-        todo.forEach((i, j) => memo.set(keys[i], res[j]));
-      }
-      keys.forEach((k, i) => { fit[i] = memo.get(k); });
-      state = advance(state, fit); emit({ type: 'gen', state, evals: todo.length });
+      const g = state.gen, env = envOf(state.char, state.seed, g, state.mapVer, EV), keys = state.pop.map(pkey);
+      const uniq = [dk], ps = [dp]; keys.forEach((k, i) => { if (!uniq.includes(k)) { uniq.push(k); ps.push(state.pop[i]); } });
+      let done = 0; const n = ps.length; emit({ type: 'prog', gen: g, done, n });
+      const halt = () => { if (ctl.stop) { ctl.pause = false; return 'stop'; } emit({ type: 'paused', state }); return 'pause'; }; // stop = '그만두고 결과 보기': 이번 세대는 버리고 바로 최종 검증
+      if (ctl.pause) { if (halt() === 'stop') break; return state; }
+      const res = await evaluator(state.char, ps, g, env, ctl, c => { done += c; emit({ type: 'prog', gen: g, done: Math.min(done, n), n }); });
+      if (bad(res, n)) { if (halt() === 'stop') break; return state; }
+      const base = res[0], d = {}; uniq.forEach((k, j) => { d[k] = res[j] - base; });
+      const acc = {}; for (const k of keys) if (!acc[k]) { const a = (state.acc && state.acc[k]) || [0, 0]; acc[k] = [a[0] + d[k], a[1] + 1]; }
+      const fit = keys.map(k => accFit(acc[k])), avg = keys.reduce((s, k) => s + d[k], 0) / keys.length;
+      state = advance({ ...state, acc }, fit, avg); emit({ type: 'gen', state, evals: n });
+    }
+    if (state.gen > 0 && !(state.val && state.val.gen === state.gen)) {
+      const r = await validate(state, emit, ctl, evaluator); if (!r) { emit({ type: 'paused', state }); return state; }
+      state = r;
     }
     emit({ type: 'done', state });
     return state;
   }
-  window.LAB = { CHAR_VER, charVer, POP, ELITE, MATCHES, MAXSEC, EVALSEC, HMAX, FOES, MAPS, MAP_VER, mkRng, makeGene, upgrade, upgradeState, runMatch, measure, evalOne, evalEnv, envOf, mapName, start, advance, run, histView, movePoint, crossover, sumP };
+  // 최종 검증 (순수: 같은 상태면 같은 결과). 일시정지면 null
+  async function validate(state, emit, ctl, evaluator) {
+    const dp = G.defaults(), dk = pkey(dp), ranked = state.pop.map(p => ({ p, k: pkey(p), f: accFit(state.acc && state.acc[pkey(p)]) })).sort((a, b) => b.f - a.f);
+    const uniq = [dk], ps = [dp]; const add = p => { const k = pkey(p); if (!uniq.includes(k)) { uniq.push(k); ps.push(p); } };
+    for (const c of ranked) { if (uniq.length > NCAND) break; add(c.p); }
+    if (state.p0) add(state.p0);
+    const n = ps.length; let done = 0; emit({ type: 'prog', gen: state.gen, done, n, val: true });
+    if (ctl.pause) return null;
+    const res = await evaluator(state.char, ps, state.gen, valEnv(state.char, state.seed, state.mapVer), ctl, c => { done += c; emit({ type: 'prog', gen: state.gen, done: Math.min(done, n), n, val: true }); });
+    if (bad(res, n)) return null;
+    const base = res[0], from = state.p0 && pkey(state.p0) === dk ? 0 : 1; let bi = -1; // 기본 배분(0번)은 처음 배분이 기본일 때만 후보 — 진화한 배분이 다 못하면 처음 배분 그대로
+    for (let j = from; j < n; j++) if (bi < 0 || res[j] > res[bi]) bi = j;
+    if (bi < 0) bi = 0; // 개체군이 전부 기본 배분일 때
+    const c = uniq.map((k, j) => ({ k, d: Math.round((res[j] - base) * 10) / 10 }));
+    return { ...state, top: { p: Object.assign({}, ps[bi]), fit: c[bi].d, val: VSETS * MATCHES }, val: { gen: state.gen, n: VSETS * MATCHES, c } };
+  }
+  window.LAB = { CHAR_VER, charVer, POP, ELITE, MATCHES, MAXSEC, EVALSEC, HMAX, SETS, VSETS, EV, FOES, MAPS, MAP_VER, mkRng, makeGene, upgrade, upgradeState, runMatch, measure, evalOne, evalEnv, envOf, valEnv, mapName, start, advance, run, validate, histView, movePoint, crossover, sumP, pkey };
 })();
