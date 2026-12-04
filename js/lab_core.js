@@ -1,6 +1,6 @@
 /* =========================================================
  * 진화 연구소 코어 (t355u) — 화면(DOM) 없음. 메인 스레드 · 웹 워커 · Node(tools/headless.js)에서 같은 코드가 돈다.
- *  유전자 = AI 모드 가중치 포인트 10항목 (js/aimode.js AIMODE.GENE). 총합 40, 항목당 0~12.
+ *  유전자 = AI 모드 가중치 포인트 14항목 (js/aimode.js AIMODE.GENE, t371u 에 10 → 14). 총합 52, 항목당 0~12.
  *  진화: 개체 8 · 엘리트 2 · 개체당 2판(같은 캐릭터 기본 AI 1판 + 고정 상대 1판, 좌우 번갈아) · 평가 판 최대 10초 · 평가 맵은 일반 1v1 스테이지를 2세대마다 순환(mapVer).
  *  점수 = (내 체력% − 상대 체력%) × 100, 이기면 +50. 두 판 평균이 적합도.
  *  교차·변이는 '포인트 옮기기'라 총합 40·0~12가 항상 유지됨. 모든 난수는 시드(전투 시드·세대 번호)에서만 나옴 → 같은 시드 = 같은 결과.
@@ -187,9 +187,15 @@
   function upgradeState(st) {
     const s = JSON.parse(JSON.stringify(st)); s.pop = s.pop.map(p => G.normalize(p)); s.top = { p: G.normalize(s.top.p), fit: s.top.fit, val: s.top.val }; s.charVer = charVer(s.char); s.hstep = s.hstep || 1; s.hp = s.hp || null; s.mapVer = s.mapVer || 0; // mapVer 없는 옛 저장은 0(아레나만) 유지
     if (s.p0) s.p0 = G.normalize(s.p0);
-    if ((s.ev || 1) >= EV) { const acc = {}; for (const p of s.pop) { const k = pkey(p), a = s.acc && s.acc[k]; if (a) acc[k] = a; } s.acc = acc; } // 캐릭터 버전이 바뀌어 유전자가 보정되면 그 점수 기록은 버림
+    if ((s.ev || 1) >= EV) { // 점수 기록: 옛 키(항목이 적던 때)는 지금 키로 옮기고, 유전자가 보정돼 키가 달라지면 버림
+      const old = {}; for (const k in s.acc || {}) old[normKey(k)] = s.acc[k];
+      const acc = {}; for (const p of s.pop) { const k = pkey(p); if (old[k]) acc[k] = old[k]; } s.acc = acc; }
     return evUp(s);
   }
+  // 옛 유전자 키(항목이 뒤에 추가되기 전, 앞쪽 항목만) → 지금 키 (새 항목은 기본값)
+  const normKey = k => { const v = String(k).split(',').map(Number), p = {}; ids.forEach((id, i) => { if (i < v.length) p[id] = v[i]; }); return pkey(G.normalize(p)); };
+  // 항목이 바뀐 뒤(옛 진행 중 연구를 이어 할 때 등) 개체군을 지금 항목에 맞춤
+  const needUp = s => s.pop.some(p => ids.some(k => p[k] == null) || Object.keys(p).length !== ids.length) || (s.top && s.top.p && ids.some(k => s.top.p[k] == null)) || (s.p0 && ids.some(k => s.p0[k] == null));
   // 그래프 기록: 한 세대씩 쌓다가 256점을 넘으면 둘씩 합쳐(최고 = 큰 값, 평균 = 평균) 점 하나가 담는 세대 수를 두 배로. 저장 용량 고정
   function pushHist(s, best, avg) {
     const step = s.hstep || 1, hp = s.hp ? { ...s.hp } : { n: 0, b: -1e9, a: 0 }; hp.n++; hp.b = Math.max(hp.b, best); hp.a += avg;
@@ -234,7 +240,7 @@
   // 세대마다 (t370u): 개체(중복 제외) + 기본 AI 배분을 같은 SETS 세트로 잼 → 개체 점수 − 기본 AI 점수를 acc 에 더함 → 누적 적합도로 선택.
   // 끝나거나 ctl.stop 이면 최종 검증: 누적 상위 NCAND + 처음 배분(p0)을 진화에 안 쓴 VSETS 세트로 다시 재고, 기본 AI 대비가 가장 높은 것을 1위(top, val)로.
   async function run(state, until, emit, ctl, evaluator) {
-    ctl = ctl || {}; emit = emit || (() => {}); evaluator = evaluator || seqEval; state = evUp(state);
+    ctl = ctl || {}; emit = emit || (() => {}); evaluator = evaluator || seqEval; state = needUp(state) ? upgradeState(state) : evUp(state);
     const dp = G.defaults(), dk = pkey(dp);
     while (state.gen < until) {
       const g = state.gen, env = envOf(state.char, state.seed, g, state.mapVer, EV), keys = state.pop.map(pkey);

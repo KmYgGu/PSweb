@@ -3,13 +3,14 @@
 // 대결은 서버가 정한 시드·맵으로 서버가 직접 돌림(클라이언트 결과·시드·맵은 받지 않음). 유전자는 항목·정수·범위·총합을 엄격히 검사(보정하지 않고 거절).
 const crypto = require('crypto');
 module.exports = ({ GH, C, V, SIM, game, readBody, ipHash, limited, err, send, ready, newId, now }) => {
-  const G = game.AIMODE.GENE, L = game.LAB, IDS = G.ITEMS.map(it => it.id);
+  const G = game.AIMODE.GENE, L = game.LAB, IDS = G.ITEMS.map(it => it.id), NEW = G.ITEMS.filter(it => it.v).map(it => it.id), OLD = IDS.filter(k => !NEW.includes(k));
   const FILE = 'lab/ranks.json', DEF = () => ({ v: 1, updated: null, chars: {} });
   const MAPS = L.MAPS.filter(id => game.STAGE_DEFS[id]); // 지난 변경의 평가 맵 16개 (일반 1v1, AI 모드 가능)
   const bad = (m, code = 'bad_gene') => err(400, m, code);
   function checkGene(char, p) {
     if (!game.CHARACTERS.some(c => c.id === char)) throw bad('없는 캐릭터예요', 'bad_char');
     if (!p || typeof p !== 'object' || Array.isArray(p)) throw bad('유전자 형식이 맞지 않아요');
+    if (NEW.every(k => p[k] === undefined) && OLD.every(k => p[k] !== undefined)) p = { ...p, ...Object.fromEntries(G.ITEMS.filter(it => it.v).map(it => [it.id, it.def])) }; // t371u 이전 화면(10항목)에서 보낸 유전자: 새 항목만 기본값으로 채움 (총합 40 + 12 = 52)
     const keys = Object.keys(p); if (keys.length !== IDS.length || !IDS.every(k => keys.includes(k))) throw bad(`유전자 항목은 ${IDS.length}개 (${IDS.join(', ')}) 여야 해요`);
     let s = 0; for (const k of IDS) { const v = p[k]; if (!Number.isInteger(v) || v < G.MIN || v > G.MAX) throw bad(`'${k}' 포인트는 ${G.MIN}~${G.MAX} 정수여야 해요`); s += v; }
     if (s !== G.TOTAL) throw bad(`포인트 총합은 ${G.TOTAL}이어야 해요 (보낸 값 ${s})`);

@@ -80,7 +80,7 @@
   const SKIP = new Set(['soccer', 'basket', 'baseball', 'dodge', 'race', 'bey', 'snake']);
   const MELEE = 80, TAU = Math.PI * 2;
 
-  // ---------- 진화 연구소 유전자 (t355u): 포인트 10항목 → W 배율 ----------
+  // ---------- 진화 연구소 유전자 (t355u, t371u 14항목): 포인트 → W 배율 ----------
   //  mul: 적용값 = 기본 W × (포인트 ÷ 기본 포인트).  inv: 회피기·방어기 '기준' — 포인트가 많을수록 기준이 낮아져 더 잘 씀 (0포인트 = 안 씀).
   //  add: 기본 W 가 0인 값 — 포인트 1당 +per.   모든 항목이 기본 포인트면 아무것도 덮어쓰지 않음 → AI 모드와 결과가 같음.
   const W0 = Object.assign({}, W);
@@ -95,8 +95,13 @@
     { id: 'band',     name: '사격 자리',      desc: '원거리 캐릭터의 쏘기 좋은 거리 유지',      def: 4, mode: 'mul', keys: ['band'] },
     { id: 'move',     name: '움직임',         desc: '가만히 있지 않고 방향을 유지',            def: 2, mode: 'mul', keys: ['move', 'keep'] },
     { id: 'approach', name: '다가가기',       desc: '근접 캐릭터가 상대에게 다가가는 정도',     def: 0, mode: 'add', keys: ['approach'], per: 1 },
+    // t371u 추가 (실험에서 효과가 컸던 값, 맨 뒤에 붙임 → 옛 유전자는 기본값으로 채워짐). lo = 0포인트일 때도 이만큼은 남김(0으로 나누기 방지)
+    { id: 'deal',     name: '평타 노리기',     desc: '근접 캐릭터가 평타·몸통 박치기가 닿는 자리로 가는 정도', def: 0, mode: 'add', keys: ['dealK'], per: 0.2, v: 2 },
+    { id: 'stanceR',  name: '대치 거리',       desc: '옆걸음 대치를 시작하는 거리 (높을수록 멀리서부터)',   def: 4, mode: 'mul', keys: ['stanceR'], v: 2 },
+    { id: 'hold',     name: '대치 방향 유지',   desc: '대치 중 한 방향으로 움직이는 시간 (높을수록 길게)',   def: 4, mode: 'mul', keys: ['stanceHold'], lo: 0.5, v: 2 },
+    { id: 'margin',   name: '벽 거리',         desc: '벽·구석으로 여기는 거리 (높을수록 벽에서 멀리)',      def: 4, mode: 'mul', keys: ['margin'], v: 2 },
   ];
-  const GENE = { TOTAL: 40, MIN: 0, MAX: 12, ITEMS: GENE_ITEMS };
+  const GENE = { TOTAL: 52, MIN: 0, MAX: 12, ITEMS: GENE_ITEMS }; // t371u: 40 → 52 (새 항목 기본 포인트 0+4+4+4)
   GENE.defaults = () => { const p = {}; for (const it of GENE_ITEMS) p[it.id] = it.def; return p; };
   GENE.isDefault = p => !p || GENE_ITEMS.every(it => (p[it.id] == null ? it.def : p[it.id]) === it.def);
   // 값 검사·보정: 모르는 항목은 버리고, 없는 항목은 기본 포인트, 범위·정수로 맞춘 뒤 총합이 40이 되게 조정(항목 순서대로 깎거나 채움). strict 면 보정 대신 null.
@@ -113,7 +118,7 @@
     for (const it of GENE_ITEMS) { const v = p[it.id]; if (v == null || v === it.def) continue;
       if (it.mode === 'add') for (const k of it.keys) ov[k] = W0[k] + (v - it.def) * (it.per || 1);
       else if (it.mode === 'inv') { for (const k of it.keys) ov[k] = v <= 0 ? 1e9 : W0[k] * it.def / v; for (const k of it.mul || []) ov[k] = W0[k] * v / it.def; }
-      else for (const k of it.keys) ov[k] = W0[k] * v / it.def; }
+      else for (const k of it.keys) ov[k] = W0[k] * Math.max(v, it.lo || 0) / it.def; }
     return ov;
   };
   // 이 유닛의 유전자(있으면)로 W 를 잠깐 바꿔 fn 실행. 기본이면 그대로 실행. 같은 스레드에서 차례로만 불리므로 안전.

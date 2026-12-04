@@ -363,8 +363,8 @@
       $('#lbBack').onclick = () => go('home'); P.querySelectorAll('.ch').forEach(el => el.onclick = () => { S.char = el.dataset.id; S.p = G.defaults(); S.base = G.defaults(); S.opp = S.char; S.name = ''; go('alloc'); });
     } else if (view === 'alloc') {
       const t = sum(S.p), ok = t === G.TOTAL, c = chr(S.char);
-      P.innerHTML = hd(`${esc(c.name)} · 포인트 분배`) + `<div class="bd"><div class="sum ${ok ? 'ok' : 'no'}" id="lbSum">${ok ? '총합 40/40 · 준비 완료' : `총합 ${t}/40 · ${t > 40 ? t - 40 + '포인트 줄이세요' : 40 - t + '포인트 남았어요'}`}</div>
-        <div class="hint">포인트는 합쳐 40, 한 항목은 0~12예요. 기본값이면 지금 AI 모드와 같아요. ❓에서 항목 설명을 다시 볼 수 있어요.</div>${IT.map(it => `<div class="it" data-k="${it.id}"><div class="nm"><b>${it.name}</b><span>${esc(it.desc)}</span><div class="bar"><i style="width:${S.p[it.id] / G.MAX * 100}%"></i></div></div><button class="lb pm" data-d="-1" ${S.p[it.id] <= G.MIN ? 'disabled' : ''}>−</button><div class="v${S.p[it.id] !== it.def ? ' d' : ''}">${S.p[it.id]}</div><button class="lb pm" data-d="1" ${S.p[it.id] >= G.MAX || t >= G.TOTAL ? 'disabled' : ''}>+</button></div>`).join('')}
+      P.innerHTML = hd(`${esc(c.name)} · 포인트 분배`) + `<div class="bd"><div class="sum ${ok ? 'ok' : 'no'}" id="lbSum">${ok ? `총합 ${G.TOTAL}/${G.TOTAL} · 준비 완료` : `총합 ${t}/${G.TOTAL} · ${t > G.TOTAL ? t - G.TOTAL + '포인트 줄이세요' : G.TOTAL - t + '포인트 남았어요'}`}</div>
+        <div class="hint">포인트는 합쳐 ${G.TOTAL}, 한 항목은 ${G.MIN}~${G.MAX}예요. 기본값이면 지금 AI 모드와 같아요. ❓에서 항목 설명을 다시 볼 수 있어요.</div>${IT.map(it => `<div class="it" data-k="${it.id}"><div class="nm"><b>${it.name}</b><span>${esc(it.desc)}</span><div class="bar"><i style="width:${S.p[it.id] / G.MAX * 100}%"></i></div></div><button class="lb pm" data-d="-1" ${S.p[it.id] <= G.MIN ? 'disabled' : ''}>−</button><div class="v${S.p[it.id] !== it.def ? ' d' : ''}">${S.p[it.id]}</div><button class="lb pm" data-d="1" ${S.p[it.id] >= G.MAX || t >= G.TOTAL ? 'disabled' : ''}>+</button></div>`).join('')}
         ${gensUI(S.gens)}${oppSel()}${mapSel()}<div class="msg">${esc(m)}</div></div>
         <div class="ft"><button class="lb" id="lbReset">기본값</button><button class="lb" id="lbTest" ${ok ? '' : 'disabled'}>시험전</button><button class="lb go" id="lbEvo" ${ok ? '' : 'disabled'}>진화 시작</button></div>`;
       $('#lbBack').onclick = () => go('pick');
@@ -483,7 +483,7 @@
     { h: '내 캐릭터와 육각형', view: 'home', hi: '.hm', body: '왼쪽에서 연구한 캐릭터가 돌고 있어요(들어올 때마다 바뀌어요). 오른쪽 위는 그 연구의 <b>승률</b>, 아래 육각형은 <b>명중·회피·이동력·생존력·적응력·우세도</b>예요. 승률이 높을수록 육각형의 바깥 테두리가 커져요. 연구가 없으면 비어 있어요.' },
     { h: '새 연구 시작', view: 'home', hi: '#lbNew', body: '먼저 <b>새 연구 시작</b>을 눌러, 어떤 캐릭터의 AI를 키울지 골랐어요.' },
     { h: '캐릭터 선택', view: 'pick', hi: 'pick-row', body: '연구할 캐릭터를 골라요. 고른 캐릭터의 AI만 이 연구에서 바뀌어요.' },
-    { h: '포인트 분배', view: 'alloc', hi: '#lbSum', body: 'AI의 성격은 포인트 10가지로 나눠요. 모두 합쳐 <b>40포인트</b>이고, 한 항목은 <b>0~12</b>예요. 기본값이면 지금 AI 모드와 같아요.' },
+    { h: '포인트 분배', view: 'alloc', hi: '#lbSum', body: 'AI의 성격은 포인트 ' + G.ITEMS.length + '가지로 나눠요. 모두 합쳐 <b>' + G.TOTAL + '포인트</b>이고, 한 항목은 <b>0~12</b>예요. 기본값이면 지금 AI 모드와 같아요.' },
     { h: '포인트 항목', view: 'alloc', hi: '.it[data-k="evade"]', body: '각 항목이 무엇을 바꾸는지는 이름 아래에 있어요. <b>+</b>와 <b>−</b>로 나눠 보세요.' },
     { h: '세대 수', view: 'alloc', hi: '#lbGens', body: '여러 배분을 만들어 싸워 보고, 잘한 것만 남겨 조금씩 바꿔 다음 세대를 만들어요. 한 번 반복하는 단위가 <b>세대</b>예요. 10부터 1000까지 고를 수 있어요. 처음엔 적은 수부터 시험해 보세요.' },
     { h: '진화 시작', view: 'alloc', hi: '#lbEvo', body: '준비되면 <b>진화 시작</b>을 누르세요. 시간이 걸릴 수 있어요.' },
