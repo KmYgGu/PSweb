@@ -2179,6 +2179,9 @@ const Render = (() => {
     toyHammer: { w: 26, h: 16, style: 'swing', trail: '#ffe060', draw(g) { R(g, 0, 7, 16, 2, '#e8c050'); R(g, 0, 7, 16, 1, '#fff0a0'); R(g, 14, 1, 11, 14, '#e83a3a'); R(g, 14, 1, 11, 3, '#ff8080'); R(g, 14, 1, 2, 14, '#f0f0f0'); R(g, 23, 1, 2, 14, '#f0f0f0'); R(g, 24, 12, 1, 3, '#a02020'); } },
     jackCane: { w: 40, h: 12, style: 'swing', trail: '#ff9a6a', arc: [1.15, -1.4], draw(g) { R(g, 0, 8, 33, 2, '#523952'); R(g, 0, 8, 33, 1, '#8e577e'); R(g, 0, 7, 3, 4, '#2c1e1d'); R(g, 26, 6, 3, 5, '#ae3525'); R(g, 26, 6, 3, 1, '#d8604a'); R(g, 32, 3, 3, 7, '#523952'); R(g, 33, 1, 5, 3, '#523952'); R(g, 33, 1, 4, 1, '#8e577e'); R(g, 37, 2, 3, 5, '#523952'); R(g, 36, 6, 2, 2, '#523952'); R(g, 38, 3, 1, 3, '#8e577e'); } }, // 잭오랜턴 지팡이 (아래 → 위로 올려 베기)
     scythe: { w: 42, h: 24, style: 'swing', trail: '#ff3a3a', heavy: true, draw(g) { R(g, 0, 19, 32, 2, '#2a1418'); R(g, 0, 19, 32, 1, '#5a2a30'); R(g, 0, 18, 3, 4, '#14080c'); R(g, 14, 18, 2, 4, '#a01820'); R(g, 30, 16, 5, 7, '#3a1a20'); R(g, 31, 17, 2, 2, '#ff3040'); for (let i = 0; i <= 26; i++) { const t = i / 26, x = Math.round(38 - 30 * t), y = Math.round(17 - 15 * Math.sin(t * Math.PI / 2)), th = Math.max(1, Math.round(5 * (1 - t))); R(g, x, y - th, 2, th, '#4a1418'); R(g, x, y, 2, 1, '#e03038'); if (th > 2) R(g, x, y - th, 2, 1, '#2a0a10'); if (i % 4 === 1) R(g, x, y - th - 1, 1, 1, '#ff4a2a'); } } }, // 슬래셔 검붉은 낫 (자루 → 끝에서 위·뒤로 휘는 날, 등에 불씨)
+    // 달타냥 (js/dartagnan.js): 레이피어 = 가는 칼날 + 금빛 컵 가드 + 파란 리본 (찌르기), 화승총 = 나무 개머리 + 용두(불붙은 화승 심지) + 긴 총신 (style 'aim': 조준한 채 들고 있음, 쏠 때 반동)
+    rapier: { w: 58, h: 12, style: 'thrust', trail: '#d8f0ff', draw(g) { R(g, 0, 5, 3, 3, '#c8a040'); R(g, 0, 5, 3, 1, '#ffe49a'); R(g, 3, 5, 5, 2, '#2a2040'); R(g, 4, 5, 1, 2, '#8a7a50'); R(g, 6, 5, 1, 2, '#8a7a50'); R(g, 8, 2, 2, 8, '#d8b050'); R(g, 8, 2, 2, 1, '#ffe49a'); R(g, 10, 3, 3, 6, '#b88c38'); R(g, 10, 3, 3, 1, '#ffe49a'); R(g, 5, 9, 6, 1, '#c8a040'); R(g, 5, 10, 2, 1, '#3a6ad8'); R(g, 13, 5, 42, 2, '#d8e2ec'); R(g, 13, 5, 42, 1, '#ffffff'); R(g, 13, 6, 42, 1, '#8aa0b8'); R(g, 55, 5, 2, 1, '#ffffff'); R(g, 57, 5, 1, 1, '#ffffff'); R(g, 14, 6, 14, 1, '#9fd8ff'); } },
+    matchlock: { w: 46, h: 12, style: 'aim', trail: '#ffb060', sc: 0.9, draw(g) { R(g, 0, 4, 3, 6, '#3a2a20'); R(g, 3, 4, 8, 5, '#6a4528'); R(g, 3, 4, 8, 1, '#9a6a3a'); R(g, 11, 5, 6, 3, '#6a4528'); R(g, 11, 5, 6, 1, '#9a6a3a'); R(g, 15, 4, 7, 4, '#8a8f9c'); R(g, 15, 4, 7, 1, '#d0d6e0'); R(g, 17, 2, 2, 3, '#2c2c34'); R(g, 17, 1, 1, 1, '#ff8a2a'); R(g, 18, 0, 1, 1, '#ffe060'); R(g, 20, 5, 25, 2, '#4a4e5a'); R(g, 20, 5, 25, 1, '#8a90a0'); R(g, 20, 7, 25, 1, '#2a2c34'); R(g, 28, 4, 1, 4, '#c8a050'); R(g, 36, 4, 1, 4, '#c8a050'); R(g, 44, 4, 2, 4, '#2a2c34'); R(g, 17, 8, 26, 1, '#b08050'); } },
     rifleButt: { w: 38, h: 9, style: 'swing', trail: '#ffb0a0', heavy: true, draw(g) { R(g, 0, 3, 12, 2, '#3a3438'); R(g, 0, 3, 12, 1, '#6a6068'); R(g, 10, 5, 3, 3, '#2a2428'); R(g, 12, 2, 14, 4, '#b8242a'); R(g, 12, 2, 14, 1, '#e8545a'); R(g, 17, 6, 3, 3, '#7a1a1e'); R(g, 26, 2, 9, 6, '#a01e24'); R(g, 26, 2, 9, 1, '#d84a50'); R(g, 35, 1, 3, 8, '#5a1216'); R(g, 36, 2, 1, 6, '#c8b8b0'); } }, // 육군보병 개머리판 (끝 = 개머리)
     ninjato: { w: 36, h: 7, style: 'swing', trail: '#a8e0ff', draw(g) { R(g, 0, 2, 9, 3, '#20283a'); for (let i = 1; i < 9; i += 2) R(g, i, 2, 1, 3, '#4a6aa0'); R(g, 9, 0, 3, 7, '#30303a'); R(g, 12, 2, 22, 3, '#cfd8e4'); R(g, 12, 2, 22, 1, '#ffffff'); R(g, 34, 3, 2, 1, '#ffffff'); R(g, 13, 4, 20, 1, '#6aa8ff'); } },
     // 오리 박치기: 무기 없음 → 오리 몸 전체가 공격 방향으로 머리부터 들이받음(lungeOff) + 머리 앞 픽셀 충격 버스트
@@ -2233,9 +2236,17 @@ const Render = (() => {
     }
     ctx.restore(); ctx.globalAlpha = 1;
   }
+  // 조준 무기(style 'aim', 화승총): 쏘는 방향(S.ang)으로 들고 있음. 쏜 직후(S.t < 0.12초)엔 반동으로 뒤로 밀렸다 돌아옴. S.t 는 쏜 뒤 지난 시간 (js/dartagnan.js 가 매 프레임 갱신)
+  const aimOff = S => 9 - 6 * Math.max(0, 1 - S.t / 0.12);
+  function drawAimWeapon(ctx, u, x, y, S, W) {
+    const img = weaponCanvas(S.k), sc = W.sc || 1, side = Math.cos(S.ang) >= 0 ? 1 : -1;
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(S.ang); if (side < 0) ctx.scale(1, -1); ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, aimOff(S), -img.height * sc / 2, img.width * sc, img.height * sc); ctx.restore();
+  }
   // 직접 플레이 모드용: 휘두르기 자세 값만 계산 (drawWeaponSwing 과 같은 식, 그리기·상태 변경 없음). 박치기(lunge)는 null
   function swingPose(u) {
     const S = u && u.wSwing, W = S && WEAPONS[S.k]; if (!W || W.style === 'lunge') return null;
+    if (W.style === 'aim') { const side = Math.cos(S.ang) >= 0 ? 1 : -1, sc = W.sc || 1; return { img: weaponCanvas(S.k), p: 0, len: W.w * sc, sc, off: aimOff(S), th: S.ang, aS: null, ang: S.ang, side, fade: 1, thrust: false, aim: true, flip: side < 0, trail: W.trail || '#ffffff', heavy: false, fist: null }; }
     const p = clamp(S.t / S.dur, 0, 1), reach = Math.max(20, u.reach || 40), len = W.sc ? W.w * W.sc : clamp(reach * 0.8, 16, 70), sc = len / W.w;
     const side = Math.cos(S.ang) >= 0 ? 1 : -1, fade = p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25;
     let th = S.ang, off = 6, aS = null;
@@ -2247,6 +2258,7 @@ const Render = (() => {
     const S = u.wSwing, W = WEAPONS[S.k]; if (!W) return;
     if (W.style === 'lunge') return drawLunge(ctx, u, x, y, S, W, clamp(S.t / S.dur, 0, 1));
     if (W.oy) y += W.oy;
+    if (W.style === 'aim') return drawAimWeapon(ctx, u, x, y, S, W);
     const p = clamp(S.t / S.dur, 0, 1), img = weaponCanvas(S.k);
     const reach = Math.max(20, u.reach || 40), len = W.sc ? W.w * W.sc : clamp(reach * 0.8, 16, 70), sc = len / W.w; // W.sc: 고정 크기 (몸의 일부라 사거리로 늘리지 않음)
     const side = Math.cos(S.ang) >= 0 ? 1 : -1; // 위 → 아래로 내려치기 (보는 방향 기준)

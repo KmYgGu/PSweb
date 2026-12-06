@@ -189,6 +189,11 @@
     slStorm: '.....w....../....wR..w.../.w..R..wR.../.wR....R..../..R.xxx...../....xzzx..Rw/w...xzzx.R.w/.R..xxx...../..R....R..../.....wR..R../....w.R...w./............',
     slThrow: '.....rRRR.../....rRxxxR../.......RxxR./........RxR./w.w......RxR/.........RxR/ww.w.....RxR/........RxR./w.w....RxxR./....rRxxxR../.....rRRR.../............',
     slWheel: '.........k.d/...RRR...kdd/..RxxxR..k.d/.RxRwRxR.kdd/.RxwkwxR.k.d/.RxRwRxR.kdd/..RxxxR..k.d/...RRR...kdd/..g...g..k.d/gggggggggk.d/............/............',
+    // 달타냥 (js/dartagnan.js)
+    dtQuick: '............/..........w./nYYllllllllw/x.x.x......./............/..nYYllllllw/x.x.x......./..........w./nYYllllllllw/x.x.x......./............/............',
+    dtShot: '............/........o.../..........y./.....o...o../.....yo....y/....gggggg../NNNnllllllyy/NNNndddddd../NNN........y/.........o../..........y./........o...',
+    dtSpring: '.....ww...../....w..w..../............/...zzzzzz.../..z......x../...xxxxxx.../..z......x../...zzzzzz.../..z......x../...xxxxxx.../.dddddddddd./.kkkkkkkkkk.',
+    dtPierce: '.........zwz/.........l../........l..x/.......lx.../......l...../.....l....../..Y.l....xxx/...Y......../..n.Y......./.n.....xxx../Y.........../............',
     // 잭오랜턴 (js/jacko.js)
     jackStep: '....zzzz..../..zz....zz../.z...kk...z./z...kxxk...z/....kxxk..../.....kk...z./....xxxx..z./...x.xx.x.z./.z..x..x..z./..z.x..x.z../...zzz.zz.../............',
     jackTower: '..o......o../.....PP...../...kRRRRk.../..kRoRRoRk../..kRRRRRRk../..kRooooRk../...kRRRRk.../o....dd....o/.....dd...../.....dd...../....dddd..../...dddddd...',
@@ -263,7 +268,7 @@
       const copied = !!s.schCopied, lss = !!(u.def.lss && (u.def.lss.skills || []).includes(s)); // 흡수한 스킬·LSS 스킬: 원래 주인(형태) 색 테두리
       const from = copied && (window.CHARACTERS || []).find(c => c.id === s.schFromId || c.name === s.schFrom); // 흡수: 빼앗긴 캐릭터 색
       const col = copied ? (from && from.color) || own[s.id] || u.def.color : lss && own[s.id] ? own[s.id] : u.def.color || own[s.id];
-      const el = iconEl(s.id, col, `${s.name}${copied ? ' (흡수)' : ''} · 쿨타임 ${s.cd}초`);
+      const el = iconEl(s.id, col, `${s.name}${copied ? ' (흡수)' : ''} · ${s.passive ? '패시브' : '쿨타임 ' + s.cd + '초'}`);
       if (copied) { el.classList.add('abs'); el.insertAdjacentHTML('beforeend', `<s style="background:${u.def.color}"></s>`); }
       R.el.appendChild(el);
       const t = u.skillT[i] || 0;

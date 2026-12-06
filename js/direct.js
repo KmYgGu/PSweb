@@ -687,7 +687,7 @@ const DirectPlay = (() => {
       if (pts.length > 1) for (const [col, lw, al] of [[P.trail, P.heavy ? 6 : 4, 0.55], ['#ffffff', 1.5, 0.9]]) {
         ctx.globalAlpha = al * P.fade; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, lw * o.s * 0.6);
         ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke(); }
-    } else if (P.p < 0.8) { const q0 = at(P.th, 4, 0), q1 = at(P.th, P.off + P.len * 0.9, 0);
+    } else if (!P.aim && P.p < 0.8) { const q0 = at(P.th, 4, 0), q1 = at(P.th, P.off + P.len * 0.9, 0);
       if (q0 && q1) { ctx.globalAlpha = 0.5 * P.fade; ctx.strokeStyle = P.trail; ctx.lineWidth = Math.max(1, 3 * o.s * 0.6); ctx.beginPath(); ctx.moveTo(q0.x, q0.y); ctx.lineTo(q1.x, q1.y); ctx.stroke(); } }
     const m = P.off + P.len / 2, A = at(P.th, m + P.len / 2, 0), Bq = at(P.th, m - P.len / 2, 0), Cq = at(P.th, m, 4), D = at(P.th, m, -4), M = at(P.th, m, 0);
     if (A && Bq && Cq && D && M) { // 무기 그림: 무기 가운데 기준 아핀 근사 (작아서 원근 오차 작음)

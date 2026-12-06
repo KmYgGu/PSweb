@@ -83,6 +83,7 @@ const Sfx = (() => {
     aooni: { basic: ['c_ao_basic'], aoChase: ['c_ao_chase'], aoSlam: ['c_ao_slam'], aoCloset: ['c_ao_closet'], aoDoor: ['c_ao_door'] },
     jackO: { basic: ['c_jk_basic'], jackStep: ['c_jk_step'], jackTower: ['c_jk_tower'], jackHead: ['c_jk_head'], jackFlame: ['c_jk_flame'], jackLamp: ['c_jk_lamp'] },
     slasher: { basic: ['c_bz_basic'], slDash: ['c_gj_dash'], slSpin: ['c_bz_scythe'], slStorm: ['c_gj_blade'], slThrow: ['c_bz_split'], slWheel: ['c_lz_roller'] }, // 슬래셔: 전용 소리는 아직 없음 → 낫(베르제뷔트)·돌진/칼날(겐지)·굴림(리자드) 소리를 빌려 씀
+    dartagnan: { basic: ['c_gj_basic'], dtQuick: ['c_gj_triple'], dtShot: ['c_ar_fire'], dtPierce: ['c_gj_dash'] }, // 달타냥: 전용 소리는 아직 없음 → 겐지(기본·삼연·돌진)·육군보병(총) 소리를 빌려 씀. 스프링은 패시브라 소리 없음
     pong: { basic: ['c_ok_basic'], pgPlane: ['c_da_ufo'], pgKick: ['c_ok_swat'], pgGlove: ['c_mc_throw'] }, // 퐁: 전용 소리 없음 → 다른 캐릭터 소리를 빌려 씀 (물폭탄 설치는 소리 없음 — 0.6초마다 날 수 있어 시끄러움)
   };
   const CSTAT = { poison: ['c_st_poison1', 'c_st_poison2'], paralysis: ['c_st_para'], petrify: ['c_st_petri1', 'c_st_petri2'], heal: ['c_st_heal'] }; // 상태이상 (캐릭터 공통)

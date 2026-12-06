@@ -215,6 +215,9 @@
     lanceCharge: { dash: true },
     arrowVolley: { fan: { len: 210, spread: 0.6 }, dmg: 0.85, hits: 5 },
     garroteBurst: { sure: true },
+    dtQuick: { dmg: 0.67, hits: 3, dash: true, wall: true, hi: 170, zone: false }, // 달타냥 쾌검: 찌르며 나아가는 3연타 + 마지막 벽 밀치기 (use 안 곱이 C.mult 라 수동)
+    dtShot: { dmg: 0.68, hits: 5, fan: { len: 200, spread: 0.44 }, hi: 150, zone: false },     // 가이드 샷: 부채꼴 예고, 5연사 (가까울수록 아픔)
+    dtPierce: { dmg: 1.25, hi: 100 },
   };
   const CC_ST = new Set(); try { for (const k in STATUS_DEFS) { const d = STATUS_DEFS[k]; if (d && (d.blocksAct || d.blocksMove)) CC_ST.add(k); } } catch (_) {}
   const KBC = new WeakMap(), SK = () => (typeof SKILLS !== 'undefined' ? SKILLS : {});
@@ -283,6 +286,9 @@
     aoCloset:    { r: 0, gate: (c) => c.e.moving && !c.e.blocked('blocksMove') && !c.e.airborne },
     aoDoor:      { r: 0, gate: (c) => corner(c.b, c.e.x, c.e.y, W.wallNear) >= 1 },
     jackStep:    { r: 1, gate: (c) => c.T + c.B >= W.evadeMin },
+    dtShot:      { r: 0, gate: (c) => c.d <= 130,   // 달타냥 가이드 샷: 산탄은 가까워야 아픔 → 상대가 가까울 때만 (너무 미루면 gateMax 뒤 그냥 씀)
+                   move: (c, x, y, dE) => 1 - Math.min(1, Math.abs(dE - 70) / 160) },
+    dtQuick:     { r: 0, gate: (c) => c.d <= 150 },
   };
   // 스킬 지식 표에서 기술별 기준이 있는 스킬은 일반 준비 이동에서 빼고 기준대로 처리
 
