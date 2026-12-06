@@ -1,26 +1,24 @@
-"""루델리안 임시 스프라이트: 검사/궁수와 같은 16x16 절차적 픽셀 스타일 (외곽선 포함 18x18, 게임에서 x3).
-python3 tools/gen_rudelian_sprites.py → assets/Rudelian/front.png, back.png, portrait.png"""
-from PIL import Image, ImageDraw
-import os
-PAL = {'H': (138, 24, 48), 'h': (98, 14, 34), 'S': (244, 228, 224), 'E': (224, 24, 48), 'B': (30, 26, 36), 'A': (216, 176, 64),
-       'C': (70, 20, 40), 'L': (42, 36, 48), 'D': (20, 14, 20)}
-FRONT = ['................', '.....HHHHHH.....', '....HHHHHHHH....', '....HSSSSSSH....', '...HSSESSESH....'[:0] + '...HSSESSESSH...',
-         '...HSSSSSSSSH...', '...HHSSSSSSHH...', '...HCBBBBBBCH...', '...HBBBAABBBH...', '...SBBBAABBBS...', '...HBBBBBBBBH...',
-         '....BBBBBBBB....', '....LLL..LLL....', '....LLL..LLL....', '....DDD..DDD....', '................']
-BACK = ['................', '.....HHHHHH.....', '....HHHHHHHH....', '....HHHHHHHH....', '...HHHHHHHHHH...', '...HHHHHHHHHH...',
-        '...HHHHhhHHHH...', '...HHCBBBBCHH...', '...HHBBBBBBHH...', '...SHHBBBBHHS...', '...HHHBBBBHHH...', '....BBBBBBBB....',
-        '....LLL..LLL....', '....LLL..LLL....', '....DDD..DDD....', '................']
-def render(rows):
-    c = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
-    for j, r in enumerate(rows):
-        for i, k in enumerate(r):
-            if k != '.': c.putpixel((i, j), PAL[k] + (255,))
-    o = Image.new('RGBA', (18, 18), (0, 0, 0, 0))
-    sil = Image.new('RGBA', (16, 16), (26, 22, 34, 140)); sil.putalpha(c.getchannel('A').point(lambda a: 140 if a else 0))
-    for dx, dy in [(0, 1), (2, 1), (1, 0), (1, 2)]: o.alpha_composite(sil, (dx, dy))
-    o.alpha_composite(c, (1, 1)); return o
-d = os.path.join(os.path.dirname(__file__), '..', 'assets', 'Rudelian'); os.makedirs(d, exist_ok=True)
-f = render(FRONT); f.save(os.path.join(d, 'front.png')); render(BACK).save(os.path.join(d, 'back.png'))
-p = Image.new('RGBA', (48, 48)); dr = ImageDraw.Draw(p)
-for y in range(48): t = y / 47; dr.line([(0, y), (47, y)], fill=(int(85 - 40 * t), int(14 - 5 * t), int(28 - 10 * t), 255))
-p.alpha_composite(f.crop((2, 0, 16, 14)).resize((42, 42), Image.NEAREST), (3, 6)); p.save(os.path.join(d, 'portrait.png'))
+"""루델리안 스프라이트 — 사용자 제공 원본(assets/Rudelian/루델리안.png, 289x170: 왼쪽 앞모습 / 오른쪽 뒷모습)을 잘라 게임용으로
+python tools/gen_rudelian_sprites.py → assets/Rudelian/
+  front.png / back.png  원본 해상도 그대로 잘라냄 (발 = 그림 맨 아래, 같은 높이). 게임에서 scale 0.371 → 예전 99×137×0.46 과 같은 약 63px
+  portrait.png          얼굴 부분 정사각 (원본 해상도)
+원본 파일은 수정하지 않음."""
+from PIL import Image
+import numpy as np, os, sys
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) if len(sys.argv) < 2 else sys.argv[1]
+DIR = os.path.join(ROOT, 'assets', 'Rudelian')
+src = Image.open(os.path.join(DIR, '루델리안.png')).convert('RGBA')
+def crop_bbox(img):
+    a = np.asarray(img)[..., 3] > 0; ys, xs = np.where(a)
+    return img.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
+H = src.height
+front = crop_bbox(src.crop((0, 0, 148, H)))
+back = crop_bbox(src.crop((148, 0, src.width, H)))
+def pad_h(img, h):
+    o = Image.new('RGBA', (img.width, h), (0, 0, 0, 0)); o.alpha_composite(img, (0, h - img.height)); return o
+hh = max(front.height, back.height); front = pad_h(front, hh); back = pad_h(back, hh)
+front.save(os.path.join(DIR, 'front.png')); back.save(os.path.join(DIR, 'back.png'))
+print('front', front.size, 'back', back.size)
+PX, PY, PS = 36, 40, 72
+por = front.crop((PX, PY, PX + PS, PY + PS)); por.save(os.path.join(DIR, 'portrait.png'))
+print('portrait', por.size)

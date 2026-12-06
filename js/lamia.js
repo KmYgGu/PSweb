@@ -277,7 +277,7 @@
     ],
     lm: { stay: 9 }, // 스탠드 전개 유지 시간(초) 뒤 호출 (또는 상대가 70 안으로 붙으면)
     extraDefs: [STAND, ARM],
-    sprite: { src: 'assets/Lamia/front.png', back: 'assets/Lamia/back.png', scale: 3, foot: 1 },
+    sprite: { src: 'assets/Lamia/front.png', back: 'assets/Lamia/back.png', scale: 0.587, foot: 1 }, // 원본 assets/Lamia/라미아2.png 에서 자름. 62×92 / 54×92 · 화면 높이 약 54px (예전 18×18×3 과 같게)
     portrait: 'assets/Lamia/portrait.png',
     lines: {
       cd: { orderOk: 0, orderFail: 0, levFail: 0 },
