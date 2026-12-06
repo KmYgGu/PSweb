@@ -104,7 +104,7 @@
   const GENE = { TOTAL: 52, MIN: 0, MAX: 12, ITEMS: GENE_ITEMS }; // t371u: 40 → 52 (새 항목 기본 포인트 0+4+4+4)
   GENE.defaults = () => { const p = {}; for (const it of GENE_ITEMS) p[it.id] = it.def; return p; };
   GENE.isDefault = p => !p || GENE_ITEMS.every(it => (p[it.id] == null ? it.def : p[it.id]) === it.def);
-  // 값 검사·보정: 모르는 항목은 버리고, 없는 항목은 기본 포인트, 범위·정수로 맞춘 뒤 총합이 40이 되게 조정(항목 순서대로 깎거나 채움). strict 면 보정 대신 null.
+  // 값 검사·보정: 모르는 항목은 버리고, 없는 항목은 기본 포인트, 범위·정수로 맞춘 뒤 총합이 TOTAL(52)이 되게 조정(항목 순서대로 깎거나 채움). strict 면 보정 대신 null.
   GENE.normalize = (p, strict) => {
     const o = {}; let sum = 0;
     for (const it of GENE_ITEMS) { let v = p && p[it.id] != null ? p[it.id] : it.def; if (!Number.isInteger(v) || v < GENE.MIN || v > GENE.MAX) { if (strict) return null; v = Math.max(GENE.MIN, Math.min(GENE.MAX, Math.round(+v) || 0)); } o[it.id] = v; sum += v; }

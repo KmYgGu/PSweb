@@ -2,8 +2,8 @@
  * 진화 연구소 코어 (t355u) — 화면(DOM) 없음. 메인 스레드 · 웹 워커 · Node(tools/headless.js)에서 같은 코드가 돈다.
  *  유전자 = AI 모드 가중치 포인트 14항목 (js/aimode.js AIMODE.GENE, t371u 에 10 → 14). 총합 52, 항목당 0~12.
  *  진화: 개체 8 · 엘리트 2 · 개체당 2판(같은 캐릭터 기본 AI 1판 + 고정 상대 1판, 좌우 번갈아) · 평가 판 최대 10초 · 평가 맵은 일반 1v1 스테이지를 2세대마다 순환(mapVer).
- *  점수 = (내 체력% − 상대 체력%) × 100, 이기면 +50. 두 판 평균이 적합도.
- *  교차·변이는 '포인트 옮기기'라 총합 40·0~12가 항상 유지됨. 모든 난수는 시드(전투 시드·세대 번호)에서만 나옴 → 같은 시드 = 같은 결과.
+ *  점수 = (내 체력% − 상대 체력%) × 100, 이기면 +50. ev 2에서는 같은 판의 기본 AI 배분 점수를 뺀 값을 세트의 평균으로 쓰고, 살아남은 배분은 이를 누적한다.
+ *  교차·변이는 '포인트 옮기기'라 총합 52·0~12가 항상 유지됨. 모든 난수는 시드(전투 시드·세대 번호)에서만 나옴 → 같은 시드 = 같은 결과.
  *  t358u 속도: ① 승부가 크게 기울면 일찍 끝냄(진화 평가에서만) ② 상대·전투 시드는 2세대마다 바뀌고, 같은 환경에서 같은 유전자는 다시 돌리지 않음(메모, 결과에 영향 없음)
  *  ③ 개체 평가를 여러 워커에 나눠 줘도(evaluator) 개체마다 독립 계산이라 결과는 같음 ④ 세대 수 제한 없음, 그래프는 256점으로 합쳐 저장(hist·hstep) — 이어하기는 pop·seed·gen 그대로.
  *  t370u 평가 개편(ev 2): 세대마다 새 평가 세트 3개(6판) · 점수 = 같은 판 기본 AI 배분 대비 · 살아남은 배분은 점수 누적(acc) · 끝나면 상위 후보를 진화에 안 쓴 16판으로 최종 검증해 1위를 정함.
@@ -23,7 +23,7 @@
 
   // ---- 유전자 객체 ----
   const makeGene = (char, p) => ({ v: 1, char, charVer: charVer(char), p: G.normalize(p) });
-  // 저장된 유전자를 현재 버전에 적용: 새 항목은 기본값으로 채우고 모르는 항목은 버린 뒤 총합 40으로 맞춤. old = 만들 때 버전이 지금보다 낮음(구버전 표시)
+  // 저장된 유전자를 현재 버전에 적용: 새 항목은 기본값으로 채우고 모르는 항목은 버린 뒤 총합 52로 맞춤. old = 만들 때 버전이 지금보다 낮음(구버전 표시)
   function upgrade(g) {
     const cur = charVer(g.char), old = (g.charVer || 1) < cur;
     return { gene: { v: 1, char: g.char, charVer: cur, p: G.normalize(g.p) }, old, from: g.charVer || 1, to: cur };
@@ -183,7 +183,7 @@
   }
   // 옛 평가 방식(ev 1) 연구를 이어 할 때: 개체군·세대는 그대로, 점수 기준이 바뀌므로 그래프는 지금 세대부터 새로 (h0)
   const evUp = s => (s.ev || 1) >= EV ? s : { ...s, ev: EV, acc: {}, p0: s.p0 || Object.assign({}, s.top && s.top.p || s.pop[0]), hist: [], hstep: 1, hp: null, h0: s.gen, top: { p: s.top.p, fit: null }, val: null };
-  // 저장된 연구를 이어하기 전: 개체군을 현재 캐릭터 버전에 맞춤 (새 항목 기본값, 총합 40)
+  // 저장된 연구를 이어하기 전: 개체군을 현재 항목에 맞춤 (새 항목 기본값, 총합 52)
   function upgradeState(st) {
     const s = JSON.parse(JSON.stringify(st)); s.pop = s.pop.map(p => G.normalize(p)); s.top = { p: G.normalize(s.top.p), fit: s.top.fit, val: s.top.val }; s.charVer = charVer(s.char); s.hstep = s.hstep || 1; s.hp = s.hp || null; s.mapVer = s.mapVer || 0; // mapVer 없는 옛 저장은 0(아레나만) 유지
     if (s.p0) s.p0 = G.normalize(s.p0);

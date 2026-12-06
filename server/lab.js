@@ -16,8 +16,18 @@ module.exports = ({ GH, C, V, SIM, game, readBody, ipHash, limited, err, send, r
     if (s !== G.TOTAL) throw bad(`포인트 총합은 ${G.TOTAL}이어야 해요 (보낸 값 ${s})`);
     return Object.fromEntries(IDS.map(k => [k, p[k]]));
   }
-  const pkey = p => IDS.map(k => p[k]).join(',');
-  const pub = e => e && { id: e.id, char: e.char, charVer: e.charVer, nick: e.nick, created: e.created, p: e.p, gens: e.gens, defends: e.defends || 0, via: e.via || null };
+  // 저장된 옛 10항 유전자를 14항으로 맞춤(새 항목은 기본값). 중복 비교·공개·저장에 씀
+  function padP(p) {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return p;
+    let q = p;
+    if (NEW.every(k => q[k] === undefined) && OLD.every(k => q[k] !== undefined)) q = { ...q, ...Object.fromEntries(G.ITEMS.filter(it => it.v).map(it => [it.id, it.def])) };
+    return G.normalize(q) || q;
+  }
+  const pkey = p => { const n = padP(p); return n ? IDS.map(k => n[k]).join(',') : ''; };
+  const pub = e => e && { id: e.id, char: e.char, charVer: e.charVer, nick: e.nick, created: e.created, p: padP(e.p), gens: e.gens, defends: e.defends || 0, via: e.via || null };
+  const migrateEntry = e => { if (!e || !e.p) return e; const p = padP(e.p); if (!p) return e; return (Object.keys(e.p).length === IDS.length && IDS.every(k => e.p[k] === p[k])) ? e : { ...e, p }; };
+  const migrateList = list => (list || []).map(migrateEntry);
+  const migrateRanks = R => { const chars = {}; for (const [k, list] of Object.entries((R && R.chars) || {})) chars[k] = migrateList(list); return { ...(R || DEF()), chars }; };
   // 대결 시드: 서버가 정함 (암호학적 난수). 맵은 시드에서 파생 → 기록만 있으면 누구나 같은 판을 재현
   const pickSeed = () => C.LAB_TEST_SEED ? (parseInt(C.LAB_TEST_SEED, 10) >>> 0) : crypto.randomBytes(4).readUInt32LE(0);
   const mapOf = seed => MAPS[seed % MAPS.length];
@@ -36,7 +46,7 @@ module.exports = ({ GH, C, V, SIM, game, readBody, ipHash, limited, err, send, r
       let duel = null, accepted = true;
       if (list.length >= C.LAB_KEEP) { // 왕위 쟁탈전: 1위와 한 판
         const king = list[0], seed = pickSeed(), map = mapOf(seed);
-        const v = await SIM.duel({ def: { char: king.char, p: G.normalize(king.p) }, chal: { char, p }, seed, map, maxSec: C.LAB_DUEL_SEC });
+        const v = await SIM.duel({ def: { char: king.char, p: padP(king.p) }, chal: { char, p }, seed, map, maxSec: C.LAB_DUEL_SEC });
         if (!v.ok) throw err(v.timeout ? 503 : 500, v.timeout ? '대결 계산이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요' : '대결 오류: ' + v.error, v.timeout ? 'duel_timeout' : 'duel_error');
         duel = { seed, map, maxSec: C.LAB_DUEL_SEC, ...v.r, def: pub(king), chal: { char, charVer, nick, p } };
         accepted = v.r.win === 'chal';
@@ -44,12 +54,16 @@ module.exports = ({ GH, C, V, SIM, game, readBody, ipHash, limited, err, send, r
       }
       if (accepted) {
         await GH.mutate(FILE, R2 => {
+          R2 = migrateRanks(R2);
           const L2 = (R2.chars[char] || []).filter(e => e.id !== entry.id);
           if (duel && (!L2[0] || L2[0].id !== duel.def.id)) throw err(409, '방금 1위가 바뀌었어요. 다시 시도해 주세요', 'king_changed');
           R2.chars[char] = [entry, ...L2].slice(0, C.LAB_KEEP); R2.updated = entry.created; return R2;
         }, `lab: ${char} ${entry.nick}${duel ? ' 왕위 쟁탈' : ''}`, DEF);
       } else {
-        await GH.mutate(FILE, R2 => { const k = (R2.chars[char] || [])[0]; if (!k || k.id !== duel.def.id) return undefined; k.defends = (k.defends || 0) + 1; R2.updated = now(); return R2; }, `lab: ${char} 방어 ${duel.def.nick}`, DEF);
+        await GH.mutate(FILE, R2 => {
+          R2 = migrateRanks(R2);
+          const k = (R2.chars[char] || [])[0]; if (!k || k.id !== duel.def.id) return undefined; k.defends = (k.defends || 0) + 1; R2.updated = now(); return R2;
+        }, `lab: ${char} 방어 ${duel.def.nick}`, DEF);
       }
       const after = await GH.getFile(FILE);
       return { accepted, rank: accepted ? 1 : null, entry: accepted ? pub(entry) : null, duel, ranks: ((after ? after.json : R).chars[char] || []).map(pub) };
@@ -60,5 +74,5 @@ module.exports = ({ GH, C, V, SIM, game, readBody, ipHash, limited, err, send, r
     ready(); const cur = await GH.getFile(FILE), R = cur ? cur.json : DEF();
     send(res, 200, { ok: true, updated: R.updated, keep: C.LAB_KEEP, maps: MAPS, chars: Object.fromEntries(Object.entries(R.chars).map(([k, v]) => [k, v.map(pub)])) });
   }
-  return { register, ranks, checkGene };
+  return { register, ranks, checkGene, padP, pkey };
 };

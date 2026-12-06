@@ -14,6 +14,10 @@
 #lab .hd{flex:none;display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #2a2f44;min-height:52px}
 #lab .hd .tt{flex:1;min-width:0;font-size:15px;font-weight:bold;color:#e2ccff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lab .bd{flex:1 1 0;min-height:0;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+#lab .mid{flex:1 1 0;min-height:0;position:relative;display:flex;flex-direction:column}
+#lab .mid .bd{flex:1 1 0;padding:8px 10px;gap:6px}
+#lab .moreHint{position:absolute;left:0;right:0;bottom:0;height:36px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;font-size:11px;color:#d8d6ee;background:linear-gradient(transparent,#161824 55%);pointer-events:none;z-index:2}
+#lab .moreHint.off{display:none}
 #lab .ft{flex:none;display:flex;gap:8px;padding:8px 10px;border-top:1px solid #2a2f44;background:#1b1e2d}
 #lab button,#lab select,#lab input{font-family:inherit}
 #lab .lb{min-height:44px;min-width:44px;padding:0 12px;border-radius:8px;border:0;background:#2e3346;color:#d6daea;font-size:14px;box-shadow:0 2px 0 #14151f;cursor:pointer}
@@ -30,15 +34,15 @@
 #lab .gr .ch img{width:40px;height:40px;display:block;margin:0 auto 2px;border-radius:4px}
 #lab .gr .ch .n{font-size:11px}
 #lab .row{display:flex;align-items:center;gap:6px}
-#lab .it{display:flex;align-items:center;gap:6px;background:#1f2335;border:1px solid #2f3550;border-radius:8px;padding:5px 6px}
+#lab .it{display:flex;align-items:center;gap:6px;background:#1f2335;border:1px solid #2f3550;border-radius:8px;padding:2px 6px}
 #lab .it .nm{flex:1;min-width:0}
-#lab .it .nm b{display:block;font-size:13px;color:#e8ebf7}
-#lab .it .nm span{display:block;font-size:11px;color:#8a90a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#lab .it .v{width:30px;text-align:center;font-size:17px;font-weight:bold;color:#ffe27a}
+#lab .it .nm b{display:block;font-size:12px;color:#e8ebf7;line-height:1.25}
+#lab .it .nm span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow:hidden;text-overflow:ellipsis;word-break:keep-all;overflow-wrap:break-word;font-size:10px;line-height:1.25;color:#8a90a8}
+#lab .it .v{width:28px;text-align:center;font-size:16px;font-weight:bold;color:#ffe27a;flex:none}
 #lab .it .v.d{color:#9fd2ff}
-#lab .bar{height:5px;border-radius:3px;background:#2b3048;margin-top:3px;overflow:hidden}
+#lab .bar{height:3px;border-radius:3px;background:#2b3048;margin-top:2px;overflow:hidden}
 #lab .bar i{display:block;height:100%;background:#8f6be0}
-#lab .pm{width:44px;height:44px;font-size:22px;padding:0}
+#lab .pm{width:44px;height:44px;min-width:44px;min-height:44px;font-size:22px;padding:0;flex:none}
 #lab .sum{flex:none;font-size:15px;font-weight:bold;text-align:center;padding:6px;border-radius:8px;background:#232840}
 #lab .sum.ok{color:#7cf0b0}#lab .sum.no{color:#ffb070}
 #lab canvas{width:100%;height:auto;background:#12141f;border:1px solid #2f3550;border-radius:6px;display:block}
@@ -197,11 +201,23 @@
     line('avg', '#6fb6ff'); line('best', '#ffd24a');
     x.font = '11px sans-serif'; x.fillStyle = '#ffd24a'; x.fillText(rel ? '● 1위(누적)' : '● 최고', L + 4, T + 8); x.fillStyle = '#6fb6ff'; x.fillText(rel ? '● 세대 평균' : '● 평균', L + (rel ? 74 : 50), T + 8);
   }
-  const est = n => { const s = spd(); return s ? `예상 ${fmtT(n * s)} (이 기기에서 지난번에 잰 속도 기준)` : '처음 돌려 보면 이 기기의 예상 시간을 알려 드려요'; };
+  const valT = s => s * (LAB.VSETS / LAB.SETS) * 0.5; // 마지막 검증 ≈ (16판×약 4후보) / (6판×8개체) 세대분
+  const est = n => {
+    const s = spd(), phone = '휴대전화에서는 더 걸릴 수 있어요';
+    if (!s) return `처음 돌려 보면 이 기기의 예상 시간을 알려 드려요. 끝나면 최종 검증(${LAB.VSETS * 2}판)이 한 번 더 있고, ${phone}`;
+    return `예상 ${fmtT(n * s + valT(s))} (마지막 검증 포함, 이 기기 기준). ${phone}`;
+  };
+  const noteGraphReset = st => { if (st && (st.ev || 1) < (LAB.EV || 2)) S.note = '평가 방식이 바뀌어, 점수 그래프는 지금부터 새로 시작해요.'; };
+  function bindMore() {
+    const bd = P.querySelector('.mid .bd') || P.querySelector('.bd'), hint = $('#lbMore'); if (!bd || !hint) return;
+    const upd = () => { const more = bd.scrollHeight > bd.clientHeight + 4 && bd.scrollTop + bd.clientHeight < bd.scrollHeight - 8; hint.classList.toggle('off', !more); };
+    bd.addEventListener('scroll', upd, { passive: true }); requestAnimationFrame(upd);
+  }
   const gensUI = (cur, more) => `<div><div class="muted" style="margin-bottom:4px">${more ? '이어서 진화할 세대 수' : '진화 세대 수 (한 번에 최대 1000)'}</div><div class="row" id="lbGens">${GENS.map(n => `<button class="lb${n === cur ? ' go' : ''}" data-g="${n}" style="flex:1 1 0;min-width:0;padding:0">${n}</button>`).join('')}</div><div class="muted" id="lbEst" style="margin-top:4px">${est(cur)}</div></div>`;
   const bindGens = () => P.querySelectorAll('#lbGens button').forEach(b => b.onclick = () => { S.gens = +b.dataset.g; P.querySelectorAll('#lbGens button').forEach(x => x.classList.toggle('go', x === b)); const e = $('#lbEst'); if (e) e.textContent = est(S.gens); });
   // 저장된 연구·완료한 결과에서 이어서 진화: 마지막 개체군·누적 세대·그래프에서 계속 (현재 캐릭터 버전에 맞춰 개체군 보정)
   function contRun(state, srcId, name) {
+    noteGraphReset(state);
     const st = LAB.upgradeState(state); if (!st.mapVer) st.mapVer = LAB.MAP_VER; // 옛 저장을 이어서 진화하면 지금부터 여러 스테이지 순환 (진행 중 재개는 기존 mapVer 유지)
     S.srcId = srcId || null; S.char = st.char; S.name = name || S.name; S.run = { state: st, until: st.gen + S.gens, status: 'idle', prog: { done: 0, n: LAB.POP }, src: S.srcId, name: S.name };
     save(LS_RUN, { state: st, until: S.run.until, name: S.name, src: S.srcId }); go('run'); startJob();
@@ -347,7 +363,8 @@
   }
   function go(v) { view = v; render(); }
   function render() {
-    const m = S.msg; S.msg = ''; if (view !== 'home') homeSeen = false;
+    const note = S.note || ''; if (view !== 'run' && view !== 'result') S.note = '';
+    const m = [note, S.msg].filter(Boolean).join(' '); S.msg = ''; if (view !== 'home') homeSeen = false;
     if (view === 'home') {
       const run = load(LS_RUN, null), n = saves().length;
       if (!homeSeen || !homeCur) { homeCur = homePick(); homeSeen = true; }
@@ -357,19 +374,19 @@
         <button class="lb ok hb" id="lbNew">새 연구 시작</button><button class="lb hb" id="lbSaves">내 저장 목록 (${n})</button><button class="lb hb" id="lbRank">🏆 랭킹 (온라인 · 캐릭터별 1~3위)</button><div class="msg">${esc(m)}</div></div>`;
       startHomeAnim(homeCur.study && homeCur.study.stats); startSpin($('#hmCv'), homeCur.id);
       $('#lbBack').onclick = leave; $('#lbNew').onclick = () => go('pick'); $('#lbSaves').onclick = () => go('saves'); $('#lbRank').onclick = () => { S.rkChar = S.rkChar || S.char || 'swordsman'; go('rank'); };
-      if (run) $('#lbResume').onclick = () => { S.srcId = run.src || null; S.name = run.name || ''; S.run = { state: run.state, until: run.until, status: 'paused', prog: { done: 0, n: LAB.POP }, src: S.srcId, name: S.name }; S.char = run.state.char; go('run'); startJob(); };
+      if (run) $('#lbResume').onclick = () => { noteGraphReset(run.state); S.srcId = run.src || null; S.name = run.name || ''; S.run = { state: run.state, until: run.until, status: 'paused', prog: { done: 0, n: LAB.POP }, src: S.srcId, name: S.name }; S.char = run.state.char; go('run'); startJob(); };
     } else if (view === 'pick') {
       P.innerHTML = hd('캐릭터 선택') + `<div class="bd"><div class="muted">연구할 캐릭터를 골라요. 고른 캐릭터의 AI만 이 연구에서 바뀌어요.</div><div class="gr">${CHARACTERS.map(c => `<div class="ch" data-id="${c.id}"><img src="${portrait(c.id)}" alt=""><div class="n">${esc(c.name)}</div></div>`).join('')}</div></div>`;
       $('#lbBack').onclick = () => go('home'); P.querySelectorAll('.ch').forEach(el => el.onclick = () => { S.char = el.dataset.id; S.p = G.defaults(); S.base = G.defaults(); S.opp = S.char; S.name = ''; go('alloc'); });
     } else if (view === 'alloc') {
       const t = sum(S.p), ok = t === G.TOTAL, c = chr(S.char);
-      P.innerHTML = hd(`${esc(c.name)} · 포인트 분배`) + `<div class="bd"><div class="sum ${ok ? 'ok' : 'no'}" id="lbSum">${ok ? `총합 ${G.TOTAL}/${G.TOTAL} · 준비 완료` : `총합 ${t}/${G.TOTAL} · ${t > G.TOTAL ? t - G.TOTAL + '포인트 줄이세요' : G.TOTAL - t + '포인트 남았어요'}`}</div>
+      P.innerHTML = hd(`${esc(c.name)} · 포인트 분배`) + `<div class="mid"><div class="bd"><div class="sum ${ok ? 'ok' : 'no'}" id="lbSum">${ok ? `총합 ${G.TOTAL}/${G.TOTAL} · 준비 완료` : `총합 ${t}/${G.TOTAL} · ${t > G.TOTAL ? t - G.TOTAL + '포인트 줄이세요' : G.TOTAL - t + '포인트 남았어요'}`}</div>
         <div class="hint">포인트는 합쳐 ${G.TOTAL}, 한 항목은 ${G.MIN}~${G.MAX}예요. 기본값이면 지금 AI 모드와 같아요. ❓에서 항목 설명을 다시 볼 수 있어요.</div>${IT.map(it => `<div class="it" data-k="${it.id}"><div class="nm"><b>${it.name}</b><span>${esc(it.desc)}</span><div class="bar"><i style="width:${S.p[it.id] / G.MAX * 100}%"></i></div></div><button class="lb pm" data-d="-1" ${S.p[it.id] <= G.MIN ? 'disabled' : ''}>−</button><div class="v${S.p[it.id] !== it.def ? ' d' : ''}">${S.p[it.id]}</div><button class="lb pm" data-d="1" ${S.p[it.id] >= G.MAX || t >= G.TOTAL ? 'disabled' : ''}>+</button></div>`).join('')}
-        ${gensUI(S.gens)}${oppSel()}${mapSel()}<div class="msg">${esc(m)}</div></div>
+        ${gensUI(S.gens)}${oppSel()}${mapSel()}<div class="msg">${esc(m)}</div></div><div class="moreHint off" id="lbMore">↓ 아래로 스크롤하면 항목이 더 있어요</div></div>
         <div class="ft"><button class="lb" id="lbReset">기본값</button><button class="lb" id="lbTest" ${ok ? '' : 'disabled'}>시험전</button><button class="lb go" id="lbEvo" ${ok ? '' : 'disabled'}>진화 시작</button></div>`;
       $('#lbBack').onclick = () => go('pick');
       P.querySelectorAll('.it[data-k]').forEach(row => row.querySelectorAll('.pm').forEach(b => b.onclick = () => { const k = row.dataset.k, d = +b.dataset.d, v = S.p[k] + d; if (v < G.MIN || v > G.MAX || (d > 0 && sum(S.p) >= G.TOTAL)) return; S.p[k] = v; render(); }));
-      $('#lbReset').onclick = () => { S.p = G.defaults(); render(); }; bindGens(); bindMap();
+      $('#lbReset').onclick = () => { S.p = G.defaults(); render(); }; bindGens(); bindMap(); bindMore();
       $('#lbTest').onclick = () => playGene(LAB.makeGene(S.char, S.p), S.opp || S.char, S.map);
       $('#lbEvo').onclick = () => { S.base = Object.assign({}, S.p); const seed = (Math.random() * 4294967296) >>> 0; S.srcId = null; S.name = ''; S.run = { state: LAB.start(S.char, S.p, seed), until: S.gens, status: 'idle', prog: { done: 0, n: LAB.POP }, src: null, name: '' }; save(LS_RUN, { state: S.run.state, until: S.run.until }); go('run'); startJob(); };
     } else if (view === 'run') {
@@ -462,7 +479,8 @@
     e('#lbGenTx').textContent = `${Math.min(g + (running ? 1 : 0), N)} / ${N}세대`; e('#lbState').textContent = running ? '진화 중…' : R.status === 'paused' ? '⏸ 일시정지' : '';
     e('#lbBar').style.width = Math.min(100, (g + d / n) / N * 100) + '%'; const vl = running && R.prog && R.prog.val, tf = R.state.top && R.state.top.fit; e('#lbSub').textContent = vl ? `${g}세대 완료 · 최종 검증 중 ${d}/${n}후보 (새 상대·맵 ${LAB.VSETS * 2}판)` : `${g}세대 완료${running ? ` · 지금 ${d}/${n}배분` : ''}${tf != null ? ` · 1위 기본 AI 대비 ${sgn(tf)}` : ''}`;
     if (vl) e('#lbBar').style.width = '100%';
-    const sp = R.ema || spd(), left = N - g; e('#lbEta').textContent = running ? (R.ema && g > (R.started || 0) ? `남은 시간 ${fmtT(sp * left)} · 세대당 ${sp.toFixed(2)}초` : '속도를 재는 중…') : (sp ? `남은 시간 ${fmtT(sp * left)} (일시정지 중)` : '');
+    const sp = R.ema || spd(), left = N - g, extra = valT(sp || 0);
+    e('#lbEta').textContent = vl ? (sp ? `최종 검증 남은 시간 ${fmtT(extra * Math.max(0, 1 - d / Math.max(1, n)))} · 세대당 ${sp.toFixed(2)}초` : '최종 검증 중…') : running ? (R.ema && g > (R.started || 0) ? `남은 시간 ${fmtT(sp * left + extra)} (마지막 검증 포함) · 세대당 ${sp.toFixed(2)}초` : '속도를 재는 중…') : (sp ? `남은 시간 ${fmtT(sp * left + extra)} (일시정지 중, 마지막 검증 포함)` : '');
     e('#lbPause').textContent = running ? '⏸ 일시정지' : '▶ 이어서'; e('#lbMode').textContent = wMode ? '계산: ' + wMode + ' · 화면을 나가면 마지막 완료 세대를 저장하고 멈춰요' : ''; if (e('#lbMaps')) e('#lbMaps').innerHTML = mapsNote(R.state);
     const now = elapsed(); if (!running || now - lastGraph > 1000) { lastGraph = now; graph(e('#lbCv'), LAB.histView(R.state), g, R.state.h0, (R.state.ev || 1) >= 2); }
   }
@@ -483,14 +501,14 @@
     { h: '내 캐릭터와 육각형', view: 'home', hi: '.hm', body: '왼쪽에서 연구한 캐릭터가 돌고 있어요(들어올 때마다 바뀌어요). 오른쪽 위는 그 연구의 <b>승률</b>, 아래 육각형은 <b>명중·회피·이동력·생존력·적응력·우세도</b>예요. 승률이 높을수록 육각형의 바깥 테두리가 커져요. 연구가 없으면 비어 있어요.' },
     { h: '새 연구 시작', view: 'home', hi: '#lbNew', body: '먼저 <b>새 연구 시작</b>을 눌러, 어떤 캐릭터의 AI를 키울지 골랐어요.' },
     { h: '캐릭터 선택', view: 'pick', hi: 'pick-row', body: '연구할 캐릭터를 골라요. 고른 캐릭터의 AI만 이 연구에서 바뀌어요.' },
-    { h: '포인트 분배', view: 'alloc', hi: '#lbSum', body: 'AI의 성격은 포인트 ' + G.ITEMS.length + '가지로 나눠요. 모두 합쳐 <b>' + G.TOTAL + '포인트</b>이고, 한 항목은 <b>0~12</b>예요. 기본값이면 지금 AI 모드와 같아요.' },
-    { h: '포인트 항목', view: 'alloc', hi: '.it[data-k="evade"]', body: '각 항목이 무엇을 바꾸는지는 이름 아래에 있어요. <b>+</b>와 <b>−</b>로 나눠 보세요.' },
-    { h: '세대 수', view: 'alloc', hi: '#lbGens', body: '여러 배분을 만들어 싸워 보고, 잘한 것만 남겨 조금씩 바꿔 다음 세대를 만들어요. 한 번 반복하는 단위가 <b>세대</b>예요. 10부터 1000까지 고를 수 있어요. 처음엔 적은 수부터 시험해 보세요.' },
+    { h: '포인트 분배', view: 'alloc', hi: '#lbSum', body: 'AI의 성격은 포인트 ' + G.ITEMS.length + '가지로 나눠요. 모두 합쳐 <b>' + G.TOTAL + '포인트</b>이고, 한 항목은 <b>0~12</b>예요. 기본값이면 지금 AI 모드와 같아요. 항목이 많아서, <b>아래를 스크롤하면 더 볼 수 있어요</b>.' },
+    { h: '포인트 항목', view: 'alloc', hi: '.it[data-k="evade"]', body: '각 항목이 무엇을 바꾸는지는 이름 아래에 있어요. <b>+</b>와 <b>−</b>로 나눠 보세요. 아래를 스크롤하면 평타 노리기·대치 거리 같은 항목도 나와요.' },
+    { h: '세대 수', view: 'alloc', hi: '#lbGens', body: '여러 배분을 만들어 싸워 보고, 잘한 것만 남겨 조금씩 바꿔 다음 세대를 만들어요. 한 번 반복하는 단위가 <b>세대</b>예요. 10부터 1000까지 고를 수 있어요. 처음엔 적은 수부터 시험해 보세요. 휴대전화에서는 세대가 많을수록 시간이 꽤 걸릴 수 있어요.' },
     { h: '진화 시작', view: 'alloc', hi: '#lbEvo', body: '준비되면 <b>진화 시작</b>을 누르세요. 시간이 걸릴 수 있어요.' },
     { h: '점수 그래프', view: 'home', hi: null, img: 'lab_run_graph', body: '진행 화면의 그래프예요. 점수는 같은 판에서 <b>기본 AI</b>보다 얼마나 잘했는지예요(점선 0 = 기본 AI와 같음). 노란 선은 여러 세대 동안 쌓인 1위의 점수, 파란 선은 그 세대 평균이에요. 끝나면 상위 후보를 처음 보는 상대·맵에서 다시 재서 진짜 1위를 골라요.' },
     { h: '평가 맵', view: 'home', hi: null, img: 'lab_run_maps', body: '평가할 때는 아레나만이 아니라, 일반 1대1 맵을 돌아가며 씁니다. 물이나 열차 같은 기믹이 있는 맵에서도 잘하도록 하기 위해서예요.' },
     { h: '저장하기', view: 'home', hi: null, img: 'lab_result_save', body: '결과가 마음에 들면 이 기기에 <b>저장</b>해 두세요. 진화 중에 화면을 나가도, 마지막에 끝난 세대까지는 보관돼요.' },
-    { h: '이어서 진화하기', view: 'home', hi: null, img: 'lab_result_cont', body: '저장한 연구는 나중에 <b>이어서 진화</b>시킬 수 있어요. 개체군과 누적 세대, 그래프가 그대로 이어져요.' },
+    { h: '이어서 진화하기', view: 'home', hi: null, img: 'lab_result_cont', body: '저장한 연구는 나중에 <b>이어서 진화</b>시킬 수 있어요. 개체군과 누적 세대는 그대로 이어져요. 점수 매기는 방식이 바뀐 옛 연구는, 그래프만 지금 세대부터 새로 그려요.' },
     { h: '한 판 시험', view: 'home', hi: null, img: 'lab_result_play', body: '저장한 AI나 방금 나온 결과로, 실제로 <b>한 판</b>을 볼 수 있어요. 상대와 시험 맵도 고를 수 있어요.' },
     { h: '온라인 등록과 왕위 쟁탈전', view: 'home', hi: null, img: ['lab_result_online', 'lab_king', 'lab_rank'], body: '키운 AI를 온라인에 등록할 수 있어요. 캐릭터마다 자리는 <b>3개</b>예요. 빈자리가 있으면 바로 1위가 되고, 자리가 차 있으면 1위와 한 판 붙어야 해요. 맵과 시드는 서버가 정하고, 서버가 직접 다시 돌려 공정하게 판정해요.' }
   ];

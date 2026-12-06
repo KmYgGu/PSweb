@@ -38,6 +38,9 @@ const nicks = r => (r.j && r.j.ranks || []).map(e => e.nick).join(',');
     const old10 = Object.fromEntries(G.ITEMS.filter(it => !it.v).map(it => [it.id, it.def])); // t371u 이전 화면이 보내는 10항목(총합 40)
     r = await call('POST', '/lab/entries', { char: 'tank', p: old10, nick: '옛화면' }, '10.0.0.8'); ok('옛 10항목 유전자 → 새 항목 기본값으로 받음', r.s === 201 && r.j.entry.p.hold === 4 && Object.keys(r.j.entry.p).length === G.ITEMS.length, r.j);
     r = await call('POST', '/lab/entries', { char: 'mage', p: { ...old10, deal: 0 }, nick: '반쪽' }, '10.0.0.8'); ok('새 항목 일부만 → 거절', r.s === 400 && r.j.code === 'bad_gene', r.j);
+    r = await call('POST', '/lab/entries', { char: 'tank', p: G.defaults(), nick: '새화면' }, '10.0.0.10'); ok('옛 10항 기본값과 새 14항 기본값 = 중복(409)', r.s === 409 && r.j.code === 'duplicate', r.j);
+    r = await call('POST', '/lab/entries', { char: 'assassin', p: G.defaults(), nick: '새기본' }, '10.0.0.11'); ok('새 14항 기본값 등록', r.s === 201 && r.j.accepted, r.j);
+    r = await call('POST', '/lab/entries', { char: 'assassin', p: old10, nick: '옛기본' }, '10.0.0.12'); ok('새 14항 기본값 등록 뒤 옛 10항 기본값 = 중복(409)', r.s === 409 && r.j.code === 'duplicate', r.j);
     r = await call('POST', '/lab/entries', { char: 'nobody', p: P.A, nick: '해커' }, '10.0.0.6'); ok('없는 캐릭터 거절', r.s === 400, r.j);
     r = await call('POST', '/lab/entries', { char: 'swordsman', p: P.D, nick: '중복' }, '10.0.0.7'); ok('같은 배분 중복 거절', r.s === 409, r.j);
     r = await call('POST', '/lab/entries', { char: 'swordsman', p: P.A, nick: 'www.x.com' }, '10.0.0.7'); ok('닉네임 URL 거절', r.s === 400 && r.j.code === 'text', r.j);
