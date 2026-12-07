@@ -194,6 +194,11 @@
     dtShot: '............/........o.../..........y./.....o...o../.....yo....y/....gggggg../NNNnllllllyy/NNNndddddd../NNN........y/.........o../..........y./........o...',
     dtSpring: '.....ww...../....w..w..../............/...zzzzzz.../..z......x../...xxxxxx.../..z......x../...zzzzzz.../..z......x../...xxxxxx.../.dddddddddd./.kkkkkkkkkk.',
     dtPierce: '.........zwz/.........l../........l..x/.......lx.../......l...../.....l....../..Y.l....xxx/...Y......../..n.Y......./.n.....xxx../Y.........../............',
+    // 심영 (js/simyoung.js)
+    syBomb: '............/....NNNN..../...NnnnnN.../..NnNnnNnN../..NnnNNnnN../..NnNnnNnN../...NnnnnN.../....NNNN..../..o.y..o.y../.y..o.y..o../..o......y../............',
+    sySpeech: '..k......k../.ss......ss./..B..gg..B../...BggggB.../...BssssB.../...BskskB.../...BssssB.../...BBmBBB.../...BBmBBB.../...BBBBBB.../....kk.kk.../....kk.kk...',
+    syGuard: '....kkkk..../...kkykkk.../...kkkkkk.../....ssss..../....skks..../...kkkkkk.../..kkwkkkkk../..kkwkykkk../..s.kkkk.s../....kk.kk.../....kk.kk.../...kkk.kkk..',
+    syHospital: '.....rr...../.....rr...../...rrrrrr.../...rrrrrr.../.....rr...../RRRRRRRRRRRR/wwwwwwwwwwww/wccwwwwwccww/wccwwnnwccww/wwwwwnnwwwww/wwwwwnnwwwww/llllllllllll',
     // 잭오랜턴 (js/jacko.js)
     jackStep: '....zzzz..../..zz....zz../.z...kk...z./z...kxxk...z/....kxxk..../.....kk...z./....xxxx..z./...x.xx.x.z./.z..x..x..z./..z.x..x.z../...zzz.zz.../............',
     jackTower: '..o......o../.....PP...../...kRRRRk.../..kRoRRoRk../..kRRRRRRk../..kRooooRk../...kRRRRk.../o....dd....o/.....dd...../.....dd...../....dddd..../...dddddd...',
