@@ -25,41 +25,67 @@
     // kick: 흰 공 치는 힘 = base + 공격력 × atk + 이동속도 × spd (× 공격 배율, 몸으로 닿으면 × body), max 상한
     // hit: 흰 공이 캐릭터를 칠 때 (상대 속도 min 이상) 피해 = (속도 − min) × k + base, 넉백 = 120 + 속도 × kb
     // fall: 캐릭터 포켓 낙하 피해(최대 체력 비율)·발 판정 반경 (r 걸어서 / push 넉백 중)·다시 빠질 때까지 무적·AI 가 피하는 거리, scratch: 스크래치 피해, ann: 안내 시간
-    billiard: { table: { L: 24, R: 336, T: 132, B: 518 }, r: 7, cap: { corner: 15, side: 14 }, fric: 0.32, roll: 18, rest: 0.8, ballE: 0.96,
+    billiard: { table: { L: 24, R: 336, T: 132, B: 518 }, r: 19, cap: { corner: 26, side: 24 }, fric: 0.32, roll: 18, rest: 0.8, ballE: 0.96,
       kick: { base: 60, atk: 5, spd: 0.9, body: 0.5, max: 860 }, hit: { min: 230, k: 0.05, base: 5, kb: 0.22, cd: 0.45 },
-      fall: { k: 0.05, r: 5, push: 10, imm: 2.5, avoid: 30 }, scratch: { k: 0.03, delay: 0.6 }, ann: 1.5, win8: 0.9,
+      fall: { k: 0.05, r: 7, push: 14, imm: 2.5, avoid: 42 }, scratch: { k: 0.03, delay: 0.6 }, ann: 1.5, win8: 0.9,
       ai: { cue: 0.7, turn: 5.5, dur: [1.6, 3.2] } },
-    spawns: [{ x: 180, y: 200 }, { x: 180, y: 450 }],
+    spawns: [{ x: 180, y: 164 }, { x: 180, y: 486 }], // 큰 공 랙·흰 공과 겹치지 않게 짧은 쿠션 쪽으로
   };
   const S0 = STAGE_DEFS.billiard.billiard, TB = S0.table, MID = (TB.T + TB.B) / 2;
-  const POCKETS = [[TB.L + 3, TB.T + 3, 'c'], [TB.R - 3, TB.T + 3, 'c'], [TB.L - 1, MID, 's'], [TB.R + 1, MID, 's'], [TB.L + 3, TB.B - 3, 'c'], [TB.R - 3, TB.B - 3, 'c']]; // 흡입 중심 (그림은 조금 바깥: HOLE)
-  const HOLE = P => P[2] === 'c' ? [P[0] + (P[0] < 180 ? -2 : 2), P[1] + (P[1] < MID ? -2 : 2), 12] : [P[0] + (P[0] < 180 ? -2 : 2), P[1], 11];
+  const POCKETS = [[TB.L + 2, TB.T + 2, 'c'], [TB.R - 2, TB.T + 2, 'c'], [TB.L - 2, MID, 's'], [TB.R + 2, MID, 's'], [TB.L + 2, TB.B - 2, 'c'], [TB.R - 2, TB.B - 2, 'c']]; // 흡입 중심 (그림은 조금 바깥: HOLE)
+  const HOLE = P => P[2] === 'c' ? [P[0] + (P[0] < 180 ? -5 : 5), P[1] + (P[1] < MID ? -5 : 5), 20] : [P[0] + (P[0] < 180 ? -5 : 5), P[1], 19];
 
-  // ---------- 공 그림 (미리 렌더, 15×15 픽셀) ----------
+  // ---------- 공 그림 (미리 렌더) ----------
+  // SPR=39, r=19: 일반 캐릭터 실측(불투명 영역 중앙값 가로 약 42·세로 약 56, 기본 스프라이트 54)보다 살짝 작게. HUD 는 축소하면 번호가 뭉개져서 13px 전용 그림을 씀
+  const SPR = 39, HUD = 13;
   const COLS = { 1: '#f2c230', 2: '#2a5ad0', 3: '#d8342c', 4: '#7a2aa8', 5: '#f07a1a', 6: '#1a9040', 7: '#8a2a1a', 8: '#1a1a20' };
-  const DIG = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111' };
+  const DIG5 = { // 5×7
+    0: '.111.1...11...11...11...11...1.111.', 1: '..1...11....1....1....1....1...111.',
+    2: '.111.1...1....1..11..1...1....11111', 3: '.111.'+'1...1'+'....1'+'.111.'+'....1'+'1...1'+'.111.',
+    4: '1...11...11...111111....1....1....1', 5: '111111....1....1111.....11...1.111.',
+    6: '.111.1...11....1111.1...11...1.111.', 7: '11111....1...1...1....1....1....1..',
+    8: '.111.1...11...1.111.1...11...1.111.', 9: '.111.1...11...1.1111....11...1.111.',
+  };
+  const DIG3 = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111' };
   const shadeC = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = c => clamp(Math.round(c * k), 0, 255); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
-  const sprC = {};
+  const sprC = {}, hudC = {};
+  function paintBall(x, sz, n) {
+    const c0 = (sz - 1) / 2, R = sz / 2, base = n === 0 ? '#f4f2ea' : COLS[n > 8 ? n - 8 : n], stripe = n > 8;
+    const band = Math.round(sz * 0.23), edge = R - 1.15, rim = R - 0.35;
+    for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) {
+      const dx = i - c0, dy = j - c0, d = Math.hypot(dx, dy); if (d > rim) continue;
+      let col = stripe ? (Math.abs(dy) <= band ? base : '#f4f2ea') : base;
+      const lit = (dx + dy) / (sz * 0.7);
+      let k = 1 - Math.max(0, lit) * 0.38 + Math.max(0, -lit) * 0.12;
+      if (d > edge) k *= 0.62;
+      x.fillStyle = shadeC(col, k); x.fillRect(i, j, 1, 1);
+    }
+    if (n > 0) {
+      const cr = sz >= 30 ? 9 : 4, cx = Math.round(c0), cy = Math.round(c0);
+      x.fillStyle = '#f8f6ee';
+      for (let j = -cr; j <= cr; j++) for (let i = -cr; i <= cr; i++) if (i * i + j * j <= cr * cr + (sz >= 30 ? 4 : 1)) x.fillRect(cx + i, cy + j, 1, 1);
+      x.fillStyle = '#16161c';
+      const s = String(n);
+      if (sz >= 30) { // 5×7 숫자, 두 자리는 3×7 의 1 + 5×7
+        if (s.length === 1) { const g = DIG5[s], ox = cx - 2, oy = cy - 3; for (let k = 0; k < 35; k++) if (g[k] === '1') x.fillRect(ox + k % 5, oy + (k / 5 | 0), 1, 1); }
+        else { const g = DIG5[s[1]], ox = cx - 4, oy = cy - 3; x.fillRect(ox + 1, oy, 1, 7); x.fillRect(ox, oy + 1, 1, 1); for (let k = 0; k < 35; k++) if (g[k] === '1') x.fillRect(ox + 4 + k % 5, oy + (k / 5 | 0), 1, 1); }
+      } else {
+        if (s.length === 1) { const g = DIG3[s], ox = cx - 1, oy = cy - 2; for (let k = 0; k < 15; k++) if (g[k] === '1') x.fillRect(ox + k % 3, oy + (k / 3 | 0), 1, 1); }
+        else { const g = DIG3[s[1]], ox = cx - 3, oy = cy - 2; x.fillRect(ox + 1, oy, 1, 5); for (let k = 0; k < 15; k++) if (g[k] === '1') x.fillRect(ox + 3 + k % 3, oy + (k / 3 | 0), 1, 1); }
+      }
+    }
+    const hx = Math.round(sz * 0.22), hy = Math.round(sz * 0.22);
+    x.fillStyle = 'rgba(255,255,255,0.9)'; x.fillRect(hx, hy, sz >= 30 ? 4 : 2, 1); x.fillRect(hx, hy + 1, sz >= 30 ? 2 : 1, sz >= 30 ? 2 : 1);
+  }
   function ballSpr(n) {
     if (sprC[n]) return sprC[n];
-    const c = document.createElement('canvas'); c.width = c.height = 15; const x = c.getContext('2d');
-    const base = n === 0 ? '#f4f2ea' : COLS[n > 8 ? n - 8 : n], stripe = n > 8;
-    for (let j = 0; j < 15; j++) for (let i = 0; i < 15; i++) {
-      const dx = i - 7, dy = j - 7, d = Math.hypot(dx, dy); if (d > 7.3) continue;
-      let col = stripe ? (Math.abs(dy) <= 3 ? base : '#f4f2ea') : base;
-      const lit = (dx + dy) / 10; // 왼쪽 위 빛, 오른쪽 아래 그늘
-      let k = 1 - Math.max(0, lit) * 0.38 + Math.max(0, -lit) * 0.12;
-      if (d > 6.4) k *= 0.62;
-      x.fillStyle = col.startsWith('#') ? shadeC(col, k) : col; x.fillRect(i, j, 1, 1);
-    }
-    if (n > 0) { // 번호 원 + 숫자
-      x.fillStyle = '#f8f6ee'; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j <= 11) x.fillRect(7 + i, 7 + j, 1, 1);
-      x.fillStyle = '#16161c'; const s = String(n);
-      if (s.length === 1) { const g = DIG[s]; for (let k = 0; k < 15; k++) if (g[k] === '1') x.fillRect(6 + k % 3, 5 + (k / 3 | 0), 1, 1); }
-      else { x.fillRect(5, 5, 1, 5); const g = DIG[s[1]]; for (let k = 0; k < 15; k++) if (g[k] === '1') x.fillRect(7 + k % 3, 5 + (k / 3 | 0), 1, 1); }
-    }
-    x.fillStyle = 'rgba(255,255,255,0.85)'; x.fillRect(3, 3, 2, 1); x.fillRect(3, 4, 1, 1);
-    return (sprC[n] = c);
+    const c = document.createElement('canvas'); c.width = c.height = SPR; const x = c.getContext('2d');
+    paintBall(x, SPR, n); return (sprC[n] = c);
+  }
+  function hudSpr(n) {
+    if (hudC[n]) return hudC[n];
+    const c = document.createElement('canvas'); c.width = c.height = HUD; const x = c.getContext('2d');
+    paintBall(x, HUD, n); return (hudC[n] = c);
   }
 
   // ---------- 규칙·물리 ----------
@@ -69,7 +95,7 @@
       const S = b.stage.billiard; if (!S) return;
       const mains = b.u.filter(u => !u.summon), side = Math.random() < 0.5 ? 0 : 1;
       const me = mains.find(u => u.team === side) || b.u[0];
-      const dir = side === 0 ? 1 : -1, r = S.r, sp = 2 * r + 1.2, dy = sp * 0.866;
+      const dir = side === 0 ? 1 : -1, r = S.r, sp = 2 * r + 1.6, dy = sp * 0.866;
       const apexY = MID - dir * 2 * dy; // 꼭짓점이 흰 공 쪽
       const slots = []; for (let i = 0; i < 5; i++) for (let j = 0; j <= i; j++) slots.push([180 + (j - i / 2) * sp + rand(-0.7, 0.7), apexY + dir * i * dy + rand(-0.5, 0.5), i, j]); // 살짝 흐트러진 랙 (브레이크가 고르게 퍼지게)
       const solids = [1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - 0.5), stripes = [9, 10, 11, 12, 13, 14, 15].sort(() => Math.random() - 0.5);
@@ -77,8 +103,9 @@
       slots.forEach((s, k) => { if (s[2] === 2 && s[3] === 1) nums[k] = 8; else if (s[2] === 4 && s[3] === 0) nums[k] = corner ? solids.pop() : stripes.pop(); else if (s[2] === 4 && s[3] === 4) nums[k] = corner ? stripes.pop() : solids.pop(); });
       const rest = [...solids, ...stripes].sort(() => Math.random() - 0.5); slots.forEach((s, k) => { if (nums[k] == null) nums[k] = rest.pop(); });
       const balls = slots.map((s, k) => ({ n: nums[k], x: s[0], y: s[1], vx: 0, vy: 0, st: 'on', roll: 0, sink: null }));
-      const cx = clamp(me.x + rand(-24, 24), TB.L + 40, TB.R - 40), cy = clamp(me.y + dir * 42, TB.T + 20, TB.B - 20);
-      const cue = { n: 0, x: cx, y: Math.abs(cy - apexY) < 40 ? apexY - dir * 40 : cy, vx: 0, vy: 0, st: 'on', roll: 0, sink: null };
+      let cx = clamp(180 + rand(-40, 40), TB.L + r + 16, TB.R - r - 16);
+      const cy = clamp(apexY - dir * (2 * r + 16), TB.T + r + 8, TB.B - r - 8); // 랙 꼭짓점 앞, 캐릭터는 짧은 쿠션 쪽 스폰
+      const cue = { n: 0, x: cx, y: cy, vx: 0, vy: 0, st: 'on', roll: 0, sink: null };
       balls.unshift(cue);
       b.bil = { S, balls, cue, foot: { x: 180, y: MID }, grp: [null, null], last: null, hitT: -9, kickT: -9, lastSpd: 0, shot: { cueIn: false }, pend: null, respawnT: null,
         ann: { t: 0, dur: 2.6, big: '포켓볼!', sub: '흰공을 공격해서 여러 공을 넣어보세요!', col: '#ffe27a' }, sinks: [], sfxT: -1, t0: null, side };
@@ -176,7 +203,7 @@
           else o.st = 'in';
         }
       }
-      if (C.st === 'wait' && D.respawnT != null && b.time >= D.respawnT && !b.over) { const p = BIL.freeSpot(b, D, 28); C.x = p.x; C.y = p.y; C.vx = C.vy = 0; C.st = 'on'; C.sink = null; D.respawnT = null; b.ring(C.x, C.y, 2, 18, 0.35, '#ffffff'); }
+      if (C.st === 'wait' && D.respawnT != null && b.time >= D.respawnT && !b.over) { const p = BIL.freeSpot(b, D, 44); C.x = p.x; C.y = p.y; C.vx = C.vy = 0; C.st = 'on'; C.sink = null; D.respawnT = null; b.ring(C.x, C.y, 2, 18, 0.35, '#ffffff'); }
       if (D.pend && b.time - D.pend.at >= S.win8 && !b.over) { const t = D.pend.team; D.pend = null; BIL.finish(b, t, '8번 볼 포켓인'); }
       // ---- 공 물리 (서브스텝) ----
       let vmax = 0; for (const o of balls) if (o.st === 'on') vmax = Math.max(vmax, Math.abs(o.vx), Math.abs(o.vy));
@@ -295,7 +322,7 @@
       b.damage(u, u, dmg, { sure: true, noCrit: true, selfHit: true, element: 'blunt', color: '#ffd0a0' });
       sys(b, `${u.def.name}이(가) 포켓에 빠졌습니다! (체력 -${dmg})`);
       if (u.dead) return;
-      const p = BIL.freeSpot(b, D, 30), q = b.clampPos(p.x, p.y, u.pad, u);
+      const p = BIL.freeSpot(b, D, 46), q = b.clampPos(p.x, p.y, u.pad, u);
       u.x = q.x; u.y = q.y; u.action = null; u.push = null; u.pull = null; u.zone = b.zoneAt(u.x, u.y); u.bilImm = b.time + D.S.fall.imm;
       b.ring(u.x, u.y, 2, 22, 0.35, '#ffe27a'); b.text(u.x, u.y - 70, '퐁!', '#ffe27a', 12);
     },
@@ -332,10 +359,10 @@
         if (o.st === 'in' || o.st === 'wait') continue;
         const k = o.st === 'sink' ? Math.max(0, 1 - o.sink.t / 0.3) : 1, X = o.x, Y = o.y;
         if (k <= 0.02) continue;
-        if (b._v3dStand && o.st === 'on') { const spr = ballSpr(o.n); b._v3dStand.push({ x: X, y: Y, w: 24, h: 40, draw: c => { c.imageSmoothingEnabled = false; c.drawImage(spr, Math.round(X - 7.5), Math.round(Y - 7.5 - 3), 15, 15); } }); continue; }
-        ctx.globalAlpha = 0.32 * k; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(X + 1.5, Y + 2.5, 7 * k, 4 * k, 0, 0, TAU); ctx.fill();
+        if (b._v3dStand && o.st === 'on') { const spr = ballSpr(o.n); b._v3dStand.push({ x: X, y: Y, w: SPR + 8, h: SPR + 20, draw: c => { c.imageSmoothingEnabled = false; c.drawImage(spr, Math.round(X - SPR / 2), Math.round(Y - SPR / 2 - 3), SPR, SPR); } }); continue; }
+        ctx.globalAlpha = 0.32 * k; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(X + 3, Y + 5, (SPR / 2) * k, (SPR * 0.28) * k, 0, 0, TAU); ctx.fill();
         ctx.globalAlpha = 1;
-        const s = 15 * k; ctx.drawImage(ballSpr(o.n), Math.round(X - s / 2), Math.round(Y - s / 2), Math.round(s), Math.round(s));
+        const s = SPR * k; ctx.drawImage(ballSpr(o.n), Math.round(X - s / 2), Math.round(Y - s / 2), Math.round(s), Math.round(s));
       }
       // 포켓에 빠지는 캐릭터 (작아지며 빨려 들어감)
       for (const f of D.sinks) {
@@ -349,17 +376,18 @@
       if (b._v3d) { const self = this; b._v3d.hud(c => self.drawTop(c, b)); return; }
       ctx.save(); ctx.textBaseline = 'middle';
       // 그룹·남은 공 (위 가운데)
-      const w0 = 168, x0 = 180 - w0 / 2, y0 = AR.y + 1;
-      ctx.fillStyle = 'rgba(14,16,24,0.8)'; ctx.fillRect(x0, y0, w0, 25);
+      ctx.imageSmoothingEnabled = false;
+      const w0 = 196, x0 = 180 - w0 / 2, y0 = AR.y + 1;
+      ctx.fillStyle = 'rgba(14,16,24,0.8)'; ctx.fillRect(x0, y0, w0, 31);
       for (let t = 0; t < 2; t++) {
-        const yy = y0 + 6.5 + t * 12, g = D.grp[t], L = BIL.left(D, t);
-        ctx.fillStyle = TEAM_COL[t]; ctx.fillRect(x0, yy - 5, 3, 11);
+        const yy = y0 + 8 + t * 15, g = D.grp[t], L = BIL.left(D, t);
+        ctx.fillStyle = TEAM_COL[t]; ctx.fillRect(x0, yy - 6, 3, 13);
         ctx.font = `bold 9px ${FONT}`; ctx.textAlign = 'left'; ctx.fillStyle = TEAM_COL[t]; ctx.fillText(TN(t), x0 + 6, yy + 0.5);
         ctx.fillStyle = '#e8ecf4'; ctx.fillText(g ? GN[g] : '미정', x0 + 24, yy + 0.5);
         if (g) {
           const nums = g === 'solid' ? [1, 2, 3, 4, 5, 6, 7] : [9, 10, 11, 12, 13, 14, 15];
-          nums.forEach((n, i) => { const o = D.balls.find(q => q.n === n), on = o && o.st === 'on', bx = x0 + 66 + i * 10, by = yy - 4;
-            ctx.globalAlpha = on ? 1 : 0.22; ctx.drawImage(ballSpr(n), bx, by, 9, 9); });
+          nums.forEach((n, i) => { const o = D.balls.find(q => q.n === n), on = o && o.st === 'on', bx = x0 + 68 + i * 14, by = yy - 6;
+            ctx.globalAlpha = on ? 1 : 0.22; ctx.drawImage(hudSpr(n), bx, by); });
           ctx.globalAlpha = 1;
           ctx.textAlign = 'right'; ctx.fillStyle = L === 0 ? '#ffe27a' : '#c8cede'; ctx.fillText(L === 0 ? '→8번!' : `${L}`, x0 + w0 - 3, yy + 0.5);
         } else { ctx.font = `8px ${FONT}`; ctx.fillStyle = '#a8b0c0'; ctx.fillText('먼저 넣은 공이 내 그룹', x0 + 50, yy + 0.5); }
@@ -381,5 +409,5 @@
 
   STAGE_HOOKS.push(BIL);
   if (window.StageExt4 && window.StageExt4.FX_HOOKS) window.StageExt4.FX_HOOKS.push(BIL);
-  window.BILLIARD = { BIL, POCKETS, ballSpr };
+  window.BILLIARD = { BIL, POCKETS, ballSpr, hudSpr, SPR };
 })();
