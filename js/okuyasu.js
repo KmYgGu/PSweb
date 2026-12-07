@@ -149,7 +149,12 @@
     b.shock(E.x, E.y - 18, 6, 50, '#ffffff', 0.3, 4); b.shake(3); b.hitstop(0.12); b.glow(E.x, E.y - 18, 60, BLUE, 0.5);
     const c = Math.cos(E.ang), s = Math.sin(E.ang); b.fx.push({ type: 'streak', x1: E.x, y1: E.y - 18, x2: E.x + c * E.L, y2: E.y + s * E.L - 18, color: '#ffffff', w: E.W * 0.6, t: 0, dur: 0.4 });
     let killed = 0;
-    for (const o of [...b.u]) { if (o.dead || o.team === u.team || o.hidden || o.airborne || !inRect(E, o)) continue;
+    // t378u: 오브젝트 안에 들어간 상대(백병원 입원 syIn · 옷장 속 aoHid closetAo/closetFoe)도 범위 안이면 맞음 — 오브젝트를 먼저 무너뜨려 내보낸 뒤 평소 규칙(즉사 면역·부활 포함)으로 즉사 피해
+    // 그 밖의 숨김(hidden: 루델리안 위상 이동, 아오오니 'away' 이동 중, 미니게임 퇴장)은 오브젝트 안이 아니므로 예전처럼 맞지 않음
+    const inObj = o => !!(o.syIn || o.aoHid === 'closetAo' || o.aoHid === 'closetFoe');
+    const hits = [...b.u].filter(o => !o.dead && o.team !== u.team && !o.airborne && (inObj(o) || !o.hidden) && inRect(E, o));
+    for (const o of hits) { if (o.syIn && b.syEvict) { b.syEvict(o, '공간 삭제!'); b.stats.okEraseObj = (b.stats.okEraseObj || 0) + 1; } else if (o.aoHid && window.AOONI && AOONI.evict && AOONI.evict(b, o)) b.stats.okEraseObj = (b.stats.okEraseObj || 0) + 1; }
+    for (const o of hits) { if (o.dead) continue;
       const hp0 = o.hp, r = b.damage(u, o, Math.ceil(Math.max(1, o.hp)), { fixed: true, delivery: 'melee', element: 'dark', color: '#c8f0ff', noCrit: true, okErase: true });
       if (o.dead) { killed++; b.text(o.x, o.y - 70, '삭제!', '#ffffff', 14); } else if (r === 0 && hp0 === o.hp) b.text(o.x, o.y - 70, '삭제 실패', '#c8d8e8', 9); }
     b.stats.okEraseSwing = (b.stats.okEraseSwing || 0) + 1;

@@ -21,6 +21,7 @@
     guard: { n: 1, dur: 9, spd: 175, gap: 6, slowR: 70, slow: 0.55 },
     hosp: { build: 5, hp: 380, decay: 27, heal: 0.015, taunt: 2.4, run: 520 },
   };
+  const BOMB_SHOUT = '홎둦괒잦!'; // t378u: 폭★8 시전 외침 (흡수해 쓸 때도 use() 안에서 나옴)
   const L0 = b => b.simyoung || (b.simyoung = { cakes: [], fly: [], leave: [], fx: [] });
   const bubble = (b, u, txt, color) => { b.texts.push({ x: u.x, y: u.y - 70, txt, color: color || '#fff6dc', size: 10, t: 0, dur: 1.6, bubble: true, u }); b.hooks.onVoice && b.hooks.onVoice(u, txt, null); };
   const mainFoe = (b, u) => { const L = b.u.filter(o => o.team !== u.team && !o.summon && !o.dead); if (!L.length) return null; let m = L[0]; for (const o of L) if (dist(u, o) < dist(u, m)) m = o; return m; };
@@ -81,7 +82,7 @@
   SKILLS.syBomb = { desc: '맵 무작위 지점에 호두과자 3개가 생깁니다. 호두과자는 심영 주변 70~190px 안에 커다랗게 생기고(굴러오지 않고 제자리에 있음, 반지름 42px 안에 들어가면 줍습니다) 상대가 밟으면(반지름 24px) 으깨집니다. 상대의 공격이 심영이나 다른 대상에게 정상으로 들어가면, 그 맞은 자리 근처(56px)의 호두과자도 으깨집니다. 호두과자 자체는 오브젝트가 아니라 공격을 막거나 흡수하거나 타깃이 되지 않습니다. 18초가 지나면 사라집니다. 8개를 모으면 0.7초 뒤 대폭발이 일어나 맵 전체의 모든 상대에게 ATK×5 피해(방어 30% 무시). 모은 개수는 심영 머리 위에 표시됩니다.',
     canUse: (u, e, d, b) => !u.syIn && (u.syCake || 0) < D.bomb.need && L0(b).cakes.filter(k => k.u === u).length <= 3,
     use(u, e0, b, s) { const C = { ...D.bomb, ...s }, L = L0(b);
-      bubble(b, u, '호두과자 사려~!', '#ffe0b0'); b.stats.syBomb = (b.stats.syBomb || 0) + 1;
+      bubble(b, u, BOMB_SHOUT, '#ffe0b0'); b.stats.syBomb = (b.stats.syBomb || 0) + 1;
       for (let i = 0; i < C.n; i++) { const p = cakeSpot(b, u, C); L.cakes.push({ u, x: p.x, y: p.y, t: 0, life: C.life, C }); } } };
   // t377u: 호두과자는 유닛이 아님(공격을 막거나 타깃이 되지 않음). 상대 공격이 실제 대상에게 정상으로 들어간 지점 근처의 호두과자만 으깨짐
   function smashNear(b, x, y, src) { const L = b.simyoung; if (!L || b.over) return;
@@ -127,14 +128,21 @@
   function disperse(b, u) { const L = L0(b); const bf = u.buff('sySpeech'); if (bf) bf.t = 0;
     for (const w of citizensOf(b, u)) { const p = edge(b); L.leave.push({ def: w.summon.rd, x: w.x, y: w.y, tx: p.x, ty: p.y, t: 0 }); w.summon.ended = true; GHOUL.removeSummon(b, w); } }
   // t375u: 연설 도중 백병원이 완공되어 달려가거나 입원하면 연설을 정리 (시민은 해산, 연설 버프·분노 상태 해제). 안 그러면 시민이 계속 남아 싸우고 심영은 입원한 채 버프 고리만 남음
-  function endSpeech(b, u) { if ((u.action && u.action.type === 'sySpeech') || u.buff('sySpeech') || citizensOf(b, u).length) { disperse(b, u); u.buffs = u.buffs.filter(x => x.type !== 'sySpeech'); bubble(b, u, '해산!', '#c8d8ff'); } }
-  function citStep(b, w, dt) { const S = w.summon, u = S.owner, C = D.speech; S.pt += dt; w.kx = w.ky = 0; w.statuses = []; w.action = null; S.t = 99;
+  function endSpeech(b, u) { if ((u.action && u.action.type === 'sySpeech') || u.buff('sySpeech') || citizensOf(b, u).length) { disperse(b, u); u.buffs = u.buffs.filter(x => x.type !== 'sySpeech'); if (u.action && u.action.type === 'sySpeech') u.action = null; bubble(b, u, '해산!', '#c8d8ff'); } }
+  // t378u: 시민 자리 — 정해 둔 자리(각도·거리)가 벽·고체·맵 밖이면 갈 수 있는 다른 각도·거리로 다시 잡음 (못 가서 심영 쪽으로 몰려 밀치는 일 방지)
+  function citSpot(b, u, S, C) { const at = (a, r) => ({ x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r * 0.7 });
+    const ok = (p) => { const q = b.clampPos(p.x, p.y, 4); return Math.abs(q.x - p.x) < 1 && Math.abs(q.y - p.y) < 1 && !b.blockAt(p.x, p.y - 4, 8) && Math.hypot(p.x - u.x, p.y - u.y) > 22; };
+    if (S.rr == null) S.rr = C.r; let p = at(S.ang, S.rr); if (ok(p)) return p;
+    for (const r of [C.r, C.r * 1.25, C.r * 0.8, C.r * 1.5, C.r * 0.65]) for (const da of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.1, -2.1, 2.6, -2.6, Math.PI]) { const a = S.ang + da, q = at(a, r); if (ok(q)) { S.ang = a; S.rr = r; return q; } }
+    return { x: S.x0, y: S.y0 }; } // 갈 곳이 없으면 그 자리에 가만히 (심영을 밀지 않음)
+  function speechLive(u) { return !!(u && !u.dead && !u.syIn && !u.airborne && u.action && u.action.type === 'sySpeech'); }
+  function citStep(b, w, dt) { const S = w.summon, u = S.owner, C = D.speech; if (!speechLive(u)) { endSpeech(b, u); return; } S.pt += dt; w.kx = w.ky = 0; w.statuses = []; w.action = null; S.t = 99;
     const goTo = (tx, ty, sp) => { const dx = tx - S.x0, dy = ty - S.y0, d = Math.hypot(dx, dy); if (d < 2) return true; const st = Math.min(d, sp * dt); S.x0 += dx / d * st; S.y0 += dy / d * st; w.facing = dx >= 0 ? 1 : -1; S.walk = (S.walk || 0) + dt; return false; };
     if (S.x0 == null) { S.x0 = w.x; S.y0 = w.y; }
     if (S.anger > 0 && S.foe && !S.foe.dead) { S.anger -= dt; const f = S.foe, d = Math.hypot(f.x - S.x0, f.y - S.y0);
       if (d > 18 + f.pad) goTo(f.x + (S.x0 < f.x ? -14 : 14), f.y, C.walk * 1.3);
       else { S.punch = (S.punch || 0) - dt; w.facing = f.x >= S.x0 ? 1 : -1; if (S.punch <= 0) { S.punch = C.punch; b.damage(u, f, u.st.atk * C.mult, { element: 'blunt', delivery: 'melee', noCrit: true, color: '#ffd0b0' }); b.sparks(f.x, f.y - 18, '#ffd0b0', 3, 100); b.stats.syCitHit = (b.stats.syCitHit || 0) + 1; } } }
-    else { const tx = u.x + Math.cos(S.ang) * C.r, ty = u.y + Math.sin(S.ang) * C.r * 0.7; if (goTo(tx, ty, C.walk)) { S.walk = 0; w.facing = u.x >= S.x0 ? 1 : -1; } }
+    else { const sp = citSpot(b, u, S, C), tx = sp.x, ty = sp.y; if (goTo(tx, ty, C.walk)) { S.walk = 0; w.facing = u.x >= S.x0 ? 1 : -1; } }
     const q = b.clampPos(S.x0, S.y0, 4); S.x0 = q.x; S.y0 = q.y; w.x = S.x0; w.y = S.y0; }
   function angerAll(b, u, src) { const cs = citizensOf(b, u); if (!cs.length || !src || src.summon) return; let fresh = false;
     for (const w of cs) { if (w.summon.anger <= 0) fresh = true; w.summon.anger = D.speech.angerT; w.summon.foe = src; }
@@ -203,6 +211,8 @@
     const r = oDmg.call(this, src, tgt, amt, o);
     if (r > 0 && src && src.team !== tgt.team && !o.dot) { smashNear(this, tgt.x, tgt.y, src); if (tgt.action && tgt.action.type === 'sySpeech') angerAll(this, tgt, src.summon ? src.summon.owner : src); }
     return r; };
+  // t378u: 오쿠야스 '공간 삭제' 등이 입원 중인 유닛에게 닿으면 백병원을 무너뜨려 밖으로 내보냄 (그 뒤 평소 규칙으로 피해)
+  Battle.prototype.syEvict = function (u, why) { const H = u && u.syIn; if (!H) return false; collapse(this, H, why || '백병원 철거'); if (u.syIn) { u.syIn = null; u.action = null; } return true; };
   const oFixed = Battle.prototype.fixedDamage;
   Battle.prototype.fixedDamage = function (src, tgt, amt, o) {
     if (isCit(tgt) || isG(tgt)) { if (src && src.team !== tgt.team) fly(this, tgt, src); return 0; }
@@ -213,11 +223,16 @@
   const oKb = Battle.prototype.knockback; Battle.prototype.knockback = function (tgt, ...a) { if (isCit(tgt) || isG(tgt) || isSite(tgt) || tgt.syIn) return; return oKb.call(this, tgt, ...a); };
   const oPull = Battle.prototype.pull; Battle.prototype.pull = function (tgt, ...a) { if (isCit(tgt) || isG(tgt) || isSite(tgt) || tgt.syIn) return; return oPull.call(this, tgt, ...a); };
 
+  // t378u: 심영의 시민·전위대·건설 현장은 같은 편 유닛과 몸이 부딪혀도 서로 밀치지 않음 (game.js collide 의 밀어내기 자체를 건너뜀). 상대와는 그대로 (전위대 길막)
+  const oCollide = Battle.prototype.collide;
+  Battle.prototype.collide = function (a, c) { if (a.team === c.team && (isCit(a) || isG(a) || isSite(a) || isCit(c) || isG(c) || isSite(c))) return; return oCollide.call(this, a, c); };
+
   // ---------- 스테이지 훅 (모든 스테이지) ----------
   STAGE_HOOKS.push({
     match: () => false,
     step(b, dt) {
       if (b.winner && b.winner.summon && (isCit(b.winner) || isG(b.winner) || isSite(b.winner))) b.winner = b.winner.summon.owner;
+      for (const u of b.u) if (!u.dead && u.buffs && u.buffs.length && !(u.action && u.action.type === 'sySpeech') && u.buffs.some(x => x.type === 'sySpeech')) u.buffs = u.buffs.filter(x => x.type !== 'sySpeech'); // t378u: 연설이 끝났는데 남은 연설 버프(고리) 정리
       const L = b.simyoung; if (L) { for (const f of L.fly) { f.t += dt; f.x += f.vx * dt; } L.fly = L.fly.filter(f => f.t < 0.9);
         for (const v of L.leave) { v.t += dt; const dx = v.tx - v.x, dy = v.ty - v.y, d = Math.hypot(dx, dy); if (d > 2) { v.x += dx / d * Math.min(d, 150 * dt); v.y += dy / d * Math.min(d, 150 * dt); v.face = dx >= 0 ? 1 : -1; } } L.leave = L.leave.filter(v => v.t < 1.6);
         L.fx = L.fx.filter(f => b.time - f.t0 < f.dur); }
@@ -265,7 +280,7 @@
     poses: POSES, pickPose, // 달리기 프레임 미리 불러오기는 main.js 가 poses 로 함
     extraDefs: [GUARD_DEF, DOC_DEF, REST_DEF], // 전위대·의사양반·병원 휴식 그림 미리 불러오기 (main.js)
     lines: {
-      skill: { '폭★8': ['호두과자 사려~!'], '무작위 시민 선동': ['학생과 시민 여러분!'], '전위대 소환': ['전위대, 나와라!'], '백병원 건설': ['의사양반!'] },
+      skill: { '폭★8': [BOMB_SHOUT], '무작위 시민 선동': ['학생과 시민 여러분!'], '전위대 소환': ['전위대, 나와라!'], '백병원 건설': ['의사양반!'] },
       event: {
         battleStart: ['나 심영이오!', '학생과 시민 여러분!'],
         lowHp: ['의사양반! 의사양반!'], stunned: ['으억…!'],

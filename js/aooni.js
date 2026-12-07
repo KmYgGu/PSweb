@@ -671,5 +671,14 @@
     poses: POSES, pickPose, drawXform, afterPose,
     lines: {}, // 대사 없음 (로그는 '아오오니: 스킬명')
   });
-  window.AOONI = { D, ROOMS, slamXf, lieOf };
+  // t378u: 옷장 안(closetAo/closetFoe)에 숨은 유닛을 밖으로 끌어내고 옷장을 무너뜨림 (오쿠야스 공간 삭제 등: 안에 있던 상대도 평소처럼 맞게 함). 'away'(다른 방 이동 중)는 오브젝트 안이 아니므로 해당 없음
+  function evict(b, o) {
+    if (!o || (o.aoHid !== 'closetAo' && o.aoHid !== 'closetFoe')) return false;
+    const owner = b.u.find(x => x.ao && x.ao.closet && (x === o || x.ao.closet.occ === o || x.ao.closet.vic === o));
+    if (!owner) { unhide(b, o, o.x, o.y); return true; }
+    const C = owner.ao.closet, m = cMid(C);
+    for (const x of b.u.slice()) if (x.aoHid === 'closetAo' || x.aoHid === 'closetFoe') { const p = x === o ? { x: m.x, y: m.y + 4 } : closetSide(b, C, x, null); unhide(b, x, p.x, p.y); }
+    closetEnd(b, owner, 'collapse'); return true;
+  }
+  window.AOONI = { D, ROOMS, slamXf, lieOf, evict };
 })();
