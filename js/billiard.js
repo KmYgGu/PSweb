@@ -21,23 +21,24 @@
 
   STAGE_DEFS.billiard = {
     name: '당구장', desc: '흰공을 공격해서 여러 공을 넣어보세요!', theme: 'billiard',
-    // table: 쿠션 안쪽(공이 구르는 면). r: 공 반지름. cap: 포켓 흡입 반경 (모서리/옆), fric: 속도 비례 감속(/초), roll: 일정 감속(px/s²), rest: 쿠션 반발, ballE: 공끼리 반발
+    // table: 쿠션 안쪽(공이 구르는 면). r: 공 반지름. cap: 포켓 흡입 반경 (모서리/옆)
+    // fric: 속도 비례 감속(/초), roll: 일정 감속(px/s²), rollSlow/slow: 저속(slow 미만) 추가 감속, stop: 이하면 정지, rest: 쿠션 반발, ballE: 공끼리 반발
     // kick: 흰 공 치는 힘 = base + 공격력 × atk + 이동속도 × spd (× 공격 배율, 몸으로 닿으면 × body), max 상한
-    // hit: 흰 공이 캐릭터를 칠 때 (상대 속도 min 이상) 피해 = (속도 − min) × k + base, 넉백 = 120 + 속도 × kb
+    // hit: 흰 공이 캐릭터를 칠 때 (상대 속도 min 이상) 피해 = min(cap, (속도 − min) × k + base), 넉백 = kb0 + 속도 × kb (dur 초)
     // fall: 캐릭터 포켓 낙하 피해(최대 체력 비율)·발 판정 반경 (r 걸어서 / push 넉백 중)·다시 빠질 때까지 무적·AI 가 피하는 거리, scratch: 스크래치 피해, ann: 안내 시간
-    billiard: { table: { L: 24, R: 336, T: 132, B: 518 }, r: 19, cap: { corner: 26, side: 24 }, fric: 0.32, roll: 18, rest: 0.8, ballE: 0.96,
-      kick: { base: 60, atk: 5, spd: 0.9, body: 0.5, max: 860 }, hit: { min: 230, k: 0.05, base: 5, kb: 0.22, cd: 0.45 },
-      fall: { k: 0.05, r: 7, push: 14, imm: 2.5, avoid: 42 }, scratch: { k: 0.03, delay: 0.6 }, ann: 1.5, win8: 0.9,
+    billiard: { table: { L: 24, R: 336, T: 132, B: 518 }, r: 13, cap: { corner: 20, side: 18 }, fric: 0.08, roll: 6, rollSlow: 32, slow: 70, stop: 12, rest: 0.93, ballE: 0.985,
+      kick: { base: 140, atk: 11, spd: 1.8, body: 0.7, max: 1800 }, hit: { min: 280, k: 0.035, base: 6, cap: 80, kb0: 200, kb: 0.42, dur: 0.3, cd: 0.45 },
+      fall: { k: 0.05, r: 6, push: 12, imm: 2.5, avoid: 34 }, scratch: { k: 0.03, delay: 0.6 }, ann: 1.5, win8: 0.9,
       ai: { cue: 0.7, turn: 5.5, dur: [1.6, 3.2] } },
-    spawns: [{ x: 180, y: 164 }, { x: 180, y: 486 }], // 큰 공 랙·흰 공과 겹치지 않게 짧은 쿠션 쪽으로
+    spawns: [{ x: 180, y: 188 }, { x: 180, y: 486 }],
   };
   const S0 = STAGE_DEFS.billiard.billiard, TB = S0.table, MID = (TB.T + TB.B) / 2;
   const POCKETS = [[TB.L + 2, TB.T + 2, 'c'], [TB.R - 2, TB.T + 2, 'c'], [TB.L - 2, MID, 's'], [TB.R + 2, MID, 's'], [TB.L + 2, TB.B - 2, 'c'], [TB.R - 2, TB.B - 2, 'c']]; // 흡입 중심 (그림은 조금 바깥: HOLE)
-  const HOLE = P => P[2] === 'c' ? [P[0] + (P[0] < 180 ? -5 : 5), P[1] + (P[1] < MID ? -5 : 5), 20] : [P[0] + (P[0] < 180 ? -5 : 5), P[1], 19];
+  const HOLE = P => P[2] === 'c' ? [P[0] + (P[0] < 180 ? -4 : 4), P[1] + (P[1] < MID ? -4 : 4), 16] : [P[0] + (P[0] < 180 ? -4 : 4), P[1], 15];
 
   // ---------- 공 그림 (미리 렌더) ----------
-  // SPR=39, r=19: 일반 캐릭터 실측(불투명 영역 중앙값 가로 약 42·세로 약 56, 기본 스프라이트 54)보다 살짝 작게. HUD 는 축소하면 번호가 뭉개져서 13px 전용 그림을 씀
-  const SPR = 39, HUD = 13;
+  // SPR=27, r=13: 처음(15, r=7)보다 크고 t380u(39, r=19)보다 작음. 27px 공은 5×7 번호. HUD 는 13px 전용 그림
+  const SPR = 27, HUD = 13;
   const COLS = { 1: '#f2c230', 2: '#2a5ad0', 3: '#d8342c', 4: '#7a2aa8', 5: '#f07a1a', 6: '#1a9040', 7: '#8a2a1a', 8: '#1a1a20' };
   const DIG5 = { // 5×7
     0: '.111.1...11...11...11...11...1.111.', 1: '..1...11....1....1....1....1...111.',
@@ -61,12 +62,12 @@
       x.fillStyle = shadeC(col, k); x.fillRect(i, j, 1, 1);
     }
     if (n > 0) {
-      const cr = sz >= 30 ? 9 : 4, cx = Math.round(c0), cy = Math.round(c0);
+      const big = sz >= 24, cr = big ? 8 : 4, cx = Math.round(c0), cy = Math.round(c0);
       x.fillStyle = '#f8f6ee';
-      for (let j = -cr; j <= cr; j++) for (let i = -cr; i <= cr; i++) if (i * i + j * j <= cr * cr + (sz >= 30 ? 4 : 1)) x.fillRect(cx + i, cy + j, 1, 1);
+      for (let j = -cr; j <= cr; j++) for (let i = -cr; i <= cr; i++) if (i * i + j * j <= cr * cr + (big ? 3 : 1)) x.fillRect(cx + i, cy + j, 1, 1);
       x.fillStyle = '#16161c';
       const s = String(n);
-      if (sz >= 30) { // 5×7 숫자, 두 자리는 3×7 의 1 + 5×7
+      if (big) { // 5×7 숫자, 두 자리는 가는 1 + 5×7
         if (s.length === 1) { const g = DIG5[s], ox = cx - 2, oy = cy - 3; for (let k = 0; k < 35; k++) if (g[k] === '1') x.fillRect(ox + k % 5, oy + (k / 5 | 0), 1, 1); }
         else { const g = DIG5[s[1]], ox = cx - 4, oy = cy - 3; x.fillRect(ox + 1, oy, 1, 7); x.fillRect(ox, oy + 1, 1, 1); for (let k = 0; k < 35; k++) if (g[k] === '1') x.fillRect(ox + 4 + k % 5, oy + (k / 5 | 0), 1, 1); }
       } else {
@@ -75,7 +76,7 @@
       }
     }
     const hx = Math.round(sz * 0.22), hy = Math.round(sz * 0.22);
-    x.fillStyle = 'rgba(255,255,255,0.9)'; x.fillRect(hx, hy, sz >= 30 ? 4 : 2, 1); x.fillRect(hx, hy + 1, sz >= 30 ? 2 : 1, sz >= 30 ? 2 : 1);
+    x.fillStyle = 'rgba(255,255,255,0.9)'; x.fillRect(hx, hy, sz >= 24 ? 3 : 2, 1); x.fillRect(hx, hy + 1, sz >= 24 ? 2 : 1, 1);
   }
   function ballSpr(n) {
     if (sprC[n]) return sprC[n];
@@ -188,6 +189,33 @@
       b.u.forEach(o => { if (!o.dead) b.say(o, o.team === team ? 'win' : 'lose'); });
       b.hitstop(0.2); b.shake(2);
     },
+    cueBody(b, D, C) {
+      const S = D.S, r = S.r;
+      if (!C || C.st !== 'on' || b.over) return;
+      for (const u of b.u) {
+        if (u.dead || u.airborne || u.hidden || u.noDraw) continue;
+        const R0 = 11 + u.pad + r, dx = C.x - u.x, dy = C.y - (u.y - 2), d = Math.hypot(dx, dy);
+        if (d >= R0 || d < 1e-3) continue;
+        const nx = dx / d, ny = dy / d, sp = Math.hypot(C.vx, C.vy), vrel = -(C.vx * nx + C.vy * ny);
+        C.x = u.x + nx * R0; C.y = u.y - 2 + ny * R0;
+        const H = S.hit, fresh = !(u === D.last && b.time - D.hitT < 0.4);
+        if (vrel > H.min && fresh && b.time - u.bilHitT > H.cd) { // 빠른 흰 공에 맞음: 피해 + 넉백, 공은 튕김
+          u.bilHitT = b.time; b.stats.bilCueHits++;
+          const src = D.last && D.last.team !== u.team && !D.last.dead ? D.last : u;
+          b.damage(src, u, Math.min(H.cap, (vrel - H.min) * H.k + H.base), { noCrit: true, element: 'blunt', sure: true, selfHit: src === u, color: '#ffffff' });
+          b.knockback(u, Math.atan2(-ny, -nx), (H.kb0 || 200) + sp * H.kb, H.dur || 0.3);
+          C.vx += vrel * nx * 1.5; C.vy += vrel * ny * 1.5;
+          b.ring(C.x, C.y, 3, 18, 0.25, '#ffffff'); b.hitstop(0.04); b.text(u.x, u.y - 66, '딱!', '#ffffff', 11);
+          continue;
+        }
+        if (u.push) { BIL.kick(b, Math.atan2(ny, nx), Math.max(u.push.spd * 0.9, BIL.power(D, u, S.kick.body)), u); continue; }
+        const a = u.action, rush = a && (['dash', 'chase', 'charge', 'combo'].includes(a.type) || a.trail);
+        if (rush) { BIL.kick(b, Math.atan2(ny, nx) + rand(-0.06, 0.06), BIL.power(D, u, 1.1), u); continue; }
+        const ux = Math.cos(u.dir) * u.speed, uy = Math.sin(u.dir) * u.speed, vin = (u.moving ? ux * nx + uy * ny : 0) + vrel;
+        if (vin <= 0) continue;
+        if (b.time - u.bilBumpT > 0.2) { u.bilBumpT = b.time; const mx = nx * 0.7 + Math.cos(u.dir) * 0.3, my = ny * 0.7 + Math.sin(u.dir) * 0.3; BIL.kick(b, Math.atan2(my, mx), BIL.power(D, u, S.kick.body), u); }
+      }
+    },
     step(b, dt) {
       const D = b.bil; if (!D) return;
       const S = D.S, r = S.r, balls = D.balls, C = D.cue;
@@ -203,19 +231,29 @@
           else o.st = 'in';
         }
       }
-      if (C.st === 'wait' && D.respawnT != null && b.time >= D.respawnT && !b.over) { const p = BIL.freeSpot(b, D, 44); C.x = p.x; C.y = p.y; C.vx = C.vy = 0; C.st = 'on'; C.sink = null; D.respawnT = null; b.ring(C.x, C.y, 2, 18, 0.35, '#ffffff'); }
+      if (C.st === 'wait' && D.respawnT != null && b.time >= D.respawnT && !b.over) { const p = BIL.freeSpot(b, D, 32); C.x = p.x; C.y = p.y; C.vx = C.vy = 0; C.st = 'on'; C.sink = null; D.respawnT = null; b.ring(C.x, C.y, 2, 18, 0.35, '#ffffff'); }
       if (D.pend && b.time - D.pend.at >= S.win8 && !b.over) { const t = D.pend.team; D.pend = null; BIL.finish(b, t, '8번 볼 포켓인'); }
-      // ---- 공 물리 (서브스텝) ----
-      let vmax = 0; for (const o of balls) if (o.st === 'on') vmax = Math.max(vmax, Math.abs(o.vx), Math.abs(o.vy));
-      const n = clamp(Math.ceil(vmax * dt / 3), 1, 8), h = dt / n, fr = Math.exp(-S.fric * h), dec = S.roll * h;
+      // ---- 공 물리 (서브스텝: 한 스텝이 r×0.4 를 넘지 않게 → 고속에서도 공·쿠션·포켓을 통과하지 않음) ----
+      let vmax = 0; for (const o of balls) if (o.st === 'on') vmax = Math.max(vmax, Math.hypot(o.vx, o.vy));
+      const step = Math.max(2, r * 0.4), n = clamp(Math.ceil(vmax * dt / step), 1, 24), h = dt / n, fr = Math.exp(-S.fric * h);
       let loud = 0;
+      const nearPocket = (x0, y0, x1, y1) => {
+        let best = null, bd = 1e9;
+        for (const P of POCKETS) {
+          const cap = P[2] === 'c' ? S.cap.corner : S.cap.side, [d] = segDist(P[0], P[1], x0, y0, x1, y1);
+          if (d < cap && d < bd) { bd = d; best = P; }
+        }
+        return best;
+      };
       for (let s = 0; s < n; s++) {
         for (const o of balls) {
           if (o.st !== 'on') continue;
+          const x0 = o.x, y0 = o.y;
           o.x += o.vx * h; o.y += o.vy * h; o.vx *= fr; o.vy *= fr;
-          const sp = Math.hypot(o.vx, o.vy); if (sp < 3) { o.vx = o.vy = 0; } else { const k = Math.max(0, sp - dec) / sp; o.vx *= k; o.vy *= k; o.roll += sp * h; }
-          // 포켓
-          let pk = null; for (const P of POCKETS) if (Math.hypot(o.x - P[0], o.y - P[1]) < (P[2] === 'c' ? S.cap.corner : S.cap.side)) { pk = P; break; }
+          const sp = Math.hypot(o.vx, o.vy);
+          if (sp < S.stop) { o.vx = o.vy = 0; } else { const dec = (S.roll + (sp < S.slow ? S.rollSlow : 0)) * h, k = Math.max(0, sp - dec) / sp; o.vx *= k; o.vy *= k; o.roll += sp * h; }
+          // 포켓 (이동 선분이 구멍에 스치면 흡입 — 고속 통과 방지)
+          const pk = nearPocket(x0, y0, o.x, o.y);
           if (pk) { BIL.pocket(b, o, pk); continue; }
           // 쿠션
           if (o.x < TB.L + r) { o.x = TB.L + r; if (o.vx < 0) { loud = Math.max(loud, -o.vx); o.vx = -o.vx * S.rest; } }
@@ -227,6 +265,7 @@
             const qx = clamp(o.x, bl.x, bl.x + bl.w), qy = clamp(o.y, bl.y, bl.y + bl.h), dx = o.x - qx, dy = o.y - qy, d = Math.hypot(dx, dy);
             if (d < r && d > 1e-3) { const nx = dx / d, ny = dy / d, vn = o.vx * nx + o.vy * ny; o.x = qx + nx * r; o.y = qy + ny * r; if (vn < 0) { o.vx -= (1 + S.rest) * vn * nx; o.vy -= (1 + S.rest) * vn * ny; } }
           }
+          if (o === C && !b.over) BIL.cueBody(b, D, C); // 서브스텝마다 캐릭터 충돌 (고속 통과 방지)
         }
         // 공끼리 (같은 질량 탄성 충돌, 뭉친 공은 두 번 풀어 줌)
         for (let it = 0; it < 2; it++) for (let i = 0; i < balls.length; i++) {
@@ -253,29 +292,7 @@
           p.bilHit = true; const ang = Math.atan2(p.vy || 0, p.vx || 0) || Math.atan2(C.y - p.src.y, C.x - p.src.x);
           BIL.kick(b, ang + rand(-0.08, 0.08), BIL.power(D, p.src, 0.85), p.src);
         }
-        for (const u of b.u) { // 몸통
-          if (u.dead || u.airborne || u.hidden || u.noDraw) continue;
-          const R0 = 11 + u.pad + r, dx = C.x - u.x, dy = C.y - (u.y - 2), d = Math.hypot(dx, dy);
-          if (d >= R0 || d < 1e-3) continue;
-          const nx = dx / d, ny = dy / d, sp = Math.hypot(C.vx, C.vy), vrel = -(C.vx * nx + C.vy * ny);
-          C.x = u.x + nx * R0; C.y = u.y - 2 + ny * R0;
-          const H = S.hit, fresh = !(u === D.last && b.time - D.hitT < 0.4);
-          if (vrel > H.min && fresh && b.time - u.bilHitT > H.cd) { // 빠른 흰 공에 맞음: 피해 + 넉백, 공은 튕김
-            u.bilHitT = b.time; b.stats.bilCueHits++;
-            const src = D.last && D.last.team !== u.team && !D.last.dead ? D.last : u;
-            b.damage(src, u, (vrel - H.min) * H.k + H.base, { noCrit: true, element: 'blunt', sure: true, selfHit: src === u, color: '#ffffff' });
-            b.knockback(u, Math.atan2(-ny, -nx), 120 + sp * H.kb, 0.22);
-            C.vx += vrel * nx * 1.5; C.vy += vrel * ny * 1.5; // 반사 (반발 0.5)
-            b.ring(C.x, C.y, 3, 18, 0.25, '#ffffff'); b.hitstop(0.04); b.text(u.x, u.y - 66, '딱!', '#ffffff', 11);
-            continue;
-          }
-          if (u.push) { BIL.kick(b, Math.atan2(ny, nx), Math.max(u.push.spd * 0.9, BIL.power(D, u, S.kick.body)), u); continue; }
-          const a = u.action, rush = a && (['dash', 'chase', 'charge', 'combo'].includes(a.type) || a.trail);
-          if (rush) { BIL.kick(b, Math.atan2(ny, nx) + rand(-0.06, 0.06), BIL.power(D, u, 1.1), u); continue; }
-          const ux = Math.cos(u.dir) * u.speed, uy = Math.sin(u.dir) * u.speed, vin = (u.moving ? ux * nx + uy * ny : 0) + vrel;
-          if (vin <= 0) continue;
-          if (b.time - u.bilBumpT > 0.2) { u.bilBumpT = b.time; const mx = nx * 0.7 + Math.cos(u.dir) * 0.3, my = ny * 0.7 + Math.sin(u.dir) * 0.3; BIL.kick(b, Math.atan2(my, mx), BIL.power(D, u, S.kick.body), u); }
-        }
+        // 몸통 충돌은 서브스텝의 cueBody 에서 처리 (고속 통과 방지)
       }
       // ---- 캐릭터가 포켓에 빠짐 ----
       for (const u of b.u) {
@@ -322,7 +339,7 @@
       b.damage(u, u, dmg, { sure: true, noCrit: true, selfHit: true, element: 'blunt', color: '#ffd0a0' });
       sys(b, `${u.def.name}이(가) 포켓에 빠졌습니다! (체력 -${dmg})`);
       if (u.dead) return;
-      const p = BIL.freeSpot(b, D, 46), q = b.clampPos(p.x, p.y, u.pad, u);
+      const p = BIL.freeSpot(b, D, 34), q = b.clampPos(p.x, p.y, u.pad, u);
       u.x = q.x; u.y = q.y; u.action = null; u.push = null; u.pull = null; u.zone = b.zoneAt(u.x, u.y); u.bilImm = b.time + D.S.fall.imm;
       b.ring(u.x, u.y, 2, 22, 0.35, '#ffe27a'); b.text(u.x, u.y - 70, '퐁!', '#ffe27a', 12);
     },
