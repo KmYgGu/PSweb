@@ -20,6 +20,30 @@
   const grpOf = n => n === 0 || n === 8 ? null : n < 8 ? 'solid' : 'stripe';
   const bodyR = u => 11 + (u.pad || 0);
   const outOf = u => u && u.bilOut;
+  const GUIDE = 84, GUIDE_LEN = 480;
+  // 몸통으로 쳤을 때와 같은 방향: 돌진·넉백은 캐릭터→공, 걷기는 공 방향 70% + 바라보는 방향 30% (표시용, 난수 없음)
+  const cueHitAng = (u, C) => {
+    const dx = C.x - u.x, dy = C.y - (u.y - 2), d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
+    const a = u.action, rush = a && (['dash', 'chase', 'charge', 'combo'].includes(a.type) || a.trail);
+    if (u.push || rush) return Math.atan2(ny, nx);
+    const mx = nx * 0.7 + Math.cos(u.dir) * 0.3, my = ny * 0.7 + Math.sin(u.dir) * 0.3;
+    return Math.atan2(my, mx);
+  };
+  const dashSeg = (ctx, x1, y1, x2, y2, on, off) => {
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy); if (L < 0.5) return;
+    const ux = dx / L, uy = dy / L; let t = 0, draw = true;
+    while (t < L) {
+      const n = Math.min(draw ? on : off, L - t);
+      if (draw) { ctx.beginPath(); ctx.moveTo(x1 + ux * t, y1 + uy * t); ctx.lineTo(x1 + ux * (t + n), y1 + uy * (t + n)); ctx.stroke(); }
+      t += n; draw = !draw;
+    }
+  };
+  const paintRing = (ctx, x, y, r0, r1, col) => {
+    const cx = Math.round(x), cy = Math.round(y), R = Math.ceil(r1) + 1;
+    ctx.fillStyle = col;
+    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = Math.hypot(i, j); if (d >= r0 && d < r1 + 0.55) ctx.fillRect(cx + i, cy + j, 1, 1); }
+  };
+
   if (!STATUS_DEFS.bilOut) STATUS_DEFS.bilOut = { name: '재등장', color: '#ffe27a', blocksMove: true, blocksAct: true, onApply(u) { u.action = null; u.push = null; u.pull = null; } };
 
 
@@ -444,6 +468,88 @@
         } };
       });
     },
+    // 흰 공 궤도 예측 (그리기 전용: 상태·난수·물리 없음). 쿠션에서 반사, 첫 목적구 또는 포켓에서 멈춤
+    aimPath(D, x, y, ang) {
+      const r = D.S.r, L = TB.L + r, R = TB.R - r, T = TB.T + r, B = TB.B - r;
+      let vx = Math.cos(ang), vy = Math.sin(ang), remain = GUIDE_LEN, bounces = 0;
+      const segs = [];
+      const pocketT = (x0, y0, x1, y1) => {
+        let bt = Infinity;
+        for (const P of POCKETS) {
+          const cap = P[2] === 'c' ? D.S.cap.corner : D.S.cap.side, dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1;
+          const t = clamp(((P[0] - x0) * dx + (P[1] - y0) * dy) / L2, 0, 1), qx = x0 + dx * t, qy = y0 + dy * t;
+          if (Math.hypot(P[0] - qx, P[1] - qy) < cap) bt = Math.min(bt, t);
+        }
+        return bt;
+      };
+      while (remain > 1 && bounces <= 3) {
+        const tx = vx > 1e-8 ? (R - x) / vx : vx < -1e-8 ? (L - x) / vx : Infinity;
+        const ty = vy > 1e-8 ? (B - y) / vy : vy < -1e-8 ? (T - y) / vy : Infinity;
+        const tw = Math.min(tx, ty);
+        let th = Infinity, hit = null;
+        for (const o of D.balls) {
+          if (o.st !== 'on' || o.n === 0) continue;
+          const dx = x - o.x, dy = y - o.y, b2 = 2 * (dx * vx + dy * vy), c = dx * dx + dy * dy - 4 * r * r, disc = b2 * b2 - 4 * c;
+          if (disc < 0) continue;
+          const t = (-b2 - Math.sqrt(disc)) / 2;
+          if (t > 0.4 && t < th) { th = t; hit = o; }
+        }
+        const tmax = Math.min(Number.isFinite(tw) ? tw : remain, remain);
+        const tHit = th < tmax - 1e-6 ? th : Infinity;
+        const x1 = x + vx * Math.min(tmax, tHit === Infinity ? tmax : tHit), y1 = y + vy * Math.min(tmax, tHit === Infinity ? tmax : tHit);
+        const tp = pocketT(x, y, x1, y1);
+        if (tp < 1 && (tHit === Infinity || tp * Math.hypot(x1 - x, y1 - y) < tHit)) {
+          const px = x + (x1 - x) * tp, py = y + (y1 - y) * tp;
+          segs.push({ x, y, x2: px, y2: py });
+          return { segs, ghost: null, obj: null, pocket: true };
+        }
+        if (tHit < Infinity) {
+          const gx = x + vx * tHit, gy = y + vy * tHit;
+          segs.push({ x, y, x2: gx, y2: gy });
+          return { segs, ghost: { x: gx, y: gy }, obj: hit };
+        }
+        segs.push({ x, y, x2: x1, y2: y1 });
+        remain -= tmax;
+        if (!Number.isFinite(tw) || tw >= remain + 1e-6) break;
+        if (tx < ty) vx = -vx; else vy = -vy;
+        x = x1; y = y1;
+        x = clamp(x, L, R); y = clamp(y, T, B);
+        bounces++;
+      }
+      return { segs, ghost: null, obj: null };
+    },
+    drawCueRing(ctx, X, Y, k, last) {
+      if (!last || k < 0.2) return;
+      const col = TEAM_COL[last.team] || TEAM_COL[0], rad = (SPR / 2 + 1) * k;
+      ctx.globalAlpha = k;
+      paintRing(ctx, X, Y, rad + 0.7, rad + 2.1, '#0e1018');
+      paintRing(ctx, X, Y, rad - 0.2, rad + 1.3, col);
+      ctx.globalAlpha = 1;
+    },
+    drawAim(ctx, b, D, C) {
+      if (!C || C.st !== 'on' || b.over) return;
+      let who = null, bd = GUIDE;
+      for (const u of b.u) {
+        if (u.dead || u.summon || u.hidden || u.airborne || outOf(u)) continue;
+        const d = Math.hypot(C.x - u.x, C.y - (u.y - 2));
+        if (d < bd) { bd = d; who = u; }
+      }
+      if (!who) return;
+      const col = TEAM_COL[who.team], ang = cueHitAng(who, C), path = BIL.aimPath(D, C.x, C.y, ang), r = D.S.r;
+      ctx.save(); ctx.imageSmoothingEnabled = false; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+      ctx.globalAlpha = 0.4; ctx.strokeStyle = '#0e1018'; ctx.lineWidth = 3;
+      for (const s of path.segs) dashSeg(ctx, s.x, s.y, s.x2, s.y2, 6, 4);
+      ctx.globalAlpha = 0.7; ctx.strokeStyle = col; ctx.lineWidth = 2;
+      for (const s of path.segs) dashSeg(ctx, s.x, s.y, s.x2, s.y2, 6, 4);
+      if (path.ghost && path.obj) {
+        const g = path.ghost, o = path.obj, nx = o.x - g.x, ny = o.y - g.y, nd = Math.hypot(nx, ny) || 1;
+        ctx.globalAlpha = 0.22; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 0.85; ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = '#0e1018'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x + nx / nd * 22, o.y + ny / nd * 22); ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x + nx / nd * 22, o.y + ny / nd * 22); ctx.stroke();
+      }
+      ctx.restore();
+    },
     // ---------- 그리기 ----------
     floor(x, st) {
       if (!st.billiard) return;
@@ -477,10 +583,11 @@
         if (o.st === 'in' || o.st === 'wait') continue;
         const k = o.st === 'sink' ? Math.max(0, 1 - o.sink.t / 0.3) : 1, X = o.x, Y = o.y;
         if (k <= 0.02) continue;
-        if (b._v3dStand && o.st === 'on') { const spr = ballSpr(o.n); b._v3dStand.push({ x: X, y: Y, w: SPR + 8, h: SPR + 20, draw: c => { c.imageSmoothingEnabled = false; c.drawImage(spr, Math.round(X - SPR / 2), Math.round(Y - SPR / 2 - 3), SPR, SPR); } }); continue; }
+        if (b._v3dStand && o.st === 'on') { const spr = ballSpr(o.n); b._v3dStand.push({ x: X, y: Y, w: SPR + 8, h: SPR + 20, draw: c => { c.imageSmoothingEnabled = false; c.drawImage(spr, Math.round(X - SPR / 2), Math.round(Y - SPR / 2 - 3), SPR, SPR); if (o.n === 0) BIL.drawCueRing(c, X, Y - 3, 1, D.last); } }); continue; }
         ctx.globalAlpha = 0.32 * k; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(X + 3, Y + 5, (SPR / 2) * k, (SPR * 0.28) * k, 0, 0, TAU); ctx.fill();
         ctx.globalAlpha = 1;
         const s = SPR * k; ctx.drawImage(ballSpr(o.n), Math.round(X - s / 2), Math.round(Y - s / 2), Math.round(s), Math.round(s));
+        if (o.n === 0) BIL.drawCueRing(ctx, X, Y, k, D.last);
       }
       // 포켓에 빠지는 캐릭터 (작아지며 빨려 들어감)
       for (const f of D.sinks) {
@@ -488,6 +595,10 @@
         ctx.save(); ctx.globalAlpha = 1 - k * 0.6; ctx.translate(Math.round(f.x0 + (f.x - f.x0) * k), Math.round(f.y0 + (f.y - f.y0) * k)); ctx.rotate(k * 4); ctx.scale(spriteSX(f.def, false, f.face) * sc, sc); Sprites.draw(ctx, spr, 0); ctx.restore();
       }
       ctx.restore();
+    },
+    drawOver(ctx, b) {
+      const D = b.bil; if (!D || b._v3d) return;
+      BIL.drawAim(ctx, b, D, D.cue);
     },
     drawTop(ctx, b) {
       const D = b.bil; if (!D) return;
