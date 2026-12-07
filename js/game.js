@@ -1779,7 +1779,7 @@ const Render = (() => {
   }
 
   function drawUnit(ctx, u, b) {
-    if (u.hidden || u.def.noDraw) return;
+    if (u.hidden || u.def.noDraw || u.syIn) return; // syIn: 백병원 안에 있음 (js/simyoung.js)
     if (u.def.spellCharge && !u.dead && u.mCharge > 0.02) { // 마법 충전 표시: 머리 위 도트 5칸
       const k = u.mCharge / u.def.spellCharge.cap, n = Math.ceil(k * 5), x0 = Math.round(u.x) - 12, y0 = Math.round(u.y) - 58, full = k >= 1 && Math.floor(b.time * 8) % 2;
       ctx.fillStyle = '#2a1a3a'; ctx.fillRect(x0 - 1, y0 - 1, 26, 5);
@@ -2589,7 +2589,7 @@ const Render = (() => {
 
   // 직접 플레이 모드 바닥 그림자 (3D 화면은 캐릭터를 세운 그림으로 따로 그리므로 바닥에는 그림자·팀 링만, js/direct.js)
   function shadow3(ctx, u, b) {
-    if (u.hidden || u.def.noDraw || u.fallen) return;
+    if (u.hidden || u.def.noDraw || u.fallen || u.syIn) return;
     const z = b.airZ(u) + (u.jkLiftZ || 0), sk = Math.max(0.15, 1 - z / 70), zs = u.size, x = u.x + u.kx, y = u.y + u.ky;
     const alpha = u.dead ? Math.max(0, 1 - u.deadT / 1.2) : u.buff('invis') ? 0.35 : u.spirit ? 0.5 : 1;
     ctx.globalAlpha = 0.35 * alpha * sk; ctx.fillStyle = '#000';

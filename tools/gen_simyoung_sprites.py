@@ -1,4 +1,4 @@
-"""python tools/gen_simyoung_sprites.py → assets/simyoung/sy_*.png
+"""python tools/gen_simyoung_sprites.py → assets/simyoung/sy_*.png (sy_run1~4 = 원본 Sim_Run1~4 달리기)
 심영 원본(assets/simyoung/연설.png·병원에서 쉬기.png: 50칸 도트를 5.4배 키운 270px)은 칸 가운데 표본으로 1칸=1px 로 되돌림 (nearest).
 뒷모습·전위대·의사양반은 생성 그림(tools/simyoung_src/*_gen.png, 배경 제거됨)을 목표 키에 맞춰 칸 최빈색으로 축소
 (뒷모습은 앞모습 팔레트로 맞추고 앞모습과 같은 높이 49px, 발 아래 정렬). 원본 파일은 읽기만 함"""
@@ -39,4 +39,12 @@ P = min(front.width, 30); x0 = (front.width - P) // 2; front.crop((x0, 0, x0 + P
 native(os.path.join(A, '병원에서 쉬기.png')).save(os.path.join(A, 'sy_rest.png'))
 shrink(os.path.join(G, 'guard_gen.png'), 34).save(os.path.join(A, 'sy_guard.png'))
 shrink(os.path.join(G, 'doctor_gen.png'), 42).save(os.path.join(A, 'sy_doctor.png'))
-print('ok', front.size, back.size)
+# 달리기 프레임: 원본 Sim_Run1~4.png 를 같은 방식(50칸 → 1칸=1px)으로 되돌리고, 네 장의 합친 영역으로 같은 크기·같은 발 위치(아래)로 자름
+def native_full(p, n=50):
+    a = np.array(Image.open(p).convert('RGBA')); s = a.shape[0] / n
+    idx = (np.arange(n) * s + s / 2).astype(int); m = a[idx][:, idx].copy(); m[m[..., 3] < 128] = 0; m[m[..., 3] >= 128, 3] = 255
+    return Image.fromarray(m)
+runs = [native_full(os.path.join(A, 'Sim_Run%d.png' % i)) for i in range(1, 5)]
+x0 = min(r.getbbox()[0] for r in runs); y0 = min(r.getbbox()[1] for r in runs); x1 = max(r.getbbox()[2] for r in runs); y1 = max(r.getbbox()[3] for r in runs)
+for i, r in enumerate(runs, 1): r.crop((x0, y0, x1, y1)).save(os.path.join(A, 'sy_run%d.png' % i))
+print('ok', front.size, back.size, 'run', (x1 - x0, y1 - y0))
