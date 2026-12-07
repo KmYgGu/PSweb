@@ -103,7 +103,7 @@
   function rosterPick(b, n) { const used = new Set(b.u.map(o => o.def && o.def.id)); const L = CHARACTERS.filter(c => c.id !== ID && !used.has(c.id) && c.sprite && (c.sprite.src || typeof c.sprite === 'string'));
     const out = []; while (out.length < n && L.length) out.push(L.splice(Math.floor(Math.random() * L.length), 1)[0]); return out; }
   SKILLS.sySpeech = { desc: '그 자리에 가만히 서서 7초 동안 연설합니다(연설 중 받는 피해 ×0.75). 이번 전투에 참가하지 않은 게임 캐릭터 3명이 무작위로 모여 들어 연설을 듣습니다. 연설 중 상대가 심영을 공격하면 시민들이 분노해 3초 동안 공격자에게 달려가 때립니다(한 번에 ATK×0.45). 시민은 피해를 받지 않고, 공격을 받으면 그냥 날아가 사라집니다. 연설이 끝나면 해산하고, 그 전에 시민이 모두 날아가면 심영이 "반동이다!" 하며 1초 동안 당황하고 연설이 끝납니다.',
-    canUse: (u, e, d, b) => e && !e.dead && !u.syIn && d < 300 && rosterPick(b, 1).length > 0,
+    canUse: (u, e, d, b) => e && !e.dead && !u.syIn && !(L0(b).hosp && L0(b).hosp.ph === 'run') && d < 300 && rosterPick(b, 1).length > 0,
     use(u, e0, b, s) { const C = { ...D.speech, ...s }, defs = rosterPick(b, C.n); let t = 0, any = false;
       bubble(b, u, '학생과 시민 여러분!', '#fff0c0'); b.stats.sySpeech = (b.stats.sySpeech || 0) + 1;
       const base = rand(0, TAU);
@@ -121,6 +121,8 @@
     u.action = { type: 'syPanic', step(dt) { t += dt; u.moving = false; u.facing = Math.sin(b.time * 20) > 0 ? 1 : -1; if (t >= C.panic || u.dead) u.action = null; } }; }
   function disperse(b, u) { const L = L0(b); const bf = u.buff('sySpeech'); if (bf) bf.t = 0;
     for (const w of citizensOf(b, u)) { const p = edge(b); L.leave.push({ def: w.summon.rd, x: w.x, y: w.y, tx: p.x, ty: p.y, t: 0 }); w.summon.ended = true; GHOUL.removeSummon(b, w); } }
+  // t375u: 연설 도중 백병원이 완공되어 달려가거나 입원하면 연설을 정리 (시민은 해산, 연설 버프·분노 상태 해제). 안 그러면 시민이 계속 남아 싸우고 심영은 입원한 채 버프 고리만 남음
+  function endSpeech(b, u) { if ((u.action && u.action.type === 'sySpeech') || u.buff('sySpeech') || citizensOf(b, u).length) { disperse(b, u); u.buffs = u.buffs.filter(x => x.type !== 'sySpeech'); bubble(b, u, '해산!', '#c8d8ff'); } }
   function citStep(b, w, dt) { const S = w.summon, u = S.owner, C = D.speech; S.pt += dt; w.kx = w.ky = 0; w.statuses = []; w.action = null; S.t = 99;
     const goTo = (tx, ty, sp) => { const dx = tx - S.x0, dy = ty - S.y0, d = Math.hypot(dx, dy); if (d < 2) return true; const st = Math.min(d, sp * dt); S.x0 += dx / d * st; S.y0 += dy / d * st; w.facing = dx >= 0 ? 1 : -1; S.walk = (S.walk || 0) + dt; return false; };
     if (S.x0 == null) { S.x0 = w.x; S.y0 = w.y; }
@@ -166,7 +168,7 @@
     H.t += dt;
     if (H.ph === 'build') { if (H.site) { H.site.x = H.x; H.site.y = H.y; H.site.kx = H.site.ky = 0; H.site.statuses = []; H.site.summon.t = 99; }
       if (Math.random() < dt * 4) b.sparks(H.x + rand(-26, 26), H.y - rand(10, 40), '#e0d0a0', 1, 60);
-      if (H.t >= C.build) { H.ph = 'run'; H.t = 0; if (H.site && b.u.includes(H.site)) { H.site.summon.ended = true; GHOUL.removeSummon(b, H.site); } H.site = null; b.text(H.x, H.y - 74, '백병원 완공!', '#a0ffb0', 12); b.ring(H.x, H.y - 20, 6, 40, 0.4, '#a0ffb0'); b.stats.syHospDone = (b.stats.syHospDone || 0) + 1;
+      if (H.t >= C.build) { H.ph = 'run'; H.t = 0; endSpeech(b, u); if (H.site && b.u.includes(H.site)) { H.site.summon.ended = true; GHOUL.removeSummon(b, H.site); } H.site = null; b.text(H.x, H.y - 74, '백병원 완공!', '#a0ffb0', 12); b.ring(H.x, H.y - 20, 6, 40, 0.4, '#a0ffb0'); b.stats.syHospDone = (b.stats.syHospDone || 0) + 1;
         u.action = { type: 'syRun', step(dt2) { const tx = H.x, ty = H.y - 2, d = Math.hypot(tx - u.x, ty - u.y); u.moving = true; u.walk += dt2 * 30;
           if (d < 8 || H.t > 1.2) { u.x = tx; u.y = ty; u.action = null; enter(b, u, H); return; } const st = Math.min(d, C.run * dt2); u.x += (tx - u.x) / d * st; u.y += (ty - u.y) / d * st; u.facing = tx >= u.x ? 1 : -1; } }; }
       return; }
@@ -176,7 +178,7 @@
       if (H.hT >= 0.5 || H.hp <= 0) { H.hT = 0; const n = Math.floor(H.acc); if (n >= 1) { H.acc -= n; const h0 = u.hp; b.heal(u, n, true); const g = Math.round(u.hp - h0); if (g > 0) { H.healed = (H.healed || 0) + g; b.stats.syHeal = (b.stats.syHeal || 0) + g; b.text(H.x + rand(-8, 8), H.y - 84, '+' + g, '#9cf0a0', 10); } } }
       H.tauntT -= dt; if (H.tauntT <= 0) { H.tauntT = C.taunt; bubble(b, u, ['날 잡아 봐라~ 메롱!', '여기는 백병원이야~', '의사양반, 나 좀 더 쉬겠소!', '약 오르지?'][Math.floor(Math.random() * 4)], '#c0ffd0'); }
       if (H.hp <= 0) collapse(b, H, '내구도 소진! 퇴원'); } }
-  function enter(b, u, H) { if (H.ph === 'in') return; H.ph = 'in'; H.t = 0; u.syIn = H; u.statuses = u.statuses.filter(s => { const d = STATUS_DEFS[s.id]; return d && d.positive; }); b.smoke(H.x, H.y - 10, '#e8e8f0', 8); bubble(b, u, '의사양반, 나 입원하오!', '#c0ffd0');
+  function enter(b, u, H) { if (H.ph === 'in') return; endSpeech(b, u); H.ph = 'in'; H.t = 0; u.syIn = H; u.statuses = u.statuses.filter(s => { const d = STATUS_DEFS[s.id]; return d && d.positive; }); b.smoke(H.x, H.y - 10, '#e8e8f0', 8); bubble(b, u, '의사양반, 나 입원하오!', '#c0ffd0');
     u.action = { type: 'syIn', step() { u.moving = false; if (!u.syIn) u.action = null; } }; }
 
   // ---------- 피해 훅: 시민·전위대 → 날아감 / 건설 중 백병원 → 무너짐 / 입원 중 → 건물이 맞음 / 연설 중 피격 → 시민 분노 ----------
@@ -184,7 +186,7 @@
     L0(b).fly.push({ def: S.syCit ? S.rd : GUARD_DEF, x: w.x, y: w.y, vx: dir * 120 + rand(-20, 20), t: 0, spin: dir * rand(9, 14), face: w.facing });
     b.shock(w.x, w.y - 16, 4, 22, '#ffffff', 0.25, 3); b.text(w.x, w.y - 50, S.syCit ? '으악!' : '퍽!', '#ffffff', 9); b.stats[S.syCit ? 'syCitFly' : 'syGuardFly'] = (b.stats[S.syCit ? 'syCitFly' : 'syGuardFly'] || 0) + 1; GHOUL.removeSummon(b, w); }
   const isCit = u => !!(u && u.summon && u.summon.syCit), isG = u => !!(u && u.summon && u.summon.syGuard), isSite = u => !!(u && u.summon && u.summon.sySite);
-  function hospHit(b, u, amt) { const H = u.syIn; if (!H) return 0; const a = Math.max(1, Math.round(amt)); H.hp -= a; b.text(H.x + rand(-10, 10), H.y - 60, '-' + a, '#e0e0e0', 10); b.sparks(H.x + rand(-20, 20), H.y - rand(10, 40), '#d8d8e0', 3, 90); b.stats.syHospDmg = (b.stats.syHospDmg || 0) + a;
+  function hospHit(b, u, amt) { const H = u.syIn; if (!H) return 0; const a = Math.max(1, Math.round(amt)); H.hp -= a; if (!H.hitMsg) { H.hitMsg = 1; b.text(H.x, H.y - 84, '건물이 대신 맞는다!', '#ffe0a0', 11); } b.text(H.x + rand(-10, 10), H.y - 60, '내구도 -' + a, '#ffd0c0', 10); b.sparks(H.x + rand(-20, 20), H.y - rand(10, 40), '#d8d8e0', 3, 90); b.stats.syHospDmg = (b.stats.syHospDmg || 0) + a;
     if (H.hp <= 0) collapse(b, H, '백병원 붕괴!'); return a; }
   const oDmg = Battle.prototype.damage;
   Battle.prototype.damage = function (src, tgt, amt, o = {}) {
