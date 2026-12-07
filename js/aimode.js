@@ -77,7 +77,7 @@
     stanceR: 100,    // 대치 판정: 교전 사거리(양쪽 사거리·리치)에서 이만큼 이내일 때만
   };
   // 특수 규칙 스테이지: 이동이 경기 규칙 자체라 AI 모드를 적용하지 않음
-  const SKIP = new Set(['soccer', 'basket', 'baseball', 'dodge', 'race', 'bey', 'snake']);
+  const SKIP = new Set(['soccer', 'basket', 'baseball', 'dodge', 'race', 'bey', 'snake', 'billiard']);
   const MELEE = 80, TAU = Math.PI * 2;
 
   // ---------- 진화 연구소 유전자 (t355u, t371u 14항목): 포인트 → W 배율 ----------

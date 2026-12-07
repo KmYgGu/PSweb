@@ -757,6 +757,7 @@ const DirectPlay = (() => {
     snake: { sky: 'night', wall: null, ground: '#14121c', fog: '20,18,28' },
     basket: { sky: 'gym', wall: 'gymmat', wh: 60, ground: '#30343c', fog: '60,66,80' },
     dodge: { sky: 'gym', wall: 'gymmat', wh: 60, ground: '#30343c', fog: '60,66,80' }, // 피구대전: 체육관 // 실내 체육관 (천장 조명)
+    billiard: { sky: 'diner', wall: 'interior', wh: 30, ground: '#23804a', fog: '60,50,40' }, // 당구장: 실내 당구대
     baseball: { sky: 'stadium', wall: null, ground: '#232634', fog: '150,190,220' }, // 펜스·관중석·백스톱은 drawBsbWalls
   };
   const envOf = b => ENV[b.stageId] || ENV.arena;
