@@ -1396,3 +1396,9 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - 화면: 입원 중 첫 피격에 '건물이 대신 맞는다!', 피해 숫자는 '내구도 -N'으로 표시.
 - 다른 구속류 점검(코드): 입원(`u.syIn`) 중 `applyStatus`(해로운 상태 무시)·`knockback`·`pull`·`damage`·`fixedDamage` 모두 훅이 있어 기절·끌어당김·밀치기가 걸려도 남지 않음. 연설 중 상태이상은 그대로 받음(7초 서 있음은 설계). 시민·전위대·건설 현장은 피격 시 날아가거나 무너져 몸 막기 판정이 남지 않음.
 
+### t376u: 심영 좌우 반전 · 뒷모습 달리기 · 호두과자 피격 · 전위대 감속
+- 좌우: `sprite.faces`를 `{front:'right', back:'right'}`로 (이전 'left'). 상대가 오른쪽이면 원본 그대로, 왼쪽이면 반전. drawUnit 은 `u.def.sprite.faces`로 모든 포즈(달리기 포함)를 한꺼번에 처리.
+- 뒷모습 달리기: `sy_runback1~4.png` (sprite-gen `--provider grok`, Sim_Run 프레임 + 기존 뒷모습을 각각 참조로, 합성 입력 없음). 생성 그림은 `tools/simyoung_src/runback1~4_gen.png`, `tools/gen_simyoung_sprites.py`가 네 장 평균 높이를 기존 뒷모습(49px)에 맞춘 같은 배율·앞모습 팔레트·발 정렬·몸통 가운데 정렬로 줄임. `pickPose`: 위를 보며 이동 중이면 `rb1~4` 순환, 서 있으면 기존 뒷모습.
+- 호두과자: 판정 원 그리기 삭제. 호두과자마다 보이지 않는 소환 유닛(`syCake`, noDraw)을 붙여 상대의 평타·투사체·스킬 범위가 `b.foes`를 훑을 때 같이 맞으면 '으깨짐'(damage/fixedDamage 훅). 밟기·줍기는 그대로. `Battle.enemy`를 감싸 AI 가 호두과자를 상대로 고르지 않게 함(일부러 때리러 가지 않음). 호두과자 위 회색 기둥의 원인: game.js 가 움직이는 유닛마다 남기는 잔상(`fx type 'after'`)이 noDraw 유닛에도 생겨 회색 실루엣으로 보였음 → noDraw 유닛은 잔상을 만들지 않게 함(시민·전위대에도 적용).
+- 전위대: 1명, 9초, 반경 70px 안의 상대는 `sySlow` 버프(spdMul ×0.55, 0.25초 갱신)로 느려지고 발밑에 작은 파란 고리와 점 표시. 맞으면 날아감·길막은 그대로.
+

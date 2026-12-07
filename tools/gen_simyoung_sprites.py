@@ -48,3 +48,27 @@ runs = [native_full(os.path.join(A, 'Sim_Run%d.png' % i)) for i in range(1, 5)]
 x0 = min(r.getbbox()[0] for r in runs); y0 = min(r.getbbox()[1] for r in runs); x1 = max(r.getbbox()[2] for r in runs); y1 = max(r.getbbox()[3] for r in runs)
 for i, r in enumerate(runs, 1): r.crop((x0, y0, x1, y1)).save(os.path.join(A, 'sy_run%d.png' % i))
 print('ok', front.size, back.size, 'run', (x1 - x0, y1 - y0))
+
+# 달리기 뒷모습(위로 달릴 때): 생성 그림 tools/simyoung_src/runback1~4_gen.png (Sim_Run1~4 와 같은 동작을 뒤에서 본 것, 배경 제거됨).
+# 네 장이 같은 크기가 되도록 같은 배율(네 장 평균 높이 = 기존 뒷모습 높이 49px)로 줄이고, 앞모습 팔레트로 맞춤,
+# 발(맨 아래) 정렬·몸통(남색) 가운데 정렬로 같은 캔버스에 담음
+def shrink_k(g, k, pal):
+    H = max(1, round(g.shape[0] / k)); W = max(1, round(g.shape[1] / k)); o = np.zeros((H, W, 4), np.uint8)
+    for y in range(H):
+        for x in range(W):
+            c = g[int(y * k):max(int(y * k) + 1, int((y + 1) * k)), int(x * k):max(int(x * k) + 1, int((x + 1) * k))].reshape(-1, 4)
+            op = c[c[:, 3] >= 128]
+            if len(op) < len(c) * 0.45: continue
+            q = ((op[:, :3].astype(int)[:, None, :] - pal[None]) ** 2).sum(2).argmin(1); o[y, x, :3] = pal[np.bincount(q).argmax()]; o[y, x, 3] = 255
+    im = Image.fromarray(o); return im.crop(im.getbbox())
+rbg = []
+for i in range(1, 5):
+    g = np.array(Image.open(os.path.join(G, 'runback%d_gen.png' % i)).convert('RGBA')); bb = Image.fromarray(g).getbbox(); rbg.append(g[bb[1]:bb[3], bb[0]:bb[2]])
+kk = float(np.mean([g.shape[0] for g in rbg])) / back.height
+rb = [shrink_k(g, kk, pal) for g in rbg]
+def navy_cx(im):
+    a = np.array(im); m = (np.abs(a[..., :3].astype(int) - np.array((24, 41, 111))).sum(2) < 40) & (a[..., 3] == 255); xs = np.where(m.any(0))[0]; return (xs.min() + xs.max()) / 2 if len(xs) else im.width / 2
+cx = [navy_cx(im) for im in rb]; L = max(cx); R = max(im.width - c for im, c in zip(rb, cx)); CW = int(np.ceil(L + R)); CH = max(im.height for im in rb)
+for i, (im, c) in enumerate(zip(rb, cx), 1):
+    cv = Image.new('RGBA', (CW, CH)); cv.paste(im, (int(round(L - c)), CH - im.height)); cv.save(os.path.join(A, 'sy_runback%d.png' % i))
+print('runback', CW, CH, 'k', round(kk, 2))

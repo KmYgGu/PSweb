@@ -431,7 +431,7 @@ class Battle {
     if (sp < 6 && want == null) { v[0] = v[1] = 0; u.moving = false; return; }
     u.dir = Math.atan2(v[1], v[0]); u.x += v[0] * dt; u.y += v[1] * dt; u.moving = true; u.walk += dt * Math.min(sp, 160) * 0.15;
     this.bounceWalls(u);
-    u.trailT -= dt; if (u.trailT <= 0) { u.trailT = 0.035; this.fx.push({ type: 'after', x: u.x, y: u.y, def: u.fdef, back: !!u.lookUp, facing: u.facing, t: 0, dur: 0.16, a: 0.1 + 0.2 * Math.min(1, sp / (top * 1.2)) }); } // 빠를수록 진한 잔상
+    u.trailT -= dt; if (u.trailT <= 0) { u.trailT = 0.035; if (!u.def.noDraw) this.fx.push({ type: 'after', x: u.x, y: u.y, def: u.fdef, back: !!u.lookUp, facing: u.facing, t: 0, dur: 0.16, a: 0.1 + 0.2 * Math.min(1, sp / (top * 1.2)) }); } // 빠를수록 진한 잔상
   }
   playerAct(u, kind, val) {
     // 직접 조종(시험): 'manual' = 이 유닛을 사람이 움직임(첫 프레임 1회), 'steer' = 가고 싶은 월드 각(null = 손 뗌 → 멈춤). 이동은 updateUnit 에서
@@ -528,7 +528,7 @@ class Battle {
     u.moving = true; u.walk += dt * Math.min(sp, 160) * 0.15;
     this.bounceWalls(u);
     u.trailT -= dt;
-    if (u.trailT <= 0) { u.trailT = 0.035; this.fx.push({ type: 'after', x: u.x, y: u.y, def: u.fdef, back: !!u.lookUp, facing: u.facing, t: 0, dur: 0.16, a: 0.16 + 0.12 * u.boost }); }
+    if (u.trailT <= 0) { u.trailT = 0.035; if (!u.def.noDraw) this.fx.push({ type: 'after', x: u.x, y: u.y, def: u.fdef, back: !!u.lookUp, facing: u.facing, t: 0, dur: 0.16, a: 0.16 + 0.12 * u.boost }); }
     }
     const r = u.reach;
     if (!noAct && !this.noCombat && u.st.range < MELEE_RANGE && d <= r && u.atkT <= 0) { this.basicAttack(u, e); u.atkT = 1 / (u.atkRate * u.mult('meleeRateMul')); if (this.modeB) u.atkT *= bMeleeCdK(u); }

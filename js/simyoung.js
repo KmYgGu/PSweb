@@ -1,14 +1,14 @@
 /**
  * 심영 (야인시대) — 버텨서 유리하게 싸우는 캐릭터 (평타: 주먹)
- *  1. 폭★8        : 맵 무작위 지점에 호두과자 3개(심영 주변 70~190px, 크고 제자리에 있음, 줍는 반지름 42px). 상대가 밟으면(24px) 으깨짐, 18초 뒤 사라짐.
+ *  1. 폭★8        : 맵 무작위 지점에 호두과자 3개(심영 주변 70~190px, 크고 제자리에 있음, 줍는 반지름 42px, 판정 원은 그리지 않음). 상대가 밟거나(24px) 상대의 공격(평타·투사체·스킬 범위)에 맞으면 으깨짐, 18초 뒤 사라짐.
  *                    8개를 모으면 대폭발: 맵 전체의 상대에게 ATK×5 (방어 30% 무시). 모은 개수는 머리 위에 표시
  *  2. 무작위 시민 선동: 제자리에서 7초 연설(받는 피해 ×0.75). 이번 전투에 없는 로스터 캐릭터 3명이 모여 듦. 심영이 맞으면 분노해 공격자에게 달려가 때림(ATK×0.45).
  *                    시민은 맞으면 날아가 사라짐. 끝나면 해산, 그 전에 모두 날아가면 '반동이다!' 하며 1초 당황
- *  3. 전위대 소환  : 전위대 2명이 상대를 계속 쫓아가 몸으로 막음(피해 없음, 상대를 밀어냄). 공격을 받으면 바로 날아감 (9초)
+ *  3. 전위대 소환  : 전위대 1명이 상대를 계속 쫓아가 몸으로 막음(피해 없음, 상대를 밀어냄) + 전위대 반경 70px 안의 상대는 이동 속도 ×0.55 (작은 표시). 공격을 받으면 바로 날아감 (9초)
  *  4. 백병원 건설  : 맵 무작위 지점에서 의사양반이 5초 동안 건설. 건설 중 피해를 1이라도 받으면 무너짐.
  *                    완공되면 심영이 바로 들어가 놀리며 체력 회복(초당 최대 체력의 1.5%, 0.5초마다 정수로 적용). 완공 뒤 내구도(380)가 초당 27씩 줄어 0이 되거나 상대가 부수면 퇴원. 안에선 심영 대신 건물이 맞음
  *  소환 유닛은 js/ghoul.js 의 GHOUL.summon (승패 판정 제외) 사용. 난수는 Math.random/rand (전투 시드), 그리기는 b.time 기반
- *  그림: assets/simyoung/sy_run1~4(원본 Sim_Run1~4, 이동·서 있기)·sy_front·sy_back·sy_portrait·sy_rest·sy_guard·sy_doctor.png (원본 assets/simyoung/연설.png 등에서 tools/gen_simyoung_sprites.py)
+ *  그림: assets/simyoung/sy_run1~4(원본 Sim_Run1~4, 이동·서 있기)·sy_runback1~4(위로 달릴 때의 뒷모습)·sy_front·sy_back·sy_portrait·sy_rest·sy_guard·sy_doctor.png (원본 assets/simyoung/연설.png 등에서 tools/gen_simyoung_sprites.py)
  */
 (() => {
   const TAU = Math.PI * 2, ID = 'simyoung', COL = '#2a3a8a', CAKE = '#c0803a', RED = '#ff5a4a', IMG = 'assets/simyoung/';
@@ -18,7 +18,7 @@
   const D = {
     bomb: { n: 3, need: 8, life: 18, pick: 42, stomp: 24, size: 3, near0: 70, near1: 190, mult: 5, pierce: 0.3, wind: 0.7 },
     speech: { dur: 7, n: 3, r: 64, walk: 170, angerT: 3, punch: 0.55, mult: 0.45, panic: 1.0, taken: 0.75 },
-    guard: { n: 2, dur: 9, spd: 175, gap: 6 },
+    guard: { n: 1, dur: 9, spd: 175, gap: 6, slowR: 70, slow: 0.55 },
     hosp: { build: 5, hp: 380, decay: 27, heal: 0.015, taunt: 2.4, run: 520 },
   };
   const L0 = b => b.simyoung || (b.simyoung = { cakes: [], fly: [], leave: [], fx: [] });
@@ -37,11 +37,12 @@
   const DOC_DEF = { id: 'simyoung@doctor', name: '의사양반', color: '#f0f0f0', sprite: { src: IMG + 'sy_doctor.png', scale: 1.15, foot: 1 } };
   const REST_DEF = { id: 'simyoung@rest', name: '심영 (휴식)', color: COL, sprite: { src: IMG + 'sy_rest.png', scale: 1.15, foot: 0 } };
   const RUN = i => ({ id: ID + '@run' + i, name: '심영 (달리기)', color: COL, sprite: { src: IMG + 'sy_run' + i + '.png', scale: 1.15, foot: 1 } }); // 원본 Sim_Run1~4 (같은 크기·발 위치)
-  const POSES = { run1: RUN(1), run2: RUN(2), run3: RUN(3), run4: RUN(4) };
+  const RUNB = i => ({ id: ID + '@runback' + i, name: '심영 (달리기 뒷모습)', color: COL, sprite: { src: IMG + 'sy_runback' + i + '.png', scale: 1.15, foot: 1 } }); // t376u: 위로 달릴 때 (생성한 뒷모습 4프레임, Sim_Run 과 같은 동작 순서)
+  const POSES = { run1: RUN(1), run2: RUN(2), run3: RUN(3), run4: RUN(4), rb1: RUNB(1), rb2: RUNB(2), rb3: RUNB(3), rb4: RUNB(4) };
   // 그림 고르기 (game.js drawUnit): 연설·당황 = 앞모습(연설.png), 뒷모습(위로 갈 때) = back, 이동 = 달리기 4프레임, 서 있기·스킬 = 달리기 4번(정면). u.def 가 심영일 때만 불려서 흡수해 쓴 쪽에는 새지 않음
-  function pickPose(u, b) { const A = u.action && u.action.type; if (A === 'sySpeech' || A === 'syPanic' || u.lookUp) return null; return u.moving ? 'run' + (1 + (Math.floor(u.walk * 0.4) % 4)) : 'run4'; }
+  function pickPose(u, b) { const A = u.action && u.action.type; if (A === 'sySpeech' || A === 'syPanic') return null; if (u.lookUp) return u.moving ? 'rb' + (1 + (Math.floor(u.walk * 0.4) % 4)) : null; return u.moving ? 'run' + (1 + (Math.floor(u.walk * 0.4) % 4)) : 'run4'; }
   const SUM = (id, name) => ({ id: 'simyoung@' + id, name, gender: 'male', color: '#888', noDraw: true, stats: { hp: 1, atk: 0, spd: 0, range: 0, atkRate: 0, def: 0 }, attack: { element: 'blunt', delivery: 'melee' }, skills: [] });
-  const SITE_DEF = SUM('site', '백병원(건설 중)'), GUARD_U = SUM('guardU', '전위대');
+  const SITE_DEF = SUM('site', '백병원(건설 중)'), GUARD_U = SUM('guardU', '전위대'), CAKE_U = SUM('cake', '호두과자'); CAKE_U.size = 1.4;
   const sprOk = def => { try { const s = Sprites.get(def); return s && s.img ? s : null; } catch (e) { return null; } };
   function drawSpr(c, def, x, y, face, o = {}) { const s = sprOk(def); if (!s) return; const S = o.back && s.back ? s.back : s; c.save(); c.globalAlpha = o.a ?? 1; c.imageSmoothingEnabled = false;
     c.translate(Math.round(x), Math.round(y)); if (o.rot) { c.translate(0, -S.dh / 2); c.rotate(o.rot); c.translate(0, S.dh / 2); } if (face < 0) c.scale(-1, 1);
@@ -77,13 +78,18 @@
     for (let i = 0; i < 40; i++) { const a = rand(0, TAU), r = rand(C.near0, C.near1), x = u.x + Math.cos(a) * r, y = u.y + Math.sin(a) * r * 0.8, q = b.clampPos(x, y, 8);
       if (Math.abs(q.x - x) > 1 || Math.abs(q.y - y) > 1 || b.blockAt(x, y, 10) || L.some(k => Math.hypot(k.x - x, k.y - y) < 46)) continue; return { x, y }; }
     return spot(b, 6, u, 50); }
-  SKILLS.syBomb = { desc: '맵 무작위 지점에 호두과자 3개가 생깁니다. 호두과자는 심영 주변 70~190px 안에 커다랗게 생기고(굴러오지 않고 제자리에 있음, 반지름 42px 안에 들어가면 줍습니다) 상대가 밟으면(반지름 24px) 으깨지고, 18초가 지나면 사라집니다. 8개를 모으면 0.7초 뒤 대폭발이 일어나 맵 전체의 모든 상대에게 ATK×5 피해(방어 30% 무시). 모은 개수는 심영 머리 위에 표시됩니다.',
+  SKILLS.syBomb = { desc: '맵 무작위 지점에 호두과자 3개가 생깁니다. 호두과자는 심영 주변 70~190px 안에 커다랗게 생기고(굴러오지 않고 제자리에 있음, 반지름 42px 안에 들어가면 줍습니다) 상대가 밟거나(반지름 24px) 상대의 공격(평타·투사체·스킬 범위)에 맞으면 으깨지고, 18초가 지나면 사라집니다. 8개를 모으면 0.7초 뒤 대폭발이 일어나 맵 전체의 모든 상대에게 ATK×5 피해(방어 30% 무시). 모은 개수는 심영 머리 위에 표시됩니다.',
     canUse: (u, e, d, b) => !u.syIn && (u.syCake || 0) < D.bomb.need && L0(b).cakes.filter(k => k.u === u).length <= 3,
     use(u, e0, b, s) { const C = { ...D.bomb, ...s }, L = L0(b);
       bubble(b, u, '호두과자 사려~!', '#ffe0b0'); b.stats.syBomb = (b.stats.syBomb || 0) + 1;
-      for (let i = 0; i < C.n; i++) { const p = cakeSpot(b, u, C); L.cakes.push({ u, x: p.x, y: p.y, t: 0, life: C.life, C }); b.ring(p.x, p.y, 3, 16, 0.3, '#ffd090'); } } };
+      for (let i = 0; i < C.n; i++) { const p = cakeSpot(b, u, C), k = { u, x: p.x, y: p.y, t: 0, life: C.life, C }; k.px = cakeProxy(b, u, k); L.cakes.push(k); } } };
+  // t375u→t376u: 호두과자는 보이지 않는 '맞는 몸'(소환 유닛)을 하나씩 가짐 → 상대의 평타·투사체·스킬 범위가 상대 쪽 대상(b.foes)을 훑을 때 같이 맞아 으깨짐. 소환 생성 때 나오는 분홍 연기·링은 지움
+  function cakeProxy(b, u, k) { const np = b.parts.length, nf = b.fx.length; const w = GHOUL.summon(b, u, 'syCake', k.x, k.y, { def: CAKE_U, dur: k.life + 5, quiet: true, extra: { syCake: true, ck: k } }); b.parts.length = Math.min(b.parts.length, np); b.fx.length = Math.min(b.fx.length, nf);
+    if (w) { w.atkT = 1e9; w.x = k.x; w.y = k.y; } return w || null; }
+  function smashCake(b, w, src) { const k = w.summon.ck; if (!k || k.dead) return; k.dead = true; b.text(k.x, k.y - 20, '으깨짐!', '#d8a060', 10); b.sparks(k.x, k.y - 4, CAKE, 8, 110); b.smoke(k.x, k.y - 4, '#c8a070', 5); b.stats.syCakeSmash = (b.stats.syCakeSmash || 0) + 1; GHOUL.removeSummon(b, w); k.px = null; }
   function cakeStep(b, dt) { const L = b.simyoung; if (!L) return;
     for (const k of L.cakes) { const u = k.u; k.t += dt; if (u.dead || !b.u.includes(u)) { k.dead = true; continue; }
+      if (k.px) { const w = k.px; w.x = k.x; w.y = k.y; w.kx = w.ky = 0; w.statuses = []; w.action = null; w.summon.t = 99; }
       if (k.t >= k.life) { k.dead = true; b.smoke(k.x, k.y - 4, '#c8a070', 4); continue; }
       for (const o of b.foes(u)) { if (o.summon || o.hidden || o.airborne) continue; if (Math.hypot(o.x - k.x, (o.y - k.y) / 0.8) < k.C.stomp + o.pad * 0.5) { k.dead = true; b.text(k.x, k.y - 20, '으깸!', '#d8a060', 9); b.sparks(k.x, k.y - 4, CAKE, 5, 90); b.stats.syCakeStomp = (b.stats.syCakeStomp || 0) + 1; break; } }
       if (k.dead) continue;
@@ -91,6 +97,7 @@
       if (d < k.C.pick + u.pad * 0.5 && !u.syIn) { k.dead = true; u.syCake = (u.syCake || 0) + 1; b.text(u.x, u.y - 60, `호두과자 ${u.syCake}/${k.C.need}`, '#ffd890', 10); b.sparks(u.x, u.y - 20, '#ffd890', 4, 80); b.stats.syCake = (b.stats.syCake || 0) + 1;
         if (u.syCake >= k.C.need && !u.syBoom) boom(b, u, k.C); continue; }
     }
+    for (const k of L.cakes) if (k.dead && k.px) { if (b.u.includes(k.px)) { k.px.summon.ended = true; GHOUL.removeSummon(b, k.px); } k.px = null; }
     L.cakes = L.cakes.filter(k => !k.dead); }
   function boom(b, u, C) { u.syBoom = b.time + C.wind; bubble(b, u, '폭★8!!', '#ffb070'); b.flash = 0.6; b.shake(1.5); b.glow(u.x, u.y - 20, 60, '#ffb060', C.wind); }
   function boomFire(b, u) { const C = D.bomb; u.syBoom = 0; u.syCake = 0; b.stats.syBoom = (b.stats.syBoom || 0) + 1;
@@ -137,7 +144,7 @@
 
   // ---------- 3. 전위대 소환 ----------
   const guardsOf = (b, u) => b.u.filter(o => o.summon && o.summon.syGuard && o.summon.owner === u);
-  SKILLS.syGuard = { desc: '전위대 2명을 불러 냅니다. 전위대는 9초 동안 상대를 계속 쫓아가 몸으로 길을 막고 상대를 밀어냅니다(상대에게 피해는 주지 않음, 몸으로 막는 오브젝트). 전위대는 피해를 받지 않지만 공격을 한 번이라도 받으면 바로 날아가 사라집니다.',
+  SKILLS.syGuard = { desc: '전위대 1명을 불러 냅니다. 전위대는 9초 동안 상대를 계속 쫓아가 몸으로 길을 막고 상대를 밀어냅니다(상대에게 피해는 주지 않음, 몸으로 막는 오브젝트). 전위대 반경 70px 안에 있는 상대는 이동 속도가 45% 느려집니다(느려진 상대 발밑에 작은 표시). 전위대는 피해를 받지 않지만 공격을 한 번이라도 받으면 바로 날아가 사라집니다.',
     canUse: (u, e, d, b) => e && !e.dead && !u.syIn && d < 340 && !guardsOf(b, u).length,
     use(u, e0, b, s) { const C = { ...D.guard, ...s }; bubble(b, u, '전위대, 나와라!', '#d0d8ff'); b.stats.syGuard = (b.stats.syGuard || 0) + 1;
       for (let i = 0; i < C.n; i++) { const a = angTo(u, e0) + (i ? 0.7 : -0.7);
@@ -150,6 +157,8 @@
       // 몸으로 막기: 상대가 전위대 몸에 파고들면 밀어냄
       const R = 14 + f.pad; if (df < R && !f.airborne && df > 0.01) { const pen = R - df, nx = (f.x - S.x0) / df, ny = (f.y - S.y0) / df, px = f.x + nx * pen, py = f.y + ny * pen, q = b.clampPos(px, py, f.pad, f);
         if (!b.blockAt(q.x, q.y - 4, 9 + f.pad)) { f.x = q.x; f.y = q.y; b.stats.syBlock = (b.stats.syBlock || 0) + dt; } } }
+    // t376u: 전위대 가까이(slowR) 있는 상대는 이동 속도 감소 (0.25초짜리 버프를 계속 갱신, 작은 표시는 drawOver)
+    for (const o of b.foes(u)) { if (o.summon || o.hidden) continue; if (Math.hypot(o.x - S.x0, o.y - S.y0) < C.slowR + o.pad * 0.5) { const sb = o.buffs.find(x => x.type === 'sySlow'); if (sb) sb.t = 0.25; else o.buffs.push({ type: 'sySlow', t: 0.25, spdMul: C.slow }); S.slowed = (S.slowed || 0) + dt; b.stats.syGuardSlow = (b.stats.syGuardSlow || 0) + dt; } }
     const q = b.clampPos(S.x0, S.y0, 4); S.x0 = q.x; S.y0 = q.y; w.x = S.x0; w.y = S.y0; }
 
   // ---------- 4. 백병원 건설 ----------
@@ -185,32 +194,39 @@
   function fly(b, w, src) { const S = w.summon; if (S.gone) return; S.gone = true; const dir = src ? (w.x >= src.x ? 1 : -1) : -w.facing;
     L0(b).fly.push({ def: S.syCit ? S.rd : GUARD_DEF, x: w.x, y: w.y, vx: dir * 120 + rand(-20, 20), t: 0, spin: dir * rand(9, 14), face: w.facing });
     b.shock(w.x, w.y - 16, 4, 22, '#ffffff', 0.25, 3); b.text(w.x, w.y - 50, S.syCit ? '으악!' : '퍽!', '#ffffff', 9); b.stats[S.syCit ? 'syCitFly' : 'syGuardFly'] = (b.stats[S.syCit ? 'syCitFly' : 'syGuardFly'] || 0) + 1; GHOUL.removeSummon(b, w); }
-  const isCit = u => !!(u && u.summon && u.summon.syCit), isG = u => !!(u && u.summon && u.summon.syGuard), isSite = u => !!(u && u.summon && u.summon.sySite);
+  const isCake = u => !!(u && u.summon && u.summon.syCake), isCit = u => !!(u && u.summon && u.summon.syCit), isG = u => !!(u && u.summon && u.summon.syGuard), isSite = u => !!(u && u.summon && u.summon.sySite);
   function hospHit(b, u, amt) { const H = u.syIn; if (!H) return 0; const a = Math.max(1, Math.round(amt)); H.hp -= a; if (!H.hitMsg) { H.hitMsg = 1; b.text(H.x, H.y - 84, '건물이 대신 맞는다!', '#ffe0a0', 11); } b.text(H.x + rand(-10, 10), H.y - 60, '내구도 -' + a, '#ffd0c0', 10); b.sparks(H.x + rand(-20, 20), H.y - rand(10, 40), '#d8d8e0', 3, 90); b.stats.syHospDmg = (b.stats.syHospDmg || 0) + a;
     if (H.hp <= 0) collapse(b, H, '백병원 붕괴!'); return a; }
   const oDmg = Battle.prototype.damage;
   Battle.prototype.damage = function (src, tgt, amt, o = {}) {
+    if (isCake(tgt)) { if (src && src.team !== tgt.team && !this.over) smashCake(this, tgt, src); return 0; }
     if (isCit(tgt) || isG(tgt)) { if (src && src.team !== tgt.team && !this.over) fly(this, tgt, src); return 0; }
     if (isSite(tgt)) { if (src && src.team !== tgt.team && !this.over && amt > 0) { const H = this.simyoung && this.simyoung.hosp; if (H) collapse(this, H, '건설 실패! 와르르'); } return 0; }
     if (tgt.syIn) { if (src && src.team !== tgt.team && !this.over && !o.dot) return hospHit(this, tgt, amt); return 0; }
     const r = oDmg.call(this, src, tgt, amt, o);
     if (r > 0 && src && src.team !== tgt.team && !o.dot && tgt.action && tgt.action.type === 'sySpeech') angerAll(this, tgt, src.summon ? src.summon.owner : src);
     return r; };
+  // t376u: 호두과자의 보이지 않는 몸은 AI 가 쫓는 '상대'가 아님 (enemy()는 가장 가까운 상대를 고르므로 소환 유닛도 후보가 됨) → 일부러 때리러 가지 않고, 우연히 맞았을 때만 으깨짐
+  const oEnemy = Battle.prototype.enemy;
+  Battle.prototype.enemy = function (u) { const r = oEnemy.call(this, u); if (!isCake(r)) return r;
+    let m = null, md = 1e9; for (const o of this.u) { if (o.team === u.team || o.dead || o.hidden || isCake(o)) continue; const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < md) { md = d; m = o; } }
+    if (m) u.tgtU = m; return m || r; };
   const oFixed = Battle.prototype.fixedDamage;
   Battle.prototype.fixedDamage = function (src, tgt, amt, o) {
+    if (isCake(tgt)) { if (src && src.team !== tgt.team) smashCake(this, tgt, src); return 0; }
     if (isCit(tgt) || isG(tgt)) { if (src && src.team !== tgt.team) fly(this, tgt, src); return 0; }
     if (isSite(tgt)) { const H = this.simyoung && this.simyoung.hosp; if (H && src && src.team !== tgt.team) collapse(this, H, '건설 실패! 와르르'); return 0; }
     if (tgt.syIn) { if (src && src.team !== tgt.team) return hospHit(this, tgt, amt); return 0; }
     return oFixed.call(this, src, tgt, amt, o); };
-  const oSt = Battle.prototype.applyStatus; Battle.prototype.applyStatus = function (tgt, id, dur, src, o) { if (isCit(tgt) || isG(tgt) || isSite(tgt)) return null; if (tgt.syIn) { const d = STATUS_DEFS[id]; if (!d || !d.positive) return null; } return oSt.call(this, tgt, id, dur, src, o); };
-  const oKb = Battle.prototype.knockback; Battle.prototype.knockback = function (tgt, ...a) { if (isCit(tgt) || isG(tgt) || isSite(tgt) || tgt.syIn) return; return oKb.call(this, tgt, ...a); };
-  const oPull = Battle.prototype.pull; Battle.prototype.pull = function (tgt, ...a) { if (isCit(tgt) || isG(tgt) || isSite(tgt) || tgt.syIn) return; return oPull.call(this, tgt, ...a); };
+  const oSt = Battle.prototype.applyStatus; Battle.prototype.applyStatus = function (tgt, id, dur, src, o) { if (isCit(tgt) || isG(tgt) || isSite(tgt) || isCake(tgt)) return null; if (tgt.syIn) { const d = STATUS_DEFS[id]; if (!d || !d.positive) return null; } return oSt.call(this, tgt, id, dur, src, o); };
+  const oKb = Battle.prototype.knockback; Battle.prototype.knockback = function (tgt, ...a) { if (isCit(tgt) || isG(tgt) || isSite(tgt) || isCake(tgt) || tgt.syIn) return; return oKb.call(this, tgt, ...a); };
+  const oPull = Battle.prototype.pull; Battle.prototype.pull = function (tgt, ...a) { if (isCit(tgt) || isG(tgt) || isSite(tgt) || isCake(tgt) || tgt.syIn) return; return oPull.call(this, tgt, ...a); };
 
   // ---------- 스테이지 훅 (모든 스테이지) ----------
   STAGE_HOOKS.push({
     match: () => false,
     step(b, dt) {
-      if (b.winner && b.winner.summon && (isCit(b.winner) || isG(b.winner) || isSite(b.winner))) b.winner = b.winner.summon.owner;
+      if (b.winner && b.winner.summon && (isCit(b.winner) || isG(b.winner) || isSite(b.winner) || isCake(b.winner))) b.winner = b.winner.summon.owner;
       const L = b.simyoung; if (L) { for (const f of L.fly) { f.t += dt; f.x += f.vx * dt; } L.fly = L.fly.filter(f => f.t < 0.9);
         for (const v of L.leave) { v.t += dt; const dx = v.tx - v.x, dy = v.ty - v.y, d = Math.hypot(dx, dy); if (d > 2) { v.x += dx / d * Math.min(d, 150 * dt); v.y += dy / d * Math.min(d, 150 * dt); v.face = dx >= 0 ? 1 : -1; } } L.leave = L.leave.filter(v => v.t < 1.6);
         L.fx = L.fx.filter(f => b.time - f.t0 < f.dur); }
@@ -222,7 +238,7 @@
     drawOver(ctx, b) {
       const V = b._v3d, T = b.time, L = b.simyoung;
       const st = (x, y, z, w, h, fn) => { if (V) V.stand({ x, y, z, w, h, draw: fn }); else { ctx.save(); ctx.translate(0, -z); fn(ctx); ctx.restore(); } };
-      if (L) { for (const k of L.cakes) { const bob = Math.round(Math.sin(T * 6 + k.x) * 1), a = k.life - k.t < 3 ? (Math.sin(T * 14) > 0 ? 1 : 0.4) : 1; st(k.x, k.y, 0, 60, 50, c => { c.save(); c.globalAlpha = a; c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(Math.round(k.x) - 16, Math.round(k.y) - 2, 32, 5); c.strokeStyle = 'rgba(255,208,128,0.45)'; c.lineWidth = 1; c.beginPath(); c.ellipse(Math.round(k.x), Math.round(k.y), D.bomb.pick, D.bomb.pick * 0.8, 0, 0, TAU); c.stroke(); drawCake(c, k.x, k.y - 1 + bob, D.bomb.size); c.restore(); }); }
+      if (L) { for (const k of L.cakes) { const bob = Math.round(Math.sin(T * 6 + k.x) * 1), a = k.life - k.t < 3 ? (Math.sin(T * 14) > 0 ? 1 : 0.4) : 1; st(k.x, k.y, 0, 60, 50, c => { c.save(); c.globalAlpha = a; c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(Math.round(k.x) - 16, Math.round(k.y) - 2, 32, 5); drawCake(c, k.x, k.y - 1 + bob, D.bomb.size); c.restore(); }); }
         const H = L.hosp; if (H) st(H.x, H.y, 0, 90, 100, c => { drawHosp(c, H, T);
           if (H.ph === 'build') { const k = Math.min(1, H.t / H.C.build), hop = Math.abs(Math.sin(T * 10)) * 2; drawSpr(c, DOC_DEF, H.x + 40, H.y + 6 - hop, -1); bar(c, H.x, H.y + 10, 56, k, '#7ac0ff', `건설 ${Math.floor(k * 100)}%`); }
           else bar(c, H.x, H.y - 72, 56, H.hp / H.maxHp, H.hp / H.maxHp > 0.4 ? '#6ee070' : '#ff6a5a', `내구도 ${Math.max(0, Math.ceil(H.hp))}/${H.maxHp}`); });
@@ -233,6 +249,8 @@
         if (S.syCit) { const bob = S.walk ? Math.round(Math.abs(Math.sin(T * 12)) * 2) : (Math.sin(T * 5 + w.x) > 0.7 ? 1 : 0), up = S.owner && S.owner.y < w.y - 4 && S.anger <= 0;
           st(w.x, w.y, 0, 80, 100, c => { drawSpr(c, S.rd, w.x, w.y - bob, w.facing, { back: up }); if (S.anger > 0) { c.save(); c.fillStyle = '#ff4a3a'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.fillText('💢', w.x + 10, w.y - 50); c.restore(); } }); }
         else if (S.syGuard) { const bob = S.walk ? Math.round(Math.abs(Math.sin(T * 14)) * 2) : 0; st(w.x, w.y, 0, 60, 70, c => drawSpr(c, GUARD_DEF, w.x, w.y - bob, w.facing)); } }
+      for (const o of b.u) { if (o.dead || o.summon || o.syIn || !o.buffs.some(x => x.type === 'sySlow')) continue; // 전위대에 느려진 상대: 발밑 작은 표시
+        st(o.x, o.y, 0, 40, 20, c => { c.save(); c.strokeStyle = 'rgba(150,190,255,0.85)'; c.lineWidth = 1; c.beginPath(); c.ellipse(Math.round(o.x), Math.round(o.y) + 1, 11, 4.5, 0, 0, TAU); c.stroke(); c.fillStyle = 'rgba(150,190,255,0.9)'; const bx = Math.round(o.x), by = Math.round(o.y) + 7; c.fillRect(bx - 5, by, 3, 2); c.fillRect(bx - 1, by + 1, 3, 2); c.fillRect(bx + 3, by, 3, 2); c.restore(); }); }
       for (const u of b.u) { if (u.dead) continue; const n = u.syCake || 0; // 모은 호두과자 개수 (머리 위, 크게)
         if (n > 0 || (L && L.cakes.some(k => k.u === u))) { const y = u.syIn ? u.y - 96 : u.y - 76 - b.airZ(u); st(u.x, u.y, 0, 60, 120, c => { c.save(); drawCake(c, u.x - 15, y + 5, 1); c.font = 'bold 11px "Galmuri11", "Malgun Gothic", sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.9)';
           const s = `${n}/${D.bomb.need}`; c.strokeText(s, u.x - 7, y + 1); c.fillStyle = n >= D.bomb.need - 2 ? '#ffb060' : '#ffe8b0'; c.fillText(s, u.x - 7, y + 1); c.restore(); }); } }
@@ -251,7 +269,7 @@
       { id: 'syHospital', name: '백병원 건설', cd: 24 },
     ],
     passiveDesc: '버텨서 유리하게 싸우는 캐릭터. 시민·전위대로 시간을 끌고, 호두과자 8개를 모아 대폭발을 노리며, 백병원에서 회복합니다.',
-    sprite: { src: IMG + 'sy_front.png', back: IMG + 'sy_back.png', scale: 1.15, foot: 1, faces: { front: 'left', back: 'left' } }, // 원본 50칸 도트(1칸=1px) 43x49 / 37x49 → 약 56px
+    sprite: { src: IMG + 'sy_front.png', back: IMG + 'sy_back.png', scale: 1.15, foot: 1, faces: { front: 'right', back: 'right' } }, // 원본 50칸 도트(1칸=1px) 43x49 / 37x49 → 약 56px
     portrait: IMG + 'sy_portrait.png',
     poses: POSES, pickPose, // 달리기 프레임 미리 불러오기는 main.js 가 poses 로 함
     extraDefs: [GUARD_DEF, DOC_DEF, REST_DEF], // 전위대·의사양반·병원 휴식 그림 미리 불러오기 (main.js)
