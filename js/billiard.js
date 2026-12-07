@@ -18,6 +18,10 @@
   const TN = t => t ? '2P' : '1P';
   const GN = { solid: '단색', stripe: '줄무늬' };
   const grpOf = n => n === 0 || n === 8 ? null : n < 8 ? 'solid' : 'stripe';
+  const bodyR = u => 11 + (u.pad || 0);
+  const outOf = u => u && u.bilOut;
+  if (!STATUS_DEFS.bilOut) STATUS_DEFS.bilOut = { name: '재등장', color: '#ffe27a', blocksMove: true, blocksAct: true, onApply(u) { u.action = null; u.push = null; u.pull = null; } };
+
 
   STAGE_DEFS.billiard = {
     name: '당구장', desc: '흰공을 공격해서 여러 공을 넣어보세요!', theme: 'billiard',
@@ -25,10 +29,10 @@
     // fric: 속도 비례 감속(/초), roll: 일정 감속(px/s²), rollSlow/slow: 저속(slow 미만) 추가 감속, stop: 이하면 정지, rest: 쿠션 반발, ballE: 공끼리 반발
     // kick: 흰 공 치는 힘 = base + 공격력 × atk + 이동속도 × spd (× 공격 배율, 몸으로 닿으면 × body), max 상한
     // hit: 흰 공이 캐릭터를 칠 때 (상대 속도 min 이상) 피해 = min(cap, (속도 − min) × k + base), 넉백 = kb0 + 속도 × kb (dur 초)
-    // fall: 캐릭터 포켓 낙하 피해(최대 체력 비율)·발 판정 반경 (r 걸어서 / push 넉백 중)·다시 빠질 때까지 무적·AI 가 피하는 거리, scratch: 스크래치 피해, ann: 안내 시간
+    // fall: 캐릭터 포켓 낙하 피해(최대 체력 비율)·발 판정 반경 (r 걸어서 / push 넉백 중)·wait 사라진 뒤 blink 초 깜빡이며 재등장·그다음 imm 초 무적·AI 회피 거리, scratch: 스크래치 피해, ann: 안내 시간
     billiard: { table: { L: 24, R: 336, T: 132, B: 518 }, r: 13, cap: { corner: 20, side: 18 }, fric: 0.08, roll: 6, rollSlow: 32, slow: 70, stop: 12, rest: 0.93, ballE: 0.985,
       kick: { base: 140, atk: 11, spd: 1.8, body: 0.7, max: 1800 }, hit: { min: 280, k: 0.035, base: 6, cap: 80, kb0: 200, kb: 0.42, dur: 0.3, cd: 0.45 },
-      fall: { k: 0.05, r: 6, push: 12, imm: 2.5, avoid: 34 }, scratch: { k: 0.03, delay: 0.6 }, ann: 1.5, win8: 0.9,
+      fall: { k: 0.05, r: 6, push: 12, imm: 2.5, avoid: 34, wait: 1.0, blink: 1.0 }, scratch: { k: 0.03, delay: 0.6 }, ann: 1.5, win8: 0.9,
       ai: { cue: 0.7, turn: 5.5, dur: [1.6, 3.2] } },
     spawns: [{ x: 180, y: 188 }, { x: 180, y: 486 }],
   };
@@ -136,12 +140,24 @@
       if (g.kind === 'streak' && d <= 4) ang = Math.atan2(g.y2 - g.y, g.x2 - g.x);
       BIL.kick(b, ang + rand(-0.06, 0.06), BIL.power(D, a, g.mult), a);
     },
-    freeSpot(b, D, pad) {
-      for (let i = 0; i < 40; i++) {
-        const x = rand(TB.L + 30, TB.R - 30), y = rand(TB.T + 30, TB.B - 30);
-        if (D.balls.every(o => o.st !== 'on' || Math.hypot(o.x - x, o.y - y) > pad) && b.u.every(u => u.dead || Math.hypot(u.x - x, u.y - y) > pad + 6)) return { x, y };
+    freeSpot(b, D, pad, who) {
+      const ok = (x, y) => {
+        if (POCKETS.some(P => Math.hypot(x - P[0], y - P[1]) < 40)) return false;
+        if (D.balls.some(o => o.st === 'on' && Math.hypot(o.x - x, o.y - y) < pad)) return false;
+        if (b.u.some(u => u !== who && !u.dead && !outOf(u) && Math.hypot(u.x - x, u.y - y) < pad + 6)) return false;
+        return true;
+      };
+      for (let i = 0; i < 80; i++) {
+        const x = rand(TB.L + 36, TB.R - 36), y = rand(TB.T + 36, TB.B - 36);
+        if (ok(x, y)) return { x, y };
       }
-      return { x: rand(TB.L + 30, TB.R - 30), y: rand(TB.T + 30, TB.B - 30) };
+      for (let rad = 8; rad <= 80; rad += 8) {
+        for (let a = 0; a < 16; a++) {
+          const x = 180 + Math.cos(a * TAU / 16) * rad, y = MID + Math.sin(a * TAU / 16) * rad;
+          if (x > TB.L + 36 && x < TB.R - 36 && y > TB.T + 36 && y < TB.B - 36 && ok(x, y)) return { x, y };
+        }
+      }
+      return { x: 180, y: MID };
     },
     left(D, t) { const g = D.grp[t]; if (!g) return 7; return D.balls.filter(o => grpOf(o.n) === g && o.st === 'on').length; },
     ann(D, big, sub, col, dur) { D.ann = { t: 0, dur: dur || D.S.ann, big, sub, col }; },
@@ -193,7 +209,7 @@
       const S = D.S, r = S.r;
       if (!C || C.st !== 'on' || b.over) return;
       for (const u of b.u) {
-        if (u.dead || u.airborne || u.hidden || u.noDraw) continue;
+        if (u.dead || u.airborne || u.hidden || u.noDraw || outOf(u)) continue;
         const R0 = 11 + u.pad + r, dx = C.x - u.x, dy = C.y - (u.y - 2), d = Math.hypot(dx, dy);
         if (d >= R0 || d < 1e-3) continue;
         const nx = dx / d, ny = dy / d, sp = Math.hypot(C.vx, C.vy), vrel = -(C.vx * nx + C.vy * ny);
@@ -222,6 +238,18 @@
       if (D.t0 == null) { D.t0 = b.time; b.u.forEach(u => { u.bilImm = b.time + 1.2; }); }
       if (D.ann) { D.ann.t += dt; if (D.ann.t >= D.ann.dur) D.ann = null; }
       for (let i = D.sinks.length - 1; i >= 0; i--) { D.sinks[i].t += dt; if (D.sinks[i].t > 0.55) D.sinks.splice(i, 1); }
+      for (const u of b.u) {
+        const O = u.bilOut; if (!O || u.dead) continue;
+        if (O.ph === 'gone') {
+          if (D.sinks.some(f => f.u === u)) continue; // 싱크 연출이 끝난 뒤에 대기 시간 시작
+          O.t += dt;
+          if (O.t >= D.S.fall.wait) BIL.startBlink(b, D, u);
+        } else if (O.ph === 'blink') {
+          O.t += dt;
+          if (O.x != null) { u.x = O.x; u.y = O.y; }
+          if (O.t >= D.S.fall.blink) BIL.endOut(b, D, u);
+        }
+      }
       // 포켓으로 빨려 들어가는 공
       for (const o of balls) if (o.st === 'sink') {
         o.sink.t += dt; const k = Math.min(1, o.sink.t / 0.3); o.x = o.sink.x0 + (o.sink.x - o.sink.x0) * k; o.y = o.sink.y0 + (o.sink.y - o.sink.y0) * k;
@@ -296,15 +324,16 @@
       }
       // ---- 캐릭터가 포켓에 빠짐 ----
       for (const u of b.u) {
-        if (u.dead || u.summon || u.airborne || u.hidden || u.air || u.climb || b.time < (u.bilImm || 0)) continue;
+        if (u.dead || u.summon || u.airborne || u.hidden || u.air || u.climb || outOf(u) || b.time < (u.bilImm || 0)) continue;
         for (const P of POCKETS) {
           const q = b.clampPos(P[0], P[1], u.pad, u); if (Math.hypot(u.x - q.x, u.y - q.y) > (u.push ? S.fall.push : S.fall.r)) continue; // 밀려 날아갈 때는 넓게, 걸어 들어갈 때는 좁게
           BIL.fall(b, D, u, P); break;
         }
       }
+      BIL.resolveChars(b, D);
       // ---- AI: 포켓 가장자리는 피하고, 가끔 흰 공을 목표 공·포켓 쪽으로 몰기 ----
       for (const u of b.u) {
-        const A = u.bilAI; if (!A || u.dead || u.summon || u.manual) continue; // manual: 직접 조종 유닛은 건드리지 않음
+        const A = u.bilAI; if (!A || u.dead || u.summon || u.manual || outOf(u) || u.hidden) continue; // manual: 직접 조종 유닛은 건드리지 않음
         if (canSteer(u) && u.moving) { let near = null; for (const P of POCKETS) { const q = b.clampPos(P[0], P[1], u.pad, u); if (Math.hypot(u.x - q.x, u.y - q.y) < S.fall.avoid) { near = q; break; } }
           if (near && Math.cos(Math.atan2(near.y - u.y, near.x - u.x) - u.dir) > 0) { u.dir = fixAngle(Math.atan2(MID - u.y, 180 - u.x) + rand(-0.4, 0.4)); continue; } }
         A.t -= dt;
@@ -339,9 +368,81 @@
       b.damage(u, u, dmg, { sure: true, noCrit: true, selfHit: true, element: 'blunt', color: '#ffd0a0' });
       sys(b, `${u.def.name}이(가) 포켓에 빠졌습니다! (체력 -${dmg})`);
       if (u.dead) return;
-      const p = BIL.freeSpot(b, D, 34), q = b.clampPos(p.x, p.y, u.pad, u);
-      u.x = q.x; u.y = q.y; u.action = null; u.push = null; u.pull = null; u.zone = b.zoneAt(u.x, u.y); u.bilImm = b.time + D.S.fall.imm;
+      u.action = null; u.push = null; u.pull = null;
+      u.hidden = true; u.x = -200; u.y = -200; // 사라지는 동안 경기장 밖에 (충돌·클램프 제외)
+      u.bilOut = { ph: 'gone', t: 0 };
+      b.applyStatus(u, 'bilOut', D.S.fall.wait + D.S.fall.blink + 0.2, u, { quiet: true, noResistScale: true });
+    },
+    startBlink(b, D, u) {
+      const pad = bodyR(u) + D.S.r + 10, p = BIL.freeSpot(b, D, pad, u), q = b.clampPos(p.x, p.y, u.pad, u);
+      u.x = q.x; u.y = q.y; u.zone = b.zoneAt(u.x, u.y); u.bilOut = { ph: 'blink', t: 0, x: q.x, y: q.y };
+      u.hidden = true; // 직접 그리지 않고 sortItems 에서 깜빡이며 그림 (조준·피격 대상에서 빠짐)
+      b.applyStatus(u, 'bilOut', D.S.fall.blink + 0.15, u, { quiet: true, noResistScale: true });
       b.ring(u.x, u.y, 2, 22, 0.35, '#ffe27a'); b.text(u.x, u.y - 70, '퐁!', '#ffe27a', 12);
+    },
+    endOut(b, D, u) {
+      const pad = bodyR(u) + D.S.r + 10;
+      const blocked = D.balls.some(o => o.st === 'on' && Math.hypot(o.x - u.x, o.y - u.y) < pad) || b.u.some(o => o !== u && !o.dead && !outOf(o) && Math.hypot(o.x - u.x, o.y - u.y) < pad + 6);
+      if (blocked) { const p = BIL.freeSpot(b, D, pad, u), q = b.clampPos(p.x, p.y, u.pad, u); u.x = q.x; u.y = q.y; }
+      u.hidden = false; u.bilOut = null; u.bilImm = b.time + D.S.fall.imm;
+      const s = u.status && u.status('bilOut'); if (s) s.t = 0;
+    },
+    // 오브젝트 공(1–15)은 캐릭터에게만 고체. 공은 절대 밀리지 않음 (흰 공은 cueBody 가 따로 처리)
+    resolveChars(b, D) {
+      const r = D.S.r;
+      for (const u of b.u) {
+        if (u.dead || u.hidden || u.airborne || outOf(u)) continue;
+        for (let iter = 0; iter < 5; iter++) {
+          let any = false;
+          for (const o of D.balls) {
+            if (o.st !== 'on' || o.n === 0) continue;
+            const cx = u.x, cy = u.y - 2, dx = cx - o.x, dy = cy - o.y, d0 = Math.hypot(dx, dy), R = bodyR(u) + r;
+            if (d0 >= R) continue;
+            any = true;
+            const d = d0 > 1e-3 ? d0 : 1e-3, nx = dx / d, ny = dy / d, pen = R - d0 + 0.2;
+            u.x += nx * pen; u.y += ny * pen;
+            const vx = Math.cos(u.dir), vy = Math.sin(u.dir), dot = vx * nx + vy * ny;
+            if (dot < 0 && b.time - (u.bilBallT || -1) > 0.12) { u.bilBallT = b.time; u.dir = fixAngle(Math.atan2(vy - 2 * dot * ny, vx - 2 * dot * nx) + rand(-0.2, 0.2)); }
+            if (u.push && Math.cos(u.push.ang) * nx + Math.sin(u.push.ang) * ny < 0) u.push = null;
+            const a = u.action; if (a && (a.type === 'dash' || a.type === 'chase' || a.type === 'charge' || a.trail)) { u.action = null; u.dir = fixAngle(Math.atan2(ny, nx) + rand(-0.4, 0.4)); }
+          }
+          const p = b.clampPos(u.x, u.y, u.pad, u); u.x = p.x; u.y = p.y;
+          if (!any) break;
+          if (iter === 4) { // 공과 쿠션 사이에 끼면 근처 빈자리로만 살짝 밀어냄 (멀리 텔레포트하지 않음)
+            const need = bodyR(u) + r, tryAt = (x, y) => {
+              const q = b.clampPos(x, y, u.pad, u);
+              if (D.balls.some(o => o.st === 'on' && o.n !== 0 && Math.hypot(q.x - o.x, q.y - o.y) < need)) return null;
+              return q;
+            };
+            let found = null;
+            for (let rad = 6; rad <= 36 && !found; rad += 6) {
+              for (let a = 0; a < 16; a++) { found = tryAt(u.x + Math.cos(a * TAU / 16) * rad, u.y + Math.sin(a * TAU / 16) * rad); if (found) break; }
+            }
+            if (found) { u.x = found.x; u.y = found.y; }
+          }
+        }
+      }
+    },
+    noClamp(b, u) { return !!(b.bil && outOf(u) && u.bilOut.ph === 'gone'); },
+    preDamage(b, src, tgt) { if (b.bil && tgt && outOf(tgt) && src !== tgt) return true; },
+    leave(b) {
+      for (const u of b.u) {
+        if (!u.bilOut && !u.bilImm) continue;
+        if (u.bilOut && u.bilOut.ph === 'gone') { const p = BIL.freeSpot(b, b.bil, bodyR(u) + 20, u); u.x = p.x; u.y = p.y; }
+        u.hidden = false; u.bilOut = null; u.bilImm = 0;
+        const s = u.status && u.status('bilOut'); if (s) s.t = 0;
+      }
+    },
+    sortItems(b) {
+      const D = b.bil; if (!D) return [];
+      return b.u.filter(u => u.bilOut && u.bilOut.ph === 'blink' && !u.dead).map(u => {
+        const def = u.fdef || u.def, face = u.facing || 1, on = (Math.floor(u.bilOut.t / 0.1) % 2) === 0;
+        return { y: u.y, x: u.x, draw: ctx => {
+          if (!on) return;
+          const spr = Sprites.get(def); if (!spr) return;
+          ctx.save(); ctx.globalAlpha = 0.9; ctx.translate(Math.round(u.x), Math.round(u.y)); ctx.scale(spriteSX(def, false, face), 1); Sprites.draw(ctx, spr, 0); ctx.restore();
+        } };
+      });
     },
     // ---------- 그리기 ----------
     floor(x, st) {
