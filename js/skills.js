@@ -190,8 +190,9 @@ const SKILLS = {
     },
   },
   barrier: {
-    desc: '내구도가 있는 방벽을 앞에 펼칩니다(슬롯 hp/dur). 원거리 공격/투사체를 막고, 근접은 통과.',
-    canUse: (u, e, d) => !u.barrier && e.st.range >= 80 && d > 70,
+    desc: '내구도가 있는 방벽을 앞에 펼칩니다(슬롯 hp/dur). 쿨타임이 돌면 조건 없이 자동으로 펼칩니다(AI 모드는 기존 조건 유지). 원거리 공격/투사체를 막고, 근접은 통과.',
+    // t389u: 일반 대전에서는 방벽이 없을 때 쿨타임이 돌면 바로 사용. AI 모드가 실제로 적용되는 유닛(AIMODE.active)은 예전 조건(상대가 원거리, 거리 70 초과)을 그대로 유지 — AI 지식 표(aimode.js kb)가 이 문자열에서 d > 70 을 읽으므로 문구도 남김
+    canUse: (u, e, d, b) => !u.barrier && (b && b.aiMode && window.AIMODE && AIMODE.active(b, u) ? e.st.range >= 80 && d > 70 : true),
     use(u, e, b, slot) {
       const hp = (slot && slot.hp) || 1200;
       u.barrier = { hp, max: hp, spdMul: (slot && slot.spdMul) || 0.6, t: (slot && slot.dur) || 6, ang: Math.atan2(e.y - u.y, e.x - u.x), hitT: 0 };
