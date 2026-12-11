@@ -89,6 +89,7 @@
         A.t -= dt;
         if (A.t <= 0) { const hold = B.state === 'held' && B.holder === u; A.mode = hold ? (Math.random() < S.ai.point ? 'point' : 'free') : B.state === 'loose' ? (Math.random() < S.ai.ball ? 'ball' : 'free') : 'free'; A.t = rand(S.ai.dur[0], S.ai.dur[1]); }
         if (!canSteer(u)) continue;
+        if (window.AIMODE && AIMODE.active(b, u)) continue; // t393u: AI 모드 유닛은 aiSteer(js/aimode.js 가 부름)가 공·포인트를 노림. 모드 타이머(A.mode)는 위에서 그대로 돌아감
         if (A.mode === 'point' && B.holder === u && D.point) steer(u, Math.atan2(D.point.y - u.y, D.point.x - u.x), S.ai.turn, dt);
         else if (A.mode === 'ball' && B.state === 'loose') steer(u, Math.atan2(B.y - u.y, B.x - u.x), S.ai.turn, dt);
       }
@@ -132,6 +133,88 @@
       b.shock(x, y, 3, S.point.r + 8, '#ffe08a', 0.4, 2);
     },
     chance(b, P, dribble) { const R = b.bb.S.prob; return Math.min(R.cap, clamp(R.base - P.d * R.perPx, R.min, R.max) + Math.min(R.dribbleMax, dribble * R.perSec)); },
+    // ---- AI 모드 전용 농구 AI (t393u, js/aimode.js steer 가 부름. AI 모드 끈 경기는 안 거침) ----
+    //  반환: true = 제자리, false = u.dir 로 이동, null = 기존 AI 모드(전투·회피) 이동
+    //  공 가진 쪽: 슛 포인트·덩크마다 기대 점수(점수 × 도착 때 성공률 × (1 − 뺏길 위험))로 목표를 고르고, 목표 보유 시간(bbHold1/2/3)까지는
+    //   목표 근처에서 상대와 거리를 두고 돌며 버팀(포인트 수명 안에서). 이동은 상대 예상 위치를 피하는 방향 중 목표에 가장 가까워지는 쪽.
+    //  공 없는 쪽: 떨어진 공은 쟁탈, 상대가 들고 있으면 상대와 추정 목표(포인트·골대 중 상대 진행 방향에 맞는 쪽) 사이에 서서 막고,
+    //   가깝거나 상대가 목표에 다 왔거나 3점에서 오래 버티면 붙어서 뺏기(기본 공격 = 스틸).
+    aiSteer(b, u, e, A, W) {
+      const D = b.bb; if (!D || b.over || u.dead || u.summon) return null;
+      const S = D.S, B = D.ball, H = S.hoop, P = D.point;
+      const Q = u.bbP || (u.bbP = { mode: '', tgt: '', w: 0 });
+      const foe = e && !e.dead && !e.hidden ? e : null, sp = Math.max(40, u.speed || 0);
+      const dist = (x, y, X, Y) => Math.hypot(x - X, y - Y);
+      const ed = foe ? dist(u.x, u.y, foe.x, foe.y) : 1e9;
+      const fsp = foe ? Math.max(40, foe.speed || 0) : 0, fvx = foe && !foe.action ? Math.cos(foe.dir) * fsp : 0, fvy = foe && !foe.action ? Math.sin(foe.dir) * fsp : 0;
+      const fReach = foe ? Math.min(foe.reach || 40, 60) : 0;
+      const L = AR.x + u.pad + 18, R = AR.x + AR.w - u.pad - 18, T = AR.y + u.pad + 30, Bt = AR.y + AR.h - u.pad - 12; // 벽 안쪽 (벽에 튕기면 덩크 자격이 없어짐)
+      const wallPen = (x, y) => (x < L ? L - x : x > R ? x - R : 0) + (y < T ? T - y : y > Bt ? y - Bt : 0);
+      const onPt = (x, y) => P && Math.hypot(x - P.x, (y - P.y) / 0.75) < P.r + u.pad + 4;
+      // 여러 방향 중 점수가 가장 높은 쪽으로 (look 초 뒤 위치로 평가)
+      const pick = (fn, look) => { let best = -Infinity, ba = u.dir; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, nx = u.x + Math.cos(a) * sp * look, ny = u.y + Math.sin(a) * sp * look, s = fn(nx, ny, a) - wallPen(nx, ny) * 0.08; if (s > best) { best = s; ba = a; } } u.dir = ba; return false; };
+      const goTo = (x, y, look, avoid) => {
+        const d0 = dist(u.x, u.y, x, y); if (d0 < 6) return true;
+        if (!foe || !avoid || d0 < sp * look) { u.dir = Math.atan2(y - u.y, x - u.x); return false; }
+        const fx = foe.x + fvx * look, fy = foe.y + fvy * look, safe = fReach + u.pad + (W.bbAvoid ?? 26);
+        return pick((nx, ny) => { const prog = (d0 - dist(nx, ny, x, y)) / (sp * look); const dd = Math.min(dist(nx, ny, fx, fy), dist(nx, ny, foe.x, foe.y)); return prog - (dd < safe ? 2.2 * (1 - dd / safe) + 0.6 : 0); }, look);
+      };
+      const hurt = A && A.hurt || 0;
+      // ---------- 공 가진 쪽 ----------
+      if (B.state === 'held' && B.holder === u) {
+        if (D.sh && D.sh.u === u) return null;
+        const opts = [], graceLeft = Math.max(0, S.stealGrace - (b.time - B.gotT));
+        if (P) opts.push({ k: 'pt', x: P.x, y: P.y, pts: P.pts, d: P.d, left: S.point.life - P.t });
+        if ((u.wbnc || 0) === B.wb) opts.push({ k: 'dk', x: H.x, y: H.y, pts: 2, d: S.dunk.d, left: 1e9 });
+        if (!opts.length) { Q.mode = 'kite'; Q.tgt = ''; }
+        let best = null, now = null;
+        for (const o of opts) {
+          const dd = dist(u.x, u.y, o.x, o.y), tt = dd / sp; if (tt + 0.25 > o.left) continue;
+          // 뺏길 위험: 상대가 내 경로(직선) 위 어느 지점에 나보다 먼저 닿나 + 지금 거리
+          let risk = 0;
+          if (foe) { for (let k = 1; k <= 6; k++) { const f = k / 6, px = u.x + (o.x - u.x) * f, py = u.y + (o.y - u.y) * f, tf = Math.max(0, dist(foe.x, foe.y, px, py) - fReach - u.pad) / fsp, tm = tt * f; if (tm > graceLeft && tf < tm) risk = Math.max(risk, Math.min(1, (tm - tf) / 0.6 + 0.3)); }
+            risk = Math.max(risk, ed < fReach + u.pad + 20 && !graceLeft ? 0.6 : 0); }
+          const want = W['bbHold' + o.pts] ?? [0, 0, 2.5, 5][o.pts];
+          const wMax = Math.max(0, o.left - tt - 0.8), w = Math.min(wMax, Math.max(0, want - B.t - tt));
+          const ev = o.pts * BB.chance(b, o, B.t + tt + w) * (1 - risk * (W.bbRisk ?? 0.8)) - (W.bbTime ?? 0.05) * (tt + w);
+          const ev0 = o.pts * BB.chance(b, o, B.t + tt) * (1 - risk * (W.bbRisk ?? 0.8)) - (W.bbTime ?? 0.05) * tt; // 지금 바로 갈 때
+          if (!best || ev > best.ev) best = { ...o, tt, w, risk, ev };
+          if (!now || ev0 > now.ev0) now = { ...o, tt, w: 0, risk, ev0 };
+        }
+        if (!best) { Q.mode = 'kite'; Q.tgt = ''; }
+        // 위험이 크면(상대가 붙음) 버티지 말고 지금 바로 감
+        const panic = foe && ed < fReach + u.pad + (W.bbPanic ?? 30);
+        if (hurt > (W.bbSafe ?? 25) && !(best && best.tt < 0.4)) return null;
+        if (panic && now) best = now; // 붙었으면 지금 바로 갔을 때 기대 점수가 큰 쪽으로
+        if (best && (best.w < 0.15 || panic)) { Q.mode = panic ? 'rush' : 'go'; Q.tgt = best.k; Q.w = 0; return goTo(best.x, best.y, 0.35, true); }
+        // 버팀: 목표 근처(kite 반경)에서 상대와 거리를 둠. 포인트·골대(덩크)에 실수로 닿지 않게
+        Q.mode = 'kite'; if (best) { Q.tgt = best.k; Q.w = best.w; }
+        const cx = best ? best.x : 180, cy = best ? best.y : 360, kr = W.bbKite ?? 70;
+        const fx = foe ? foe.x + fvx * 0.4 : cx, fy = foe ? foe.y + fvy * 0.4 : cy;
+        return pick((nx, ny) => { let s = foe ? Math.min(160, dist(nx, ny, fx, fy)) / 40 : 0; s -= Math.max(0, dist(nx, ny, cx, cy) - kr) / 25;
+          if (onPt(nx, ny)) s -= 6; if (dist(nx, ny, H.x, H.y) < S.dunk.r + u.pad + 14) s -= 6; return s; }, 0.4);
+      }
+      if (hurt > (W.bbSafe ?? 25)) return null;
+      // ---------- 공 없는 쪽 ----------
+      Q.tgt = '';
+      if (B.state === 'loose') { Q.mode = 'ball'; const k = Math.min(0.5, dist(u.x, u.y, B.x, B.y) / sp); return goTo(B.x + B.vx * k, B.y + B.vy * k, 0.3, false); }
+      if (B.state === 'flight') { Q.mode = 'reb'; return goTo(H.x, H.y + 62, 0.3, false); } // 리바운드 자리
+      if (B.state === 'dead') { Q.mode = 'reb'; return goTo(180, 350, 0.3, false); } // 다시 나올 자리(가운데)
+      const h = B.holder; if (!h || h.team === u.team) return null;
+      // 상대 목표 추정: 포인트·덩크 중 상대 진행 방향과 거리에 맞는 쪽
+      const cand = []; if (P) cand.push({ x: P.x, y: P.y, pts: P.pts }); if ((h.wbnc || 0) === B.wb) cand.push({ x: H.x, y: H.y, pts: 2 });
+      let tg = null, ts = Infinity;
+      for (const c of cand) { const d = dist(h.x, h.y, c.x, c.y), da = Math.abs(Math.atan2(Math.sin(Math.atan2(c.y - h.y, c.x - h.x) - h.dir), Math.cos(Math.atan2(c.y - h.y, c.x - h.x) - h.dir))); const s = d + da * 40; if (s < ts) { ts = s; tg = c; } }
+      const dh = dist(u.x, u.y, h.x, h.y), hvx = h.action ? 0 : Math.cos(h.dir) * (h.speed || 0), hvy = h.action ? 0 : Math.sin(h.dir) * (h.speed || 0);
+      const stall = P && P.pts === 3 && B.t > (W.bbPress3 ?? 2), dT = tg ? dist(h.x, h.y, tg.x, tg.y) : 0;
+      const press = !tg || dh < (W.bbSteal ?? 55) * (stall ? 2 : 1) || dT < 55 || (tg && dist(u.x, u.y, tg.x, tg.y) > dT + 30 && dh < 110);
+      if (press) { Q.mode = stall ? 'press3' : 'steal'; const k = Math.min(0.4, dh / sp); return goTo(h.x + hvx * k, h.y + hvy * k, 0.3, false); }
+      // 길 막기: 상대와 목표 사이 (상대 쪽으로 치우쳐)
+      Q.mode = 'block'; const f = clamp(Math.min(70, Math.max(30, dT * 0.45)) / Math.max(1, dT), 0, 1);
+      const bx = h.x + (tg.x - h.x) * f, by = h.y + (tg.y - h.y) * f;
+      if (dist(u.x, u.y, bx, by) < 8) { u.dir = Math.atan2(h.y - u.y, h.x - u.x); return true; }
+      return goTo(bx, by, 0.3, false);
+    },
     shoot(b, u) {
       const D = b.bb, S = D.S, B = D.ball, P = D.point;
       const p = BB.chance(b, P, B.t);

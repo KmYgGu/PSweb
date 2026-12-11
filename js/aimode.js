@@ -87,11 +87,23 @@
     socSafe: 25,     // 수비·공격 중에도 지금 자리에서 받을 기술 피해(내 체력 %)가 이보다 크면 피함
     socNear: 22,     // 수비·공격 중 상대가 이 거리(px) 안으로 붙으면 전투 (공 몰기는 두 배)
     socTol: 3,       // 칠 자리 줄에서 옆으로 이만큼(px) 안이어야 공 중심으로 들어감 (작을수록 정확)
+    // ---- 농구장 (t393u, js/stages7.js BB.aiSteer) ----
+    bbHold1: 0,      // 1점 포인트: 슛 때 공 보유 시간(초) 목표 — 바로 가서 쏨
+    bbHold2: 2.5,    // 2점 포인트·덩크: 보유 시간 목표 (성공률 +0.06/초)
+    bbHold3: 5,      // 3점 포인트: 보유 시간 목표 (드리블 보너스 상한 0.3 = 5초, 포인트 수명 안에서)
+    bbRisk: 0.8,     // 기대 점수에서 뺏길 위험(0~1) 감점 배수
+    bbTime: 0.05,    // 기대 점수에서 걸리는 시간(초)당 감점
+    bbPanic: 30,     // 상대가 (상대 공격 거리 + 이 값) 안으로 붙으면 버티지 않고 바로 슛 지점으로
+    bbAvoid: 26,     // 공 들고 이동할 때 상대(공격 거리 + 이 값)를 피해 돌아감
+    bbKite: 70,      // 버틸 때 목표 지점에서 이 거리 안에서 돎
+    bbSteal: 55,     // 공 없는 쪽: 공 가진 상대가 이 거리 안이면 막기 대신 붙어서 뺏기
+    bbPress3: 2,     // 상대가 3점 포인트를 두고 공을 이 시간(초) 넘게 들면 뺏기 거리 두 배
+    bbSafe: 25,      // 지금 자리에서 받을 기술 피해(내 체력 %)가 이보다 크면 피함 (공 들고 슛 지점 코앞이면 그대로)
     bilRoll: 250,    // 흰 공이 이 속도(px/s)보다 빠르면 샷 준비를 멈추고 전투 (느려지면 미리 칠 자리로 감, 들어가는 건 거의 멈춘 뒤)
     bilGo: 1.6,      // t391u: 흰 공이 느려질 때까지 남은 시간(초)이 칠 자리까지 걷는 시간 + 이 값보다 짧으면 싸우지 않고 칠 자리로 (남는 시간에는 전투)
   };
   // 특수 규칙 스테이지: 이동이 경기 규칙 자체라 AI 모드를 적용하지 않음
-  const SKIP = new Set(['basket', 'baseball', 'dodge', 'race', 'bey', 'snake']); // t390u: 당구장은 전용 당구 AI(js/billiard.js aiSteer), t392u: 축구장은 전용 축구 AI(js/stages5.js SOCCER.aiSteer)로 지원
+  const SKIP = new Set(['baseball', 'dodge', 'race', 'bey', 'snake']); // t390u: 당구장은 전용 당구 AI(js/billiard.js aiSteer), t392u: 축구장은 전용 축구 AI(js/stages5.js SOCCER.aiSteer), t393u: 농구장은 전용 농구 AI(js/stages7.js BB.aiSteer)로 지원
   const MELEE = 80, TAU = Math.PI * 2;
 
   // ---------- 진화 연구소 유전자 (t355u, t371u 14항목): 포인트 → W 배율 ----------
@@ -484,6 +496,7 @@
     const A = u.ai || (u.ai = { next: 0, k: 0, last: 0, rev: [] });
     if (b.time + 1e-9 >= A.next) { A.next = b.time + W.period; decide(b, u, e, A); }
     if (b.soc && window.StageExt4 && StageExt4.SOCCER.aiSteer) { const r = StageExt4.SOCCER.aiSteer(b, u, e, A, W); if (r != null) return r; } // 축구장: 공 구역별 수비·공격 (null = 아래 전투·회피 이동)
+    if (b.bb && window.StageExt7 && StageExt7.BB.aiSteer) { const r = StageExt7.BB.aiSteer(b, u, e, A, W); if (r != null) return r; } // 농구장: 공 쟁탈·슛 포인트·길 막기·뺏기 (null = 아래 전투·회피 이동)
     if (b.bil && window.BILLIARD && BILLIARD.aiSteer) { const r = BILLIARD.aiSteer(b, u, e, A, W); if (r != null) return r; } // 당구장: 여유 있을 때 샷 (null = 아래 전투·회피 이동)
     if (A.k === 0) return true;
     u.dir = DIRS[A.k]; // 빙판 관성·벽 튕김은 기존 이동 코드가 처리
