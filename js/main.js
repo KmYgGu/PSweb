@@ -360,10 +360,15 @@
     $('#hint').textContent = pick[0] && pick[1] ? '준비 완료! 전투를 시작하세요 (같은 캐릭터끼리도 가능)' : `P${active + 1} 캐릭터를 고르세요`;
   }
   refresh();
-  Sprites.preload([...CHARACTERS, ...CHARACTERS.filter(c => c.oni).map(c => c.oni.form), ...CHARACTERS.flatMap(c => Object.values(c.poses || {})), ...CHARACTERS.flatMap(c => c.extraDefs || [])]).then(() => {
+  // 그림 미리 받기 + 시작 로딩화면(js/loading.js) 진행률. 로딩화면은 다 받으면(또는 20초 뒤) 걷힘 — 20초 뒤에도 받는 중인 그림은 계속 받다가 끝나면 카드를 다시 그림
+  const LD = typeof Loading !== 'undefined' ? Loading : null, heroes = new Set(CHARACTERS);
+  Promise.all([
+    Sprites.preload([...CHARACTERS, ...CHARACTERS.filter(c => c.oni).map(c => c.oni.form), ...CHARACTERS.flatMap(c => Object.values(c.poses || {})), ...CHARACTERS.flatMap(c => c.extraDefs || [])], LD && { onStart: n => LD.add(n), onProgress: p => LD.tick({ def: p.def, img: p.img, hero: p.kind === 'src' && heroes.has(p.def) }) }),
+    DuelSprites.preload(LD && { onStart: n => LD.add(n), onProgress: () => LD.tick({}) }),
+  ]).then(() => {
     document.querySelectorAll('.card').forEach(el => { el.querySelector('img').src = Sprites.get(CHARACTERS.find(c => c.id === el.dataset.id)).portrait; });
     refresh();
-  });
+  }).catch(e => console.warn('그림 미리 받기 오류', e)).then(() => { if (LD) LD.finish(); });
 
   // ---------- 전투 ----------
   let battle = null, speed = 1, hud = [], camLast = null;

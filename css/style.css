@@ -510,3 +510,46 @@ button:not(:disabled):active { transform: translateY(1px); box-shadow: none !imp
 #pause .pzAsk small { display: block; font-size: 11px; color: #9aa3c0; }
 #pause .pzHint { font-size: 10px; color: #6f7690; }
 @media (hover: none) and (pointer: coarse) { #pause .pzHint { display: none; } }
+
+/* ===== 시작 로딩화면 (js/loading.js) ===== */
+#loading { position: absolute; inset: 0; z-index: 10000; background: radial-gradient(ellipse at 50% 38%, #2a2f4d 0%, #181a2a 58%, #0e0f18 100%); overflow: hidden; display: block; transition: none; }
+#loading.out { animation: ldOut .56s steps(7, end) forwards; }
+#loading.gone { display: none; }
+@keyframes ldOut { 0% { opacity: 1; transform: scale(1); filter: none; } 100% { opacity: 0; transform: scale(1.12); filter: brightness(1.6); } }
+#loading .ldStars i { position: absolute; width: 3px; height: 3px; background: #cfd6ff; opacity: .15; animation: ldTw 1.8s steps(2, end) infinite; }
+#loading .ldStars i:nth-child(3n) { background: #ffe27a; }
+#loading .ldStars i:nth-child(4n) { width: 2px; height: 2px; }
+@keyframes ldTw { 0% { opacity: .1; } 50% { opacity: .9; } 100% { opacity: .1; } }
+#loading .ldTitle { position: absolute; left: 0; right: 0; top: 138px; text-align: center; font-size: 30px; line-height: 36px; color: #ffe27a; letter-spacing: 1px; text-shadow: 0 3px 0 #6a4b1a, 0 0 14px rgba(255,200,90,.35); white-space: nowrap; }
+#loading .ldTitle span { display: inline-block; animation: ldWave 1.3s steps(6, end) infinite; }
+#loading .ldTitle .sp { display: inline-block; width: 10px; }
+@keyframes ldWave { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-8px); } }
+#loading .ldSub { position: absolute; left: 0; right: 0; top: 184px; text-align: center; font-size: 11px; letter-spacing: 4px; color: #8f98c4; }
+/* 달리는 길 + 진행바 */
+#loading .ldLane { position: absolute; left: 36px; width: 288px; top: 290px; height: 64px; }
+#loading .ldGround { position: absolute; left: -10px; right: -10px; bottom: 0; height: 4px; background: repeating-linear-gradient(90deg, #4a5180 0 12px, transparent 12px 20px); animation: ldScroll .5s linear infinite; }
+@keyframes ldScroll { to { background-position: -20px 0; } }
+#loading .ldLead { position: absolute; left: 0; bottom: 4px; width: 0; height: 0; }
+#loading .ldLeadBox, #loading .ldRun { position: absolute; left: 0; bottom: 0; transition: transform .12s linear; }
+#loading .ldPop { transform-origin: 50% 100%; margin-left: -22px; animation: ldPop .34s steps(5, end) both, ldBob .32s steps(2, end) .34s infinite; }
+@keyframes ldPop { 0% { transform: translateY(-34px) scale(.2); opacity: 0; } 55% { transform: translateY(-4px) scale(1.18, .82); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes ldBob { 0% { transform: translateY(0); } 50% { transform: translateY(-4px); } 100% { transform: translateY(0); } }
+#loading .ldRun { transition: none; }
+#loading .ldRunIn { margin-left: -22px; animation: ldRunX 1.2s linear forwards; }
+#loading .ldRunHop { animation: ldRunY .6s ease-out 0s 2 both; }
+@keyframes ldRunX { 0% { transform: translateX(0); opacity: 1; } 75% { opacity: 1; } 100% { transform: translateX(88px); opacity: 0; } }
+@keyframes ldRunY { 0% { transform: translateY(0); } 45% { transform: translateY(-34px); } 100% { transform: translateY(0); } }
+#loading .ldHero { display: block; image-rendering: pixelated; image-rendering: crisp-edges; filter: drop-shadow(0 2px 0 rgba(0,0,0,.45)); }
+#loading .ldBar { position: absolute; left: 32px; width: 296px; top: 362px; height: 22px; padding: 3px; background: #0a0b12; border: 3px solid #5a628f; box-shadow: 0 0 0 2px #0a0b12, 0 4px 0 2px #0a0b12; }
+#loading .ldFill { height: 100%; width: 0; background: repeating-linear-gradient(90deg, #ffd24a 0 6px, #f0a928 6px 8px); position: relative; box-shadow: 0 0 10px rgba(255,200,80,.55); }
+#loading .ldFill::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: rgba(255,255,255,.45); }
+#loading .ldFill::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 10px, rgba(255,255,255,.28) 10px 14px); background-size: 28px 100%; animation: ldShine .6s linear infinite; }
+@keyframes ldShine { to { background-position: 28px 0; } }
+#loading .ldPct { position: absolute; left: 32px; width: 296px; top: 400px; display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: #9aa3c0; }
+#loading .ldPct b { font-size: 22px; line-height: 24px; color: #fff; text-shadow: 0 2px 0 #3a3f66; }
+#loading .ldTip { position: absolute; left: 20px; right: 20px; top: 474px; height: 36px; text-align: center; font-size: 13px; line-height: 18px; color: #b9c0e0; }
+#loading .ldTip.in { animation: ldTip .5s steps(5, end) both; }
+@keyframes ldTip { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: none; } }
+#loading.ready .ldNum { color: #ffe27a; animation: ldWave .5s steps(4, end) 2; }
+#loading.ready .ldFill { box-shadow: 0 0 16px rgba(255,230,120,.95); }
+@media (prefers-reduced-motion: reduce) { #loading .ldTitle span, #loading .ldGround, #loading .ldStars i { animation: none; } }

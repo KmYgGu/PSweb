@@ -365,6 +365,24 @@ const DuelSprites = (() => {
     S.rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const k = r[i]; if (k === '.' || k === ' ' || !S.pal[k]) continue; x.fillStyle = S.pal[k]; x.fillRect(i, j, 1, 1); } });
     return (cache[id] = { c, w, h, s: S.s || 2 });
   }
+  // 시작 로딩화면용: PNG 몬스터 스프라이트를 get() 이 쓰는 그 Image(S._img)로 미리 받아 둠 (실패하면 새 Image 로 한 번 재시도, 받은 뒤 decode()).
+  function preload(opts) {
+    const o = opts || {}, ids = Object.keys(DUEL_SPRITES).filter(id => DUEL_SPRITES[id].src);
+    const wait = im => new Promise(res => { if (im.complete) return res(!!im.naturalWidth); im.addEventListener('load', () => res(true), { once: true }); im.addEventListener('error', () => res(false), { once: true }); });
+    const fresh = S => { const im = new Image(); im.onerror = () => console.warn('[duel] 몬스터 스프라이트 로드 실패', S.src); im.src = typeof assetV === 'function' ? assetV(S.src) : S.src; return im; };
+    if (o.onStart) try { o.onStart(ids.length); } catch (e) { /* 무시 */ }
+    return Promise.all(ids.map(async id => {
+      const S = DUEL_SPRITES[id]; let ok = false;
+      try {
+        if (!S._img) S._img = fresh(S);
+        ok = await wait(S._img);
+        if (!ok) { await new Promise(r => setTimeout(r, 500)); S._img = fresh(S); ok = await wait(S._img); }
+        if (ok && S._img.decode) await S._img.decode().catch(() => {});
+      } catch (e) { /* 무시 */ }
+      delete cache[id]; // 실패 중에 null 이 캐시됐다면 풀기
+      if (o.onProgress) try { o.onProgress({ id, ok }); } catch (e) { /* 무시 */ }
+    }));
+  }
   function sources() { return Object.entries(DUEL_SPRITES).filter(([, S]) => S.src).map(([id, S]) => ({ key: id, url: new URL(S.src, location.href).href, w: S._img && S._img.naturalWidth || 0, h: S._img && S._img.naturalHeight || 0 })); }
   function swapSources(mapFn) { // 동영상 녹화용 (Sprites.swapSources 와 같은 방식)
     const orig = {}, oc = { ...cache }, jobs = [];
@@ -372,5 +390,5 @@ const DuelSprites = (() => {
       const im = new Image(); if (u) { jobs.push(new Promise(r => { im.onload = im.onerror = r; })); im.src = u; } S._img = im; delete cache[id]; }
     return Promise.all(jobs).then(() => () => { for (const [id, im] of Object.entries(orig)) { DUEL_SPRITES[id]._img = im; delete cache[id]; } for (const k in oc) cache[k] = oc[k]; });
   }
-  return { get, sources, swapSources };
+  return { get, sources, swapSources, preload };
 })();
