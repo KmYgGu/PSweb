@@ -208,7 +208,7 @@
     on: '컴퓨터가 움직임과 기술을 쓸 타이밍을 골라요.',
     off: '기존처럼 직선으로 달리다 벽에 튕기는 이동.'
   };
-  const aiBlocked = id => !!(window.AIMODE && AIMODE.SKIP.has(id)); // baseball, dodge, race, bey, snake (당구장 t390u·축구장 t392u·농구장 t393u 부터 지원)
+  const aiBlocked = id => !!(window.AIMODE && AIMODE.SKIP.has(id)); // baseball, dodge, race, snake (당구장 t390u·축구장 t392u·농구장 t393u·팽이 경기장 t398u 부터 지원)
   const aiPlayIds = () => Object.keys(STAGE_DEFS).filter(id => !aiBlocked(id));
   let aimsgT = 0;
   function stageAiMsg(t) {

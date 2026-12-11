@@ -102,11 +102,23 @@
     bbSlow: 0.8,     // t394u: AI 모드에서 공을 든 유닛 이동 속도 배수
     bbPush: 45,      // t395u: AI 모드 뺏기 성공 때 뺏긴 쪽을 보던 방향 반대로 밀어내는 거리(px)
     bbHoop: 70,      // t394u: 공 들고 버틸 때 골대에서 이 거리(px) 안은 피함 (덩크 금지)
+    // ---- 팽이 경기장 (t398u, js/stages6.js BEY.aiSteer) ----
+    beyHit: 24,      // 돌진 노리기: 바퀴 끝난 뒤 돌진이 상대 예상 위치와 이 거리(px) 안으로 지나갈 때만 벽으로 감 (작을수록 확실할 때만)
+    beyTime: 6,      // 노리기 점수에서 걸리는 시간(초)당 감점 (여러 방향 중 빨리 끝나는 쪽)
+    beyWall: 14,     // 노리지 않을 때 벽에서 이 거리(px) 안으로 가는 방향이면 안쪽으로 꺾음
+    beySafe: 30,     // 지금 자리에서 받을 기술 피해(내 체력 %)가 이보다 크면 팽이 동작 대신 기존 회피
+    beyDodgeT: 0.15, // 상대 바퀴가 끝나기 이만큼(초) 전부터 돌진선과 수직으로 비킴 (더 일찍 움직이면 돌진 목표가 따라옴)
+    beyDodgeW: 60,   // 돌진선에서 이 거리(px) 안이면 비킴
+    beyFar: 1,       // 1 = 상대가 바퀴를 도는 동안 바퀴가 끝나는 자리에서 멀어짐 (돌진 거리가 길수록 비킬 시간이 늚), 0 = 안 함
+    beyWallDodge: 70, // 상대 바퀴가 끝날 무렵 벽까지 이 거리(px) 안이면 벽에 닿아 내 바퀴를 돌며 비킴 (바퀴 중엔 돌진 목표 자리에 없음), 0 = 안 함
+    beyCut: 0.25,    // 바퀴 끊기: 상대 바퀴마다 이 확률로 가로막기를 시도 (0 = 안 함, 약하게 시작)
+    beyCutR: 130,    // 바퀴 끊기: 상대가 이 거리(px) 안일 때만
+    beyCutGap: 2.5,  // 바퀴 끊기를 한 뒤 다시 하기까지(초) (붙어서 비비기 방지)
     bilRoll: 250,    // 흰 공이 이 속도(px/s)보다 빠르면 샷 준비를 멈추고 전투 (느려지면 미리 칠 자리로 감, 들어가는 건 거의 멈춘 뒤)
     bilGo: 1.6,      // t391u: 흰 공이 느려질 때까지 남은 시간(초)이 칠 자리까지 걷는 시간 + 이 값보다 짧으면 싸우지 않고 칠 자리로 (남는 시간에는 전투)
   };
   // 특수 규칙 스테이지: 이동이 경기 규칙 자체라 AI 모드를 적용하지 않음
-  const SKIP = new Set(['baseball', 'dodge', 'race', 'bey', 'snake']); // t390u: 당구장은 전용 당구 AI(js/billiard.js aiSteer), t392u: 축구장은 전용 축구 AI(js/stages5.js SOCCER.aiSteer), t393u: 농구장은 전용 농구 AI(js/stages7.js BB.aiSteer)로 지원
+  const SKIP = new Set(['baseball', 'dodge', 'race', 'snake']); // t390u: 당구장은 전용 당구 AI(js/billiard.js aiSteer), t392u: 축구장은 전용 축구 AI(js/stages5.js SOCCER.aiSteer), t393u: 농구장은 전용 농구 AI(js/stages7.js BB.aiSteer), t398u: 팽이 경기장은 전용 팽이 AI(js/stages6.js BEY.aiSteer)로 지원
   const MELEE = 80, TAU = Math.PI * 2;
 
   // ---------- 진화 연구소 유전자 (t355u, t371u 14항목): 포인트 → W 배율 ----------
@@ -499,6 +511,7 @@
     const A = u.ai || (u.ai = { next: 0, k: 0, last: 0, rev: [] });
     if (b.time + 1e-9 >= A.next) { A.next = b.time + W.period; decide(b, u, e, A); }
     if (b.soc && window.StageExt4 && StageExt4.SOCCER.aiSteer) { const r = StageExt4.SOCCER.aiSteer(b, u, e, A, W); if (r != null) return r; } // 축구장: 공 구역별 수비·공격 (null = 아래 전투·회피 이동)
+    if (b.bey && window.StageExt5 && StageExt5.BEY.aiSteer) { const r = StageExt5.BEY.aiSteer(b, u, e, A, W); if (r != null) return r; } // 팽이 경기장: 돌진 노리기·피하기·바퀴 끊기 (null = 아래 전투·회피 이동)
     if (b.bb && window.StageExt7 && StageExt7.BB.aiSteer) { const r = StageExt7.BB.aiSteer(b, u, e, A, W); if (r != null) return r; } // 농구장: 공 쟁탈·슛 포인트·길 막기·뺏기 (null = 아래 전투·회피 이동)
     if (b.bil && window.BILLIARD && BILLIARD.aiSteer) { const r = BILLIARD.aiSteer(b, u, e, A, W); if (r != null) return r; } // 당구장: 여유 있을 때 샷 (null = 아래 전투·회피 이동)
     if (A.k === 0) return true;

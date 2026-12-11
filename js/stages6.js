@@ -263,7 +263,104 @@
         const R = u.beyRush; // 돌진: 목표 지점까지 이동했거나 1.2초가 지나면 종료
         if (R) { R.t += dt; if (u.dead || u.action || u.push || u.pull || u.airborne || u.blocked('blocksMove') || R.t > 1.2 || Math.hypot(u.x - R.sx, u.y - R.sy) >= R.d) u.beyRush = null; else u.boost = Math.max(u.boost, b.bey.S.chargeBoost); }
         u.beyBusy = !!(u.beyLap || u.beyRush);
+        if (b.aiMode && u.beyLap) { // t398u: AI 모드 — 바퀴 속도·진행 관찰 (AI 가 바퀴 끝나는 때를 예측하는 데 씀, 판정엔 영향 없음)
+          const L = u.beyLap, O = u.beyObs && u.beyObs.L === L ? u.beyObs : (u.beyObs = { L, t0: b.time, t: b.time, acc: L.acc, lt: L.t, w: null });
+          if (b.time - O.t >= 0.03) { const dtt = b.time - O.t, w = (L.acc - O.acc) / dtt; O.w = O.w ? O.w * 0.5 + w * 0.5 : w; b.beyRate = (L.t - O.lt) / dtt; O.t = b.time; O.acc = L.acc; O.lt = L.t; }
+        }
       }
+    },
+    // ---- AI 모드 전용 팽이 AI (t398u, js/aimode.js steer 가 부름. AI 모드 끈 경기는 안 거침) ----
+    //  벽 접촉 → 외곽 한 바퀴(출발한 자리에서 끝남) → 끝난 순간 상대 위치로 일직선 돌진 (돌진은 안 따라감)
+    //  반환: true = 제자리, false = u.dir 로 이동(바퀴·돌진 중엔 건드리지 않음), null = 기존 AI 모드(전투) 이동
+    //  1) 돌진 노리기: 벽에 닿는 방향 32곳마다 (들어가는 자리·도는 방향 → 바퀴 끝나는 자리·시각 → 그때 상대 예상 위치로 돌진했을 때 맞는지) 를 계산, 맞을 만한 때만 벽으로 감
+    //  2) 돌진 피하기: 상대가 바퀴를 돌면 끝나는 자리·시각을 계산해 끝나기 직전부터 돌진선과 수직으로 비킴. 이미 돌진 중이면 돌진선에서 수직으로 벗어남
+    //  3) 바퀴 끊기: 상대가 바퀴 돌고 가까우면(W.beyCut 확률로 바퀴마다 정해짐) 상대 앞 경로로 가로막아 부딪힘
+    //  그 밖: 벽에 닿지 않게(기존 전투 방향이 벽으로 가면 안쪽으로 꺾음) 기존 AI 모드 전투
+    lapEta(b, u, S) { // u 가 바퀴 중: { T 끝날 때까지(초), a 끝나는 각, w 각속도, s 방향 }
+      const C = b.stage.circle, L = u.beyLap, R = b.circleR() - 12 - u.pad, O = u.beyObs, rate = b.beyRate || 2;
+      const w = O && O.w ? O.w : u.speed / R, rem = Math.max(0, TAU - L.acc), T = Math.max(0, Math.min(rem / w, (S.lapMax - L.t) / rate));
+      return { T, a: L.a + L.s * w * T, w, s: L.s, R };
+    },
+    // 상대(바퀴·돌진 아님)의 T 초 뒤 위치 예상: 지금 방향·속도로 직진, 벽에 닿으면 그 자리에 멈춘 걸로
+    foePos(b, e, T) {
+      const C = b.stage.circle, R = b.circleR() - 12 - e.pad; let x = e.x, y = e.y;
+      if (e.beyRush) { const k = Math.min(T, Math.max(0, (e.beyRush.d - Math.hypot(e.x - e.beyRush.sx, e.y - e.beyRush.sy)) / Math.max(1, e.speed))); x += Math.cos(e.dir) * e.speed * k; y += Math.sin(e.dir) * e.speed * k; }
+      else if (!e.beyLap && !e.action) { const sp = e.speed; x += Math.cos(e.dir) * sp * T; y += Math.sin(e.dir) * sp * T; }
+      const dx = x - C.cx, dy = y - C.cy, d = Math.hypot(dx, dy); if (d > R) { x = C.cx + dx / d * R; y = C.cy + dy / d * R; }
+      return { x, y };
+    },
+    aiSteer(b, u, e, A, W) {
+      const S = b.bey && b.bey.S; if (!S || b.over || u.dead || u.summon) return null;
+      if (u.beyLap || u.beyRush) return false; // 바퀴·돌진 중엔 방향을 건드리지 않음
+      const C = b.stage.circle, R = b.circleR() - 12 - u.pad, Q = u.beyQ || (u.beyQ = { mode: '', q: null, next: 0, cutT: -9 });
+      const foe = e && !e.dead && !e.hidden ? e : null, sp = Math.max(60, u.speed), ux = u.x - C.cx, uy = u.y - C.cy;
+      const hurt = A && A.hurt || 0; Q.mode = ''; const prevQ = Q.q; Q.q = null;
+      const hash = k => { let h = Math.imul(Math.floor(k) ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+      // 벽 쪽으로 가는 방향이면 안쪽으로 꺾음 (벽에 닿으면 바퀴가 시작되므로, 노릴 때만 닿게)
+      const keepIn = () => {
+        const k = A && A.k || 0; if (!k) return null; const a = (k - 1) * Math.PI / 4, vx = Math.cos(a), vy = Math.sin(a), d = Math.hypot(ux, uy) || 1, nx = ux / d, ny = uy / d;
+        const ahead = Math.hypot(ux + vx * sp * 0.35, uy + vy * sp * 0.35); if (ahead < R - (W.beyWall ?? 14) || vx * nx + vy * ny <= 0) return null;
+        let wx = vx - (vx * nx + vy * ny) * nx * 1.2 - nx * 0.3, wy = vy - (vx * nx + vy * ny) * ny * 1.2 - ny * 0.3; u.dir = Math.atan2(wy, wx); return false;
+      };
+      const free = !u.action && !u.blocked('blocksMove');
+      if (!foe || !free) return null;
+      if (hurt > (W.beySafe ?? 30)) return keepIn();
+      const eRs = b.circleR() - 12 - foe.pad;
+      // ---- 2) 돌진 피하기 ----
+      let line = null; // { x0, y0, ang } 상대 돌진선
+      if (foe.beyRush) line = { x0: foe.beyRush.sx, y0: foe.beyRush.sy, ang: foe.dir, left: foe.beyRush.d - Math.hypot(foe.x - foe.beyRush.sx, foe.y - foe.beyRush.sy) };
+      else if (foe.beyLap) {
+        const E = BEY.lapEta(b, foe, S), ex = C.cx + Math.cos(E.a) * E.R, ey = C.cy + Math.sin(E.a) * E.R;
+        const gap = R - Math.hypot(ux, uy); // 벽까지 남은 거리: 가까우면 벽에 닿아 바퀴를 돌며 비킴 (바퀴 중엔 돌진 목표 자리에 없음)
+        if (gap <= (W.beyWallDodge ?? 70) && gap > 0 && E.T < gap / sp + 0.12 && E.T > 0.04 && !(b.time < (u.beyNoLap || 0))) { u.dir = Math.atan2(uy, ux); Q.mode = 'dodge'; Q.dodgeT = b.time; return false; }
+        if (E.T < (W.beyDodgeT ?? 0.15)) line = { x0: ex, y0: ey, ang: Math.atan2(u.y - ey, u.x - ex), left: 1e9, early: true };
+        else if (W.beyFar ?? 1) { // 바퀴가 끝나는 자리에서 멀어짐 (돌진 거리가 길수록 비킬 시간이 늚). 벽 가까이는 가지 않음
+          const ax = u.x - ex, ay = u.y - ey, al = Math.hypot(ax, ay) || 1, nxp = ux + ax / al * sp * 0.3, nyp = uy + ay / al * sp * 0.3;
+          if (Math.hypot(nxp, nyp) < R - 30) { u.dir = Math.atan2(ay, ax); Q.mode = 'far'; return false; }
+        }
+      }
+      if (line) {
+        const lx = Math.cos(line.ang), ly = Math.sin(line.ang), rx = u.x - line.x0, ry = u.y - line.y0, along = rx * lx + ry * ly, cr = rx * ly - ry * lx;
+        if (along > -20 && along < line.left + 30 && Math.abs(cr) < (W.beyDodgeW ?? 60)) {
+          let sg = Math.abs(cr) < 3 ? (ux * ly - uy * lx > 0 ? 1 : -1) : (cr > 0 ? -1 : 1); // 이미 한쪽이면 그쪽으로 더 벗어남, 정중앙이면 안쪽 방향
+          const px = -ly * sg, py = lx * sg; if (Math.hypot(ux + px * sp * 0.4, uy + py * sp * 0.4) > R - 8) sg = -sg;
+          u.dir = Math.atan2(lx * sg, -ly * sg); Q.mode = 'dodge'; Q.dodgeT = b.time; return false;
+        }
+        return keepIn();
+      }
+      const dF = Math.hypot(foe.x - u.x, foe.y - u.y);
+      // ---- 3) 바퀴 끊기 ---- (상대가 지나갈 자리 한 곳을 정해 먼저 가서 기다림: 바퀴 한 번에 한 곳만, 다시 고르지 않음)
+      if (foe.beyLap && foe.beyObs && (W.beyCut ?? 0.25) > 0) {
+        const E = BEY.lapEta(b, foe, S), L = foe.beyLap, O = foe.beyObs;
+        if (Q.cutLap !== O.t0 && b.time > Q.cutT + (W.beyCutGap ?? 2.5) && hash(O.t0 * 1000 + u.team * 7) < (W.beyCut ?? 0.25) && dF < (W.beyCutR ?? 130)) {
+          for (let tau = 0.1; tau < E.T - 0.05; tau += 0.05) {
+            const a = L.a + L.s * E.w * tau, px = C.cx + Math.cos(a) * (E.R - 24), py = C.cy + Math.sin(a) * (E.R - 24);
+            if (Math.hypot(px - u.x, py - u.y) <= sp * tau * 0.8) { Q.cutLap = O.t0; Q.cutX = { a, px, py, s: L.s }; Q.cutT = b.time; break; }
+          }
+        }
+        if (Q.cutLap === O.t0 && Q.cutX) { // 정한 자리로 가서 기다림 (상대가 이미 지나갔으면 포기)
+          const X = Q.cutX, ahead = Math.atan2(Math.sin(L.a - X.a), Math.cos(L.a - X.a)) * X.s; // > 0: 상대가 이미 그 자리를 지남
+          if (ahead < 0.35 && E.T > 0.05) { if (Math.hypot(X.px - u.x, X.py - u.y) > 6) u.dir = Math.atan2(X.py - u.y, X.px - u.x); Q.mode = 'cut'; return Math.hypot(X.px - u.x, X.py - u.y) <= 6 ? true : false; }
+        }
+      }
+      if (foe.beyLap) return keepIn();
+      // ---- 1) 돌진 노리기 ----
+      if (b.time < (u.beyNoLap || 0) || b.time - (u.beyCharge || -9) < 0.3 || b.time < Q.next) { if (prevQ) { Q.q = prevQ; Q.mode = 'wall'; u.dir = Math.atan2(prevQ.y - u.y, prevQ.x - u.x); return false; } return keepIn(); }
+      Q.next = b.time + 0.1;
+      let best = null; const spL = u.speed / (1 + u.boost) * (1 + S.lapBoost), spR = u.speed / (1 + u.boost) * (1 + S.chargeBoost + 0.5), rate = b.beyRate || 2;
+      const w = spL * 0.998 / R, Tlap = Math.min(TAU / w, S.lapMax / rate), dA = w * Tlap, hitR = W.beyHit ?? 24;
+      for (let i = 0; i < 32; i++) {
+        const a = i * TAU / 32, vx = Math.cos(a), vy = Math.sin(a), bq = ux * vx + uy * vy, cq = ux * ux + uy * uy - R * R; if (cq >= 0) continue;
+        const t = -bq + Math.sqrt(bq * bq - cq), ex = ux + vx * t, ey = uy + vy * t, tArr = t / sp; // 벽에 닿는 자리
+        const s = (ex * vy - ey * vx) >= 0 ? 1 : -1, a0 = Math.atan2(ey, ex), a1 = a0 + s * dA, px = C.cx + Math.cos(a1) * R, py = C.cy + Math.sin(a1) * R, Tend = tArr + Tlap;
+        const pe = BEY.foePos(b, foe, Tend), d = Math.hypot(pe.x - px, pe.y - py), tr = Math.min(1.2, d / spR); let md = 1e9;
+        for (let k = 0; k <= 8; k++) { const f = k / 8, fp = BEY.foePos(b, foe, Tend + tr * f), rx = px + (pe.x - px) * f, ry = py + (pe.y - py) * f; md = Math.min(md, Math.hypot(fp.x - rx, fp.y - ry)); }
+        const sc = -md - Tend * (W.beyTime ?? 6) + (Q.lastE === i ? 6 : 0);
+        if (md < hitR && (!best || sc > best.sc)) best = { sc, x: C.cx + ex + vx * 6, y: C.cy + ey + vy * 6, i, md, Tend };
+      }
+      Q.lastE = best ? best.i : -1;
+      if (best) { Q.q = { x: best.x, y: best.y }; Q.mode = 'wall'; u.dir = Math.atan2(best.y - u.y, best.x - u.x); return false; }
+      return keepIn();
     },
     floor(x, st) {
       if (!st.bey) return;
