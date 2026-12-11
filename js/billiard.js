@@ -199,6 +199,7 @@
         return;
       }
       b.stats.bilPots++;
+      if (D.aiShot && D.aiShot.n === ball.n && D.aiShot.u === who && b.time - D.aiShot.t < 8) { b.stats.bilAiMade = (b.stats.bilAiMade || 0) + 1; D.aiShot = null; } // 통계: AI 가 노린 공이 들어감
       if (ball.n === 8) {
         if (t == null || (!D.grp[0] && !D.grp[1])) { // 브레이크·그룹 미정: 제자리로
           ball.respot = true; BIL.ann(D, '8번 볼!', '그룹 정하기 전 → 제자리로', '#c8d0e0'); sys(b, '8번 볼이 들어갔지만 그룹이 정해지기 전이라 제자리로 돌아갑니다.'); return;
@@ -357,7 +358,7 @@
       BIL.resolveChars(b, D);
       // ---- AI: 포켓 가장자리는 피하고, 가끔 흰 공을 목표 공·포켓 쪽으로 몰기 ----
       for (const u of b.u) {
-        const A = u.bilAI; if (!A || u.dead || u.summon || u.manual || outOf(u) || u.hidden) continue; // manual: 직접 조종 유닛은 건드리지 않음
+        const A = u.bilAI; if (!A || u.dead || u.summon || u.manual || outOf(u) || u.hidden || (window.AIMODE && AIMODE.active(b, u))) continue; // AI 모드 유닛은 aiSteer(js/aimode.js 에서 부름)가 이동을 정함 // manual: 직접 조종 유닛은 건드리지 않음
         if (canSteer(u) && u.moving) { let near = null; for (const P of POCKETS) { const q = b.clampPos(P[0], P[1], u.pad, u); if (Math.hypot(u.x - q.x, u.y - q.y) < S.fall.avoid) { near = q; break; } }
           if (near && Math.cos(Math.atan2(near.y - u.y, near.x - u.x) - u.dir) > 0) { u.dir = fixAngle(Math.atan2(MID - u.y, 180 - u.x) + rand(-0.4, 0.4)); continue; } }
         A.t -= dt;
@@ -379,6 +380,170 @@
         else { const sd = perp >= 0 ? 1 : -1; tx = C.x - g0 * 26 - g1 * sd * (28 + u.pad); ty = C.y - g1 * 26 + g0 * sd * (28 + u.pad); }
         steer(u, Math.atan2(ty - u.y, tx - u.x), S.ai.turn, dt);
       }
+    },
+    // ---------- AI 모드 전용 당구 AI (t390u): 샷 계획 → 공을 돌아 칠 자리로 → 흰 공 중심으로 걸어 들어가 몸으로 침 ----------
+    //  js/aimode.js steer 가 부름. 반환 null = 이번엔 기존 AI 모드(전투·회피) 이동, true = 제자리, false = u.dir 로 이동. 난수 없음(결정적)
+    //  몸으로 칠 때 흰 공 방향 = 0.7 × (캐릭터→흰 공 중심) + 0.3 × 진행 방향 (cueBody) → 흰 공 중심을 향해 걸으면 두 값이 같아져 정확히 그 방향으로 감
+    aiPlan(b, D, u, C) {
+      const r = D.S.r, R0 = bodyR(u) + r, team = u.team, g = D.grp[team], L = BIL.left(D, team);
+      const on = D.balls.filter(o => o.st === 'on' && o.n !== 0);
+      const cand = on.filter(o => (g ? (L > 0 ? grpOf(o.n) === g : o.n === 8) : o.n !== 8) && Math.hypot(o.vx, o.vy) < 60); // 빨리 굴러가는 공은 노리지 않음
+      const lane = (x0, y0, x1, y1, skip, w) => { for (const o of on) { if (skip.includes(o)) continue; if (segDist(o.x, o.y, x0, y0, x1, y1)[0] < w) return false; } return true; };
+      const inPk = (x0, y0, x1, y1) => POCKETS.some(P => segDist(P[0], P[1], x0, y0, x1, y1)[0] < (P[2] === 'c' ? D.S.cap.corner : D.S.cap.side) + 2);
+      const fits = (x, y) => { const q = b.clampPos(x, y, u.pad, u); if (Math.hypot(q.x - x, q.y - y) > 0.5) return false; if (on.some(o => Math.hypot(o.x - x, o.y - 2 - y + 2) < R0 + 2)) return false; return !POCKETS.some(P => { const p = b.clampPos(P[0], P[1], u.pad, u); return Math.hypot(p.x - x, p.y - y) < 30; }); };
+      const shots = [];
+      const walkIn = (x, y, qx, qy) => { const ex = C.x - qx * R0, ey = C.y - qy * R0; return on.every(o => segDist(o.x, o.y + 2, x, y, ex, ey)[0] >= R0 + 1); }; // 칠 자리 → 흰 공까지 들어가는 길에 다른 공이 없어야 함 (밀려 빗나가지 않게)
+      // 8번 위험: 그룹을 다 넣기 전, 맞은 뒤 흰 공이 굴러갈 길(접선 방향 220px) 근처에 8번이 있으면 감점 (포켓 가까운 8번은 더 크게)
+      const B8 = L > 0 ? on.find(o => o.n === 8) : null;
+      const risk8 = (gx, gy, tx, ty) => { if (!B8) return 0; const tl = Math.hypot(tx, ty); if (tl < 0.1) return 0; const d = segDist(B8.x, B8.y, gx, gy, gx + tx / tl * 220, gy + ty / tl * 220)[0]; if (d > 2 * r + 8) return 0; return POCKETS.some(P => Math.hypot(P[0] - B8.x, P[1] - B8.y) < 80) ? 70 : 35; };
+      const add = (T, P, gx, gy, kind) => {
+        const qx0 = gx - C.x, qy0 = gy - C.y, dCG = Math.hypot(qx0, qy0); if (dCG < 1) return;
+        const qx = qx0 / dCG, qy = qy0 / dCG;
+        if (!lane(C.x, C.y, gx, gy, [T], 2 * r - 0.5) || inPk(C.x, C.y, gx, gy)) return; // 먼저 다른 공(상대 공·8번)에 맞거나 가는 길에 포켓
+        // 칠 자리: 흰 공 뒤(고스트 볼 반대쪽). 멀리서 줄을 맞추고(stage) 흰 공 중심으로 걸어 들어감
+        let st = null; for (const k of [40, 30, 20, 12]) { const x = C.x - qx * (R0 + k), y = C.y - qy * (R0 + k); if (fits(x, y) && walkIn(x, y, qx, qy)) { st = { x, y, k }; break; } }
+        if (!st) return;
+        let s = 100, px = 0, py = 0, cut = 0;
+        if (P) {
+          const dx = P[0] - T.x, dy = P[1] - T.y, dTP = Math.hypot(dx, dy) || 1; px = dx / dTP; py = dy / dTP;
+          cut = Math.acos(clamp(qx * px + qy * py, -1, 1));
+          s -= cut * 180 / Math.PI * 0.9 + dTP * 0.07 + dCG * 0.05 + (40 - st.k) * 0.4;
+          // 흰 공이 맞은 뒤 접선 방향으로 굴러 포켓에 들어갈 것 같으면 크게 감점 (스크래치)
+          const tx = qx - (qx * px + qy * py) * px, ty = qy - (qx * px + qy * py) * py, tl = Math.hypot(tx, ty);
+          if (tl > 0.15 && BIL.aimPath(D, gx, gy, Math.atan2(ty, tx)).pocket) s -= 60 * Math.min(1, tl * 2); // 쿠션 반사까지 따라가 봄
+          if (cut < 0.12 && inPk(gx, gy, gx + qx * 60, gy + qy * 60)) s -= 25; // 정면 샷: 흰 공이 조금 따라감
+          s -= risk8(gx, gy, tx, ty) + (cut < 0.2 ? risk8(gx, gy, qx, qy) * 0.5 : 0);
+          if (T.n === 8 && L > 0) s -= 200;
+        }
+        shots.push({ T, P, gx, gy, qx, qy, st, s, cut, kind, key: T.n * 10 + (P ? POCKETS.indexOf(P) : 9) });
+      };
+      for (const T of cand) {
+        for (const P of POCKETS) {
+          const dx = P[0] - T.x, dy = P[1] - T.y, dTP = Math.hypot(dx, dy) || 1, px = dx / dTP, py = dy / dTP;
+          if (P[2] === 's' && Math.abs(px) < 0.45) continue; // 옆 포켓은 너무 비스듬하면 안 들어감
+          if (!lane(T.x, T.y, P[0], P[1], [T], 2 * r - 1)) continue; // 목적구 → 포켓 길이 막힘
+          const gx = T.x - px * 2 * r, gy = T.y - py * 2 * r;
+          if (gx < TB.L + r - 1 || gx > TB.R - r + 1 || gy < TB.T + r - 1 || gy > TB.B - r + 1) continue;
+          const cx = gx - C.x, cy = gy - C.y, dl = Math.hypot(cx, cy) || 1;
+          if ((cx * px + cy * py) / dl < 0.26) continue; // 컷 75° 넘으면 못 넣음
+          add(T, P, gx, gy, 'pot');
+        }
+      }
+      // 쿠션 반사 샷·밀어 내기: 칠 수 있는 방향 48개를 aimPath(조준 안내와 같은 계산)로 따라가 첫 공을 봄. 흰 공이 쿠션에 붙어 바로 못 칠 때도 칠 길이 생김
+      for (let k = 0; k < 48; k++) {
+        const ang = k * TAU / 48, qx = Math.cos(ang), qy = Math.sin(ang);
+        let st = null; for (const kk of [40, 30, 20, 12]) { const x = C.x - qx * (R0 + kk), y = C.y - qy * (R0 + kk); if (fits(x, y) && walkIn(x, y, qx, qy)) { st = { x, y, k: kk }; break; } }
+        if (!st) continue;
+        const path = BIL.aimPath(D, C.x, C.y, ang); if (path.pocket) continue; // 바로 스크래치
+        let sc = -30, T = path.obj;
+        if (T && cand.includes(T)) {
+          const g0 = path.ghost, nx0 = T.x - g0.x, ny0 = T.y - g0.y, nl = Math.hypot(nx0, ny0) || 1, nx = nx0 / nl, ny = ny0 / nl;
+          sc = -8;
+          for (const P of POCKETS) {
+            const dx = P[0] - T.x, dy = P[1] - T.y, dTP = Math.hypot(dx, dy) || 1, er = Math.acos(clamp((nx * dx + ny * dy) / dTP, -1, 1));
+            if (er > 0.5 || !lane(T.x, T.y, P[0], P[1], [T], 2 * r - 1)) continue;
+            sc = Math.max(sc, 30 - er * 180 / Math.PI * 1.5 - dTP * 0.05 - (path.segs.length - 1) * 8);
+          }
+          const ls = path.segs[path.segs.length - 1], vx = ls.x2 - ls.x, vy = ls.y2 - ls.y, vl = Math.hypot(vx, vy) || 1, dn = (vx * nx + vy * ny) / vl;
+          sc -= risk8(g0.x, g0.y, vx / vl - dn * nx, vy / vl - dn * ny);
+        } else if (T && T.n === 8 && L > 0) sc = -200; else if (T) sc = -45; // 상대 공·8번을 먼저 맞힘
+        shots.push({ T: T || C, P: null, qx, qy, st, s: sc - (40 - st.k) * 0.4, kind: 'bank', key: 1000 + k });
+      }
+      return shots.sort((a, c) => c.s - a.s);
+    },
+    // 길찾기 격자 (칸 10px): 목적구·흰 공(크게)·포켓을 피함. 시작점에서 다익스트라 한 번 → 모든 후보 칠 자리까지 거리
+    aiGrid(b, D, u, C) {
+      const CS = 10, r = D.S.r, R0 = bodyR(u) + r, X0 = 20, Y0 = 140, NX = 33, NY = 40, N = NX * NY;
+      const on = D.balls.filter(o => o.st === 'on' && o.n !== 0), pk = POCKETS.map(P => b.clampPos(P[0], P[1], u.pad, u));
+      const blk = new Uint8Array(N), dist = new Float32Array(N).fill(1e9), par = new Int32Array(N).fill(-1);
+      for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+        const x = X0 + i * CS, y = Y0 + j * CS, q = b.clampPos(x, y, u.pad, u), k = j * NX + i;
+        if (Math.hypot(q.x - x, q.y - y) > 3) { blk[k] = 1; continue; }
+        if (on.some(o => Math.hypot(o.x - x, o.y - 2 - y + 2) < R0 + 4)) { blk[k] = 1; continue; }
+        if (C.st === 'on' && Math.hypot(C.x - x, C.y - y) < R0 + 14) { blk[k] = 1; continue; }
+        if (pk.some(p => Math.hypot(p.x - x, p.y - y) < 28)) blk[k] = 1;
+      }
+      const cell = (x, y) => clamp(Math.round((y - Y0) / CS), 0, NY - 1) * NX + clamp(Math.round((x - X0) / CS), 0, NX - 1);
+      const s0 = cell(u.x, u.y); dist[s0] = 0;
+      const H = [s0], push = k => { H.push(k); let i = H.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (dist[H[p]] <= dist[H[i]]) break; [H[p], H[i]] = [H[i], H[p]]; i = p; } };
+      const pop = () => { const t = H[0], l = H.pop(); if (H.length) { H[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, c = a + 1; let m = i; if (a < H.length && dist[H[a]] < dist[H[m]]) m = a; if (c < H.length && dist[H[c]] < dist[H[m]]) m = c; if (m === i) break; [H[m], H[i]] = [H[i], H[m]]; i = m; } } return t; };
+      const done = new Uint8Array(N);
+      while (H.length) {
+        const k = pop(); if (done[k]) continue; done[k] = 1; const i = k % NX, j = (k / NX) | 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= NX || nj >= NY) continue;
+          const nk = nj * NX + ni; if (blk[nk] || done[nk]) continue;
+          if (di && dj && (blk[j * NX + ni] || blk[nj * NX + i])) continue; // 모서리 끼기 금지
+          const nd = dist[k] + (di && dj ? 1.414 : 1) * CS; if (nd < dist[nk]) { dist[nk] = nd; par[nk] = k; push(nk); }
+        }
+      }
+      const path = (x, y) => { let k = cell(x, y); if (dist[k] >= 1e9) return null; const pts = [{ x, y }]; while (k !== s0 && k >= 0) { pts.push({ x: X0 + (k % NX) * CS, y: Y0 + ((k / NX) | 0) * CS }); k = par[k]; } return pts.reverse(); };
+      return { far: (x, y) => { const k = cell(x, y); return dist[k] >= 1e9 ? Infinity : dist[k] + Math.hypot(x - (X0 + (k % NX) * CS), y - (Y0 + ((k / NX) | 0) * CS)); }, path };
+    },
+    // 두 점 사이를 몸으로 지나갈 수 있나 (목적구·흰 공 피함)
+    aiClear(D, u, x0, y0, x1, y1) {
+      const r = D.S.r, R0 = bodyR(u) + r, C = D.cue;
+      for (const o of D.balls) { if (o.st !== 'on') continue; if (segDist(o.x, o.y, x0, y0 - 2, x1, y1 - 2)[0] < (o.n === 0 ? R0 + 10 : R0 + 2)) return false; }
+      return true;
+    },
+    aiSteer(b, u, e, A, W) {
+      const D = b.bil; if (!D || b.over || outOf(u) || u.hidden) return null;
+      const C = D.cue, P = u.bilP || (u.bilP = { next: 0, shot: null, path: null, ph: 'go', ban: {}, prog: 0, progT: 0, px: u.x, py: u.y, cx: 0, cy: 0, after: -9 });
+      const csp = C.st === 'on' ? Math.hypot(C.vx, C.vy) : 1e9;
+      const ed = e && !e.dead && !e.hidden ? Math.hypot(e.x - u.x, e.y - u.y) : 1e9;
+      // 전투 우선: 맞을 위험(기존 AI 모드 판단) · 상대가 가까움(줄 맞추기 막바지는 그대로 침) · 방금 친 직후 · 흰 공이 굴러가는 중
+      if (P.ph === 'in' && D.last === u && b.time - D.hitT < 0.2) { if (P.shot) { D.aiShot = { u, n: P.shot.T.n, pot: P.shot.kind === 'pot', t: b.time }; if (P.shot.kind === 'pot') b.stats.bilAiPotTry = (b.stats.bilAiPotTry || 0) + 1; } P.ph = 'go'; P.shot = null; P.after = b.time + 0.8; b.stats.bilAiShots = (b.stats.bilAiShots || 0) + 1; return null; } // 쳤음
+      const late = P.shot && P.ph === 'in';
+      if ((A && A.hurt > (W.bilSafe || 0) && !late) || (ed < (W.bilNear || 70) && !late) || b.time < P.after || csp > (W.bilRoll || 120)) { P.shot = null; P.ph = 'go'; return null; }
+      const moved = Math.hypot(C.x - P.cx, C.y - P.cy) > 3;
+      if (P.shot && (P.shot.T.st !== 'on' || Math.hypot(P.shot.T.vx, P.shot.T.vy) > 60)) P.shot = null;
+      if (b.time >= P.next || (moved && b.time >= P.next - 0.15)) { // 흰 공이 움직였으면 0.15초마다 다시 계획
+        P.next = b.time + 0.3; P.cx = C.x; P.cy = C.y;
+        // 흰 공이 아직 구르면 도착할 즈음의 위치(직선·쿠션 안쪽으로 자름)를 보고 미리 자리를 잡음
+        const tau = csp > 1 ? Math.min(1.2, Math.hypot(C.x - u.x, C.y - u.y) / Math.max(60, u.speed)) : 0, r0 = D.S.r;
+        const Cp = { n: 0, st: 'on', x: clamp(C.x + C.vx * tau, TB.L + r0, TB.R - r0), y: clamp(C.y + C.vy * tau, TB.T + r0, TB.B - r0), vx: 0, vy: 0 };
+        const G = BIL.aiGrid(b, D, u, Cp), list = BIL.aiPlan(b, D, u, Cp);
+        let best = null, bs = -Infinity;
+        const idle = b.time - (P.okT ?? b.time) > 3, min = (W.bilMin ?? 0) - (idle ? 25 : 0); // 3초 넘게 넣을 샷이 없으면 내 공을 맞혀 판을 바꾸는 샷도 침
+        for (const s of list.slice(0, 16)) {
+          if ((P.ban[s.key] || 0) > b.time || s.s < min) continue; // 넣을 가망이 없는 샷(그냥 흩기)은 치지 않고 전투
+          const w = G.far(s.st.x, s.st.y); if (!Number.isFinite(w)) continue;
+          const sc = s.s - w * 0.04 * (W.bilWalk ?? 1) + (P.shot && P.shot.key === s.key ? 15 : 0); // 같은 샷 유지 가점 (왔다 갔다 방지)
+          if (sc > bs) { bs = sc; best = s; }
+        }
+        b.stats.bilAiPlans = (b.stats.bilAiPlans || 0) + 1;
+        if (P.okT == null) P.okT = b.time;
+        if (!best) { P.shot = null; return null; }
+        if (best.s >= (W.bilMin ?? 0)) P.okT = b.time;
+        if (!P.shot || P.shot.key !== best.key) { P.ph = 'go'; P.progT = b.time; P.prog = 1e9; }
+        P.shot = best; P.path = best ? G.path(best.st.x, best.st.y) : null;
+      }
+      const s = P.shot; if (!s) return null;
+      const sx = s.st.x, sy = s.st.y, dS = Math.hypot(sx - u.x, sy - u.y);
+      if (P.ph === 'in') { // 흰 공 중심을 향해 걸어 들어감 → 닿으면 cueBody 가 침
+        const rx0 = u.x - C.x, ry0 = u.y - 2 - C.y;
+        if (Math.hypot(rx0, ry0) > s.st.k + bodyR(u) + D.S.r + 24 || Math.abs(rx0 * s.qy - ry0 * s.qx) > 3) { P.ph = 'go'; return null; } // 밀려서 줄이 어긋나면 다시 맞춤
+        const ld = Math.hypot(C.x - u.x, C.y - u.y) / Math.max(60, u.speed); u.dir = Math.atan2(C.y + C.vy * ld - (u.y - 2), C.x + C.vx * ld - u.x); return false; // 느리게 구르면 앞질러 겨눔
+      }
+      // 줄 맞추기: 흰 공 뒤 조준선 위(흰 공 중심에서 고스트 볼 반대쪽)에 몸이 정확히 오면 흰 공 중심으로 걸어 들어감
+      const R0 = bodyR(u) + D.S.r, rx = u.x - C.x, ry = u.y - 2 - C.y, along = -(rx * s.qx + ry * s.qy), perp = Math.abs(rx * s.qy - ry * s.qx);
+      if (along > R0 + 4 && along < R0 + 56 && perp < (W.bilTol || 2) && csp < 80) { P.ph = 'in'; u.dir = Math.atan2(C.y - (u.y - 2), C.x - u.x); return false; }
+      if (along > R0 + 4 && along < R0 + 56 && perp < 16) { // 선 가까이: 선 위로 옆걸음 (흰 공 쪽으로는 다가가지 않음)
+        const fx = C.x - s.qx * along, fy = C.y + 2 - s.qy * along, d = Math.hypot(fx - u.x, fy - u.y);
+        if (d < 0.6) return true;
+        u.dir = Math.atan2(fy - u.y, fx - u.x); return false;
+      }
+      if (dS < 14) { if (dS < 0.6) return true; u.dir = Math.atan2(sy - u.y, sx - u.x); return false; }
+      // 진행이 막히면(1.2초 동안 8px 못 줄임) 이 샷을 잠깐 빼고 다시 계획
+      if (dS < P.prog - 8) { P.prog = dS; P.progT = b.time; } else if (b.time - P.progT > 1.2) { P.ban[s.key] = b.time + 3; P.shot = null; return null; }
+      // 경로 따라가기: 보이는 가장 먼 점으로 (공을 돌아감)
+      let tx = sx, ty = sy;
+      if (!BIL.aiClear(D, u, u.x, u.y, sx, sy) && P.path) {
+        let pick = null; for (let i = Math.min(P.path.length - 1, 12); i >= 1; i--) { const q = P.path[i]; if (BIL.aiClear(D, u, u.x, u.y, q.x, q.y)) { pick = q; break; } }
+        if (!pick) pick = P.path[Math.min(1, P.path.length - 1)];
+        if (pick) { tx = pick.x; ty = pick.y; }
+      }
+      u.dir = Math.atan2(ty - u.y, tx - u.x); return false;
     },
     spotNear(b, D, x, y) {
       for (let k = 0; k < 30; k++) { const px = x, py = y + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (2 * D.S.r + 1); if (D.balls.every(o => o.st !== 'on' || Math.hypot(o.x - px, o.y - py) > 2 * D.S.r + 0.5)) return { x: px, y: clamp(py, TB.T + 10, TB.B - 10) }; }
@@ -638,5 +803,5 @@
 
   STAGE_HOOKS.push(BIL);
   if (window.StageExt4 && window.StageExt4.FX_HOOKS) window.StageExt4.FX_HOOKS.push(BIL);
-  window.BILLIARD = { BIL, POCKETS, ballSpr, hudSpr, SPR };
+  window.BILLIARD = { BIL, POCKETS, ballSpr, hudSpr, SPR, aiSteer: (b, u, e, A, W) => BIL.aiSteer(b, u, e, A, W) };
 })();

@@ -75,9 +75,16 @@
     stanceLine: 1.8, // 상대 조준선(상대→나) 위에 오래 머물면 감점
     stanceEdge: 1.0, // 사거리 경계 근처에서 들어갔다 빠지는 가점
     stanceR: 100,    // 대치 판정: 교전 사거리(양쪽 사거리·리치)에서 이만큼 이내일 때만
+    // ---- 당구장 (t390u, js/billiard.js aiSteer) ----
+    bilNear: 70,     // 상대가 이 거리(px) 안이면 샷 대신 전투·회피 (줄 맞춘 뒤 들어가는 중이면 그대로 침)
+    bilSafe: 0,      // 지금 자리에서 받을 기술 피해(내 체력 %)가 이보다 크면 샷 대신 피함
+    bilTol: 2,       // 칠 자리에 이만큼(px) 가까워야 흰 공으로 들어감 (작을수록 정확, 오래 걸림)
+    bilWalk: 1,      // 칠 자리까지 걷는 거리 감점 배수 (클수록 가까운 샷을 고름)
+    bilMin: 0,       // 샷 점수(넣을 가망 − 컷 각도·거리·스크래치·8번 위험)가 이보다 낮으면 치지 않고 전투
+    bilRoll: 250,    // 흰 공이 이 속도(px/s)보다 빠르면 샷 준비를 멈추고 전투 (느려지면 미리 칠 자리로 감, 들어가는 건 거의 멈춘 뒤)
   };
   // 특수 규칙 스테이지: 이동이 경기 규칙 자체라 AI 모드를 적용하지 않음
-  const SKIP = new Set(['soccer', 'basket', 'baseball', 'dodge', 'race', 'bey', 'snake', 'billiard']);
+  const SKIP = new Set(['soccer', 'basket', 'baseball', 'dodge', 'race', 'bey', 'snake']); // t390u: 당구장은 전용 당구 AI(js/billiard.js aiSteer)로 지원
   const MELEE = 80, TAU = Math.PI * 2;
 
   // ---------- 진화 연구소 유전자 (t355u, t371u 14항목): 포인트 → W 배율 ----------
@@ -469,6 +476,7 @@
   function steer(b, u, e) {
     const A = u.ai || (u.ai = { next: 0, k: 0, last: 0, rev: [] });
     if (b.time + 1e-9 >= A.next) { A.next = b.time + W.period; decide(b, u, e, A); }
+    if (b.bil && window.BILLIARD && BILLIARD.aiSteer) { const r = BILLIARD.aiSteer(b, u, e, A, W); if (r != null) return r; } // 당구장: 여유 있을 때 샷 (null = 아래 전투·회피 이동)
     if (A.k === 0) return true;
     u.dir = DIRS[A.k]; // 빙판 관성·벽 튕김은 기존 이동 코드가 처리
     return false;
@@ -491,10 +499,11 @@
     return { foes, paths, ctx };
   }
   function decide(b, u, e, A) {
-    const M = mkCtx(b, u, e); if (!M) { A.k = 0; return; }
+    const M = mkCtx(b, u, e); if (!M) { A.k = 0; A.hurt = 0; return; }
     const { foes, paths, ctx } = M;
     while (A.rev.length && A.rev[0] < b.time - 1) A.rev.shift();
     const res = DIRS.map(th => score(b, u, e, foes, paths, th, ctx)), stayHurt = res[0].skHurt;
+    A.hurt = stayHurt; // 당구장 AI: 위험하면 샷보다 회피
     // 이미 시전된 기술 범위(예고·투사체·돌진·예고 없는 근접기)에 들어가는 후보는 1순위 전에 제외. 안전한 후보가 없으면 피해가 가장 적은 후보만 남김.
     let skMin = Infinity; for (const r of res) if (r.skHurt < skMin) skMin = r.skHurt;
     const cut = skMin <= 1e-9 ? 0 : skMin;
