@@ -1528,3 +1528,9 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - W 값(plain, 유전자 항목 아님): beyHit·beyTime·beyWall·beySafe·beyDodgeT·beyDodgeW·beyFar·beyWallDodge·beyCut·beyCutR·beyCutGap.
 - 한계: 돌진이 0.15초라 평지에서 비키기는 성공률이 낮음(20~25%). AI 끼리는 노리는 쪽이 이기는 경향. 바퀴 끊기는 상대가 가까울 때만 가능해 드묾.
 - AI 모드를 끈 일반 팽이는 같음(같은 시드 7·11·23 끝 위치 동일).
+
+### t400u: 팽이 경기장 AI 모드 — 경기장 경사·나선 돌기
+- 경기장 경사: `BEY.step` 에서 `AIMODE.active(b, u)` 인 유닛만 `BEY.slope`. 가운데 쪽으로 위치를 beySlope/2 px/s 만큼 옮김(방향은 그대로 → 반사·돌진 방향은 유지되고 길이 휨). 외곽 회전 중·공중·넉백 중엔 안 함. beySlope 15 (당기는 속도 7.5px/s). 60 은 가운데에 몰려 서로 붙어 바퀴가 거의 안 나왔음.
+- 나선 돌기: `BEY.spiral`. 기존 팽이 AI 가 전투(keepIn)로 넘기려는 때에만 동작. 0.5초 칸마다 해시 < beySpiral 0.15 이면 시작(반지름 60px 이상일 때). 가운데를 중심으로, 지금 도는 방향으로, 목표 반지름이 처음 값에서 beySpiralEnd 34px 까지 beySpiralTime 2.4초 동안 줄어듦. 목표보다 멀면 안쪽으로, 가까우면 바깥쪽으로 비스듬히 향함. 벽 22px 안은 피함. 돌진·피하기·노리기·바퀴 끊기 판단이 먼저 반환하므로 그것들이 시작되면 나선은 끊김. 끝나면 beySpiralGap 1.6초 쉼. 0.35 는 시드 7 에서 서로 붙어 있는 시간이 48% 로 늘었음.
+- W 값(plain, 유전자 항목 아님): beySlope·beySpiral·beySpiralTime·beySpiralEnd·beySpiralGap.
+- AI 모드를 끈 일반 팽이는 같음(같은 시드 7·11·23 끝 위치 동일).

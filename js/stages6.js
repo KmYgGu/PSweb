@@ -267,7 +267,14 @@
           const L = u.beyLap, O = u.beyObs && u.beyObs.L === L ? u.beyObs : (u.beyObs = { L, t0: b.time, t: b.time, acc: L.acc, lt: L.t, w: null });
           if (b.time - O.t >= 0.03) { const dtt = b.time - O.t, w = (L.acc - O.acc) / dtt; O.w = O.w ? O.w * 0.5 + w * 0.5 : w; b.beyRate = (L.t - O.lt) / dtt; O.t = b.time; O.acc = L.acc; O.lt = L.t; }
         }
+        if (b.aiMode && window.AIMODE && AIMODE.active(b, u)) BEY.slope(b, u, dt); // t400u: 경기장 경사 (AI 모드 유닛만)
       }
+    },
+    // t400u: 경기장 경사 — 그릇 바닥처럼 가운데 쪽으로 일정하게 약하게 당김. 위치만 옮기고 방향은 그대로라 반사·돌진 방향은 유지되고 길이 가운데로 휨. 외곽 회전 중엔 벽에 붙어 있으므로 안 함
+    slope(b, u, dt) {
+      const g = window.AIMODE.W.beySlope ?? 15; if (g <= 0 || u.dead || u.beyLap || u.summon || u.airborne || u.hidden || u.push || u.pull || u.climb) return;
+      const C = b.stage.circle; if (!C) return; const dx = C.cx - u.x, dy = C.cy - u.y, d = Math.hypot(dx, dy); if (d < 3) return;
+      const k = Math.min(d - 2, g * dt * 0.5); // 당기는 속도 = g/2 px/s u.x += dx / d * k; u.y += dy / d * k;
     },
     // ---- AI 모드 전용 팽이 AI (t398u, js/aimode.js steer 가 부름. AI 모드 끈 경기는 안 거침) ----
     //  벽 접촉 → 외곽 한 바퀴(출발한 자리에서 끝남) → 끝난 순간 상대 위치로 일직선 돌진 (돌진은 안 따라감)
@@ -288,6 +295,29 @@
       else if (!e.beyLap && !e.action) { const sp = e.speed; x += Math.cos(e.dir) * sp * T; y += Math.sin(e.dir) * sp * T; }
       const dx = x - C.cx, dy = y - C.cy, d = Math.hypot(dx, dy); if (d > R) { x = C.cx + dx / d * R; y = C.cy + dy / d * R; }
       return { x, y };
+    },
+    // t400u: 나선 돌기 — 기존 팽이 AI 가 전투(keepIn)로 넘기려는 때에만, 가끔(beySpiral 확률, beySpiralGap 간격) 가운데를 중심으로 돌기 시작.
+    //  큰 반지름에서 시작해 beySpiralTime 초 동안 반지름이 줄며 안으로 돎. 목표 반지름이 beySpiralEnd 아래면 끝. 상대를 돌진·피하기·노리기·바퀴 끊기가 시작되면 바로 그만둠(그 판단이 먼저 반환).
+    spiral(b, u, foe, Q, W, keepIn) {
+      const P = W.beySpiral ?? 0.15, dur = W.beySpiralTime ?? 2.4; if (P <= 0) return keepIn();
+      const C = b.stage.circle, R = b.circleR() - 12 - u.pad, sp = Math.max(60, u.speed);
+      const hash = k => { let h = Math.imul(Math.floor(k) ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+      const cx = C.cx, cy = C.cy, rx = u.x - cx, ry = u.y - cy, r = Math.hypot(rx, ry), end = W.beySpiralEnd ?? 34;
+      let S = Q.spiral;
+      if (S && (b.time >= S.end || r < end - 8 || (u.beyNoLap || 0) > b.time && false)) { Q.spiral = null; Q.spiralNext = b.time + (W.beySpiralGap ?? 1.6); S = null; }
+      if (!S) {
+        if (b.time < (Q.spiralNext || 0) || r < 60) return keepIn();
+        const slot = Math.floor(b.time / 0.5);
+        if (slot === Q.spiralSlot) return keepIn(); Q.spiralSlot = slot;
+        if (hash(slot * 31 + u.team * 1013 + 7) >= P) return keepIn();
+        const a = Math.atan2(ry, rx), s = Math.cos(a) * Math.sin(u.dir) - Math.sin(a) * Math.cos(u.dir) >= 0 ? 1 : -1; // 지금 도는 방향 유지
+        S = Q.spiral = { t0: b.time, end: b.time + dur, r0: Math.min(r, R - 20), s };
+      }
+      const k = Math.min(1, (b.time - S.t0) / dur), rt = S.r0 + (end - S.r0) * k; // 목표 반지름
+      const a = Math.atan2(ry, rx), err = Math.max(-1, Math.min(1, (r - rt) / 40)), phi = a + S.s * (Math.PI / 2 - err * 0.9); // 반지름이 크면 안쪽으로, 작으면 바깥쪽으로 비스듬히
+      let tx = cx + Math.cos(a) * r + Math.cos(phi) * sp * 0.25, ty = cy + Math.sin(a) * r + Math.sin(phi) * sp * 0.25;
+      const d = Math.hypot(tx - cx, ty - cy); if (d > R - 22) { tx = cx + (tx - cx) / d * (R - 22); ty = cy + (ty - cy) / d * (R - 22); } // 벽에 닿지 않게
+      u.dir = Math.atan2(ty - u.y, tx - u.x); Q.mode = 'spiral'; return false;
     },
     aiSteer(b, u, e, A, W) {
       const S = b.bey && b.bey.S; if (!S || b.over || u.dead || u.summon) return null;
@@ -343,9 +373,9 @@
           if (ahead < 0.35 && E.T > 0.05) { if (Math.hypot(X.px - u.x, X.py - u.y) > 6) u.dir = Math.atan2(X.py - u.y, X.px - u.x); Q.mode = 'cut'; return Math.hypot(X.px - u.x, X.py - u.y) <= 6 ? true : false; }
         }
       }
-      if (foe.beyLap) return keepIn();
+      if (foe.beyLap) return BEY.spiral(b, u, foe, Q, W, keepIn);
       // ---- 1) 돌진 노리기 ----
-      if (b.time < (u.beyNoLap || 0) || b.time - (u.beyCharge || -9) < 0.3 || b.time < Q.next) { if (prevQ) { Q.q = prevQ; Q.mode = 'wall'; u.dir = Math.atan2(prevQ.y - u.y, prevQ.x - u.x); return false; } return keepIn(); }
+      if (b.time < (u.beyNoLap || 0) || b.time - (u.beyCharge || -9) < 0.3 || b.time < Q.next) { if (prevQ) { Q.q = prevQ; Q.mode = 'wall'; u.dir = Math.atan2(prevQ.y - u.y, prevQ.x - u.x); return false; } return BEY.spiral(b, u, foe, Q, W, keepIn); }
       Q.next = b.time + 0.1;
       let best = null; const spL = u.speed / (1 + u.boost) * (1 + S.lapBoost), spR = u.speed / (1 + u.boost) * (1 + S.chargeBoost + 0.5), rate = b.beyRate || 2;
       const w = spL * 0.998 / R, Tlap = Math.min(TAU / w, S.lapMax / rate), dA = w * Tlap, hitR = W.beyHit ?? 24;
@@ -360,7 +390,7 @@
       }
       Q.lastE = best ? best.i : -1;
       if (best) { Q.q = { x: best.x, y: best.y }; Q.mode = 'wall'; u.dir = Math.atan2(best.y - u.y, best.x - u.x); return false; }
-      return keepIn();
+      return BEY.spiral(b, u, foe, Q, W, keepIn);
     },
     floor(x, st) {
       if (!st.bey) return;
