@@ -49,6 +49,7 @@
       const B = D.ball; if (BB.inv(b, e)) return false; /* 슛 준비·슛 중 무적: 뺏기지 않음 */ if (B.state !== 'held' || B.holder !== e || !u || u.summon || u.team === e.team || u.dead) return false;
       if (b.time - B.gotT < D.S.stealGrace) return false;
       BB.give(b, u); b.stats.bbSteals++; b.text(u.x, u.y - 66, '스틸!', '#ffb46a', 11); b.ring(u.x, u.y - 10, 3, 18, 0.25, '#ffb46a');
+      if (b.knockback && window.AIMODE && AIMODE.active(b, e)) { const d = AIMODE.W.bbPush ?? 38, dur = 0.22; b.knockback(e, e.facing > 0 ? Math.PI : 0, d / (dur * 0.675), dur); } // t395u: AI 모드 뺏기 → 뺏긴 쪽을 보던 방향 반대로 밀어냄 (기존 넉백, 벽에서 멈춤)
       return false;
     },
     step(b, dt) {
