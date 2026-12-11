@@ -254,20 +254,25 @@
   Unit.prototype.blocked = function (k) { if (k === 'blocksSkill' && this.beyBusy) return true; return _blocked.call(this, k); };
   const BEY = {
     match: st => !!st.bey,
-    // t401u: 팽이끼리 부딪히면 속력에 따라 크게 튕김 (AI 모드 유닛끼리만)
+    // t402u/t403u: 모든 모드에서 쓰는 팽이 기본값 (유전자 아님). AI 모드에서는 js/aimode.js 의 W 표 값을 쓰고, 그 밖에는 이 표
+    DEF: { beySlope: 15, beySpiral: 0.15, beySpiralTime: 2.4, beySpiralEnd: 34, beySpiralGap: 1.6,
+      beyKb: 0.11, beyKbBase: 8, beyKbMax: 95, beyKbAtt: 0.55, beyKbRush: 1.25,
+      beyMomKeep: 0.6, beyMomFric: 1.1, beyMomRest: 0.55, beyMomMin: 40, beyMomMax: 3.0 },
+    cfg(b, k) { const W = b.aiMode && window.AIMODE && AIMODE.W; const v = W ? W[k] : undefined; return v != null ? v : BEY.DEF[k]; },
+    // t401u: 팽이끼리 부딪히면 속력에 따라 크게 튕김 (t403u: 모든 모드)
     kbInfo(a, c) { // 부딪히기 전: 법선 방향 접근 속도, 각자 법선 쪽 속력
       const d = Math.hypot(c.x - a.x, c.y - a.y) || 1, nx = (c.x - a.x) / d, ny = (c.y - a.y) / d;
       const va = a.speed, vc = c.speed, pa = (Math.cos(a.dir) * va) * nx + (Math.sin(a.dir) * va) * ny, pc = (Math.cos(c.dir) * vc) * nx + (Math.sin(c.dir) * vc) * ny;
       return { nx, ny, close: Math.max(0, pa - pc), ina: Math.max(0, pa), inc: Math.max(0, -pc), rushA: !!a.beyRush, rushC: !!c.beyRush };
     },
     kbApply(b, a, c, K) {
-      const W = window.AIMODE.W, k = W.beyKb ?? 0.11, base = W.beyKbBase ?? 8, cap = W.beyKbMax ?? 95, att = W.beyKbAtt ?? 0.55, dur = 0.26;
+      const k = BEY.cfg(b, 'beyKb'), base = BEY.cfg(b, 'beyKbBase'), cap = BEY.cfg(b, 'beyKbMax'), att = BEY.cfg(b, 'beyKbAtt'), dur = 0.26;
       if (k <= 0) return;
       // 각자 받는 튕김: 기본 + 접근 속도 × 비율. 먼저 달려든(법선 쪽 속력이 더 큰) 쪽은 att 배로 덜 밀림. 돌진 중이면 접근 속도를 크게 봄
-      const close = K.close * (K.rushA || K.rushC ? (W.beyKbRush ?? 1.25) : 1);
+      const close = K.close * (K.rushA || K.rushC ? BEY.cfg(b, 'beyKbRush') : 1);
       const aAtk = K.ina > K.inc, cAtk = K.inc > K.ina;
       const da = Math.min(cap, (base + close * k) * (aAtk ? att : 1)), dc = Math.min(cap, (base + close * k) * (cAtk ? att : 1));
-      const push = (u, ang, dist) => { if (dist < 2 || u.dead) return; b.knockback(u, ang, dist / (dur * 0.675), dur); u.beyKbD = dist; };
+      const push = (u, ang, dist) => { if (dist < 2 || u.dead) return; const spd = dist / (dur * 0.675); b.knockback(u, ang, spd, dur); u.beyKbD = dist; u.beyKbP = u.push; u.beyKbV = spd * 0.35 * BEY.cfg(b, 'beyMomKeep'); u.beyKbA = ang; };
       push(a, Math.atan2(-K.ny, -K.nx), da); push(c, Math.atan2(K.ny, K.nx), dc);
       if (b.beyKbLog) b.beyKbLog.push([+close.toFixed(0), +da.toFixed(1), +dc.toFixed(1)]);
     },
@@ -284,14 +289,53 @@
           const L = u.beyLap, O = u.beyObs && u.beyObs.L === L ? u.beyObs : (u.beyObs = { L, t0: b.time, t: b.time, acc: L.acc, lt: L.t, w: null });
           if (b.time - O.t >= 0.03) { const dtt = b.time - O.t, w = (L.acc - O.acc) / dtt; O.w = O.w ? O.w * 0.5 + w * 0.5 : w; b.beyRate = (L.t - O.lt) / dtt; O.t = b.time; O.acc = L.acc; O.lt = L.t; }
         }
-        if (b.aiMode && window.AIMODE && AIMODE.active(b, u)) BEY.slope(b, u, dt); // t400u: 경기장 경사 (AI 모드 유닛만)
+        BEY.momentum(b, u, dt); // t402u: 충돌 튕김 뒤 남은 관성
+        if (!u.summon) BEY.slope(b, u, dt); // t400u: 경기장 경사 (t403u: 모든 모드)
+        if (!b.aiMode) BEY.normalSpiral(b, u, dt); // t403u: 일반 모드 나선 돌기
       }
+    },
+    // t402u: 남은 관성 — 충돌 넉백(0.26초)이 끝나면 남은 속도로 계속 미끄러지며 마찰로 줄어듦. 벽에 닿으면 에너지 손실(beyMomRest)을 두고 반사, 센 충돌이면 2~3번 튕김. 그 뒤 경사가 가운데로 데려옴
+    momentum(b, u, dt) {
+      const C = b.stage.circle; if (!C) return;
+      if (u.beyKbP) { // 넉백이 끝났는지
+        if (u.push === u.beyKbP) { u.beyKbSeen = true; return; }
+        const P = u.beyKbP; u.beyKbP = null;
+        if (u.dead || u.airborne) return;
+        let vx = Math.cos(u.beyKbA) * u.beyKbV, vy = Math.sin(u.beyKbA) * u.beyKbV;
+        // 벽에 닿아 넉백이 끊겼으면 그 자리에서 반사
+        const R = b.circleR() - 12 - u.pad, dx = u.x - C.cx, dy = u.y - C.cy, d = Math.hypot(dx, dy) || 1;
+        if (d >= R - 1.5) { const nx = dx / d, ny = dy / d, vn = vx * nx + vy * ny; if (vn > 0) { const e = BEY.cfg(b, 'beyMomRest'); vx -= (1 + e) * vn * nx; vy -= (1 + e) * vn * ny; BEY.momBounce(b, u); } }
+        u.beyMom = { vx, vy, t: 0 };
+      }
+      const M = u.beyMom; if (!M) return;
+      u.beyNoLap = Math.max(u.beyNoLap || 0, b.time + 0.05); // 남은 관성으로 벽에 닿으면 바퀴가 아니라 일반 반사
+      if (u.dead || u.airborne || u.beyLap || u.push || u.pull || u.climb || u.hidden) { u.beyMom = null; return; }
+      M.t += dt; const f = Math.exp(-BEY.cfg(b, 'beyMomFric') * dt); M.vx *= f; M.vy *= f;
+      const spd = Math.hypot(M.vx, M.vy);
+      if (spd < BEY.cfg(b, 'beyMomMin') || M.t > BEY.cfg(b, 'beyMomMax')) { u.beyMom = null; return; }
+      const R = b.circleR() - 12 - u.pad;
+      let nx = u.x + M.vx * dt, ny = u.y + M.vy * dt;
+      const bl = b.blockAt(nx, ny - 4, 9 + u.pad);
+      const dx = nx - C.cx, dy = ny - C.cy, d = Math.hypot(dx, dy);
+      if (bl) { M.vx *= -BEY.cfg(b, 'beyMomRest'); M.vy *= -BEY.cfg(b, 'beyMomRest'); BEY.momBounce(b, u); return; }
+      if (d > R) { const ux = dx / d, uy = dy / d, vn = M.vx * ux + M.vy * uy, e = BEY.cfg(b, 'beyMomRest'); if (vn > 0) { M.vx -= (1 + e) * vn * ux; M.vy -= (1 + e) * vn * uy; } nx = C.cx + ux * (R - 0.5); ny = C.cy + uy * (R - 0.5); BEY.momBounce(b, u); }
+      u.x = nx; u.y = ny;
+    },
+    momBounce(b, u) { u.beyMomN = (u.beyMomN || 0) + 1; b.beyMomBnc = (b.beyMomBnc || 0) + 1; if (b.beyMomMax == null || u.beyMomN > b.beyMomMax) b.beyMomMax = u.beyMomN; b.dust(u.x, u.y); },
+    // t403u: 일반 모드 나선 돌기 — 평소 이동 중(바퀴·돌진·넉백·기술 중이 아님) 가끔 가운데를 중심으로 돌며 안으로 좁혀 듦. 방향을 여기서 정하고 다음 이동에 쓰임
+    normalSpiral(b, u, dt) {
+      if (u.dead || u.summon || u.manual || u.beyLap || u.beyRush || u.push || u.beyMom || u.action || u.airborne || u.hidden) { if (u.beyQ) u.beyQ.spiral = null; return; }
+      const Q = u.beyQ || (u.beyQ = { mode: '', q: null, next: 0, cutT: -9 });
+      const W = { beySpiral: BEY.cfg(b, 'beySpiral'), beySpiralTime: BEY.cfg(b, 'beySpiralTime'), beySpiralEnd: BEY.cfg(b, 'beySpiralEnd'), beySpiralGap: BEY.cfg(b, 'beySpiralGap') };
+      const was = !!Q.spiral; BEY.spiral(b, u, null, Q, W, () => null);
+      if (Q.spiral) u.beySpin = true; else u.beySpin = false;
     },
     // t400u: 경기장 경사 — 그릇 바닥처럼 가운데 쪽으로 일정하게 약하게 당김. 위치만 옮기고 방향은 그대로라 반사·돌진 방향은 유지되고 길이 가운데로 휨. 외곽 회전 중엔 벽에 붙어 있으므로 안 함
     slope(b, u, dt) {
-      const g = window.AIMODE.W.beySlope ?? 15; if (g <= 0 || u.dead || u.beyLap || u.summon || u.airborne || u.hidden || u.push || u.pull || u.climb) return;
+      const g = BEY.cfg(b, 'beySlope'); if (g <= 0 || u.dead || u.beyLap || u.summon || u.airborne || u.hidden || u.push || u.pull || u.climb) return; // 넉백 중엔 안 당김 (남은 관성은 따로 움직임)
       const C = b.stage.circle; if (!C) return; const dx = C.cx - u.x, dy = C.cy - u.y, d = Math.hypot(dx, dy); if (d < 3) return;
-      const k = Math.min(d - 2, g * dt * 0.5); // 당기는 속도 = g/2 px/s u.x += dx / d * k; u.y += dy / d * k;
+      const k = Math.min(d - 2, g * dt * 0.5); // 당기는 속도 = g/2 px/s
+      u.x += dx / d * k; u.y += dy / d * k; // t402u: 앞 판에서 이 줄이 주석 안에 들어가 경사가 동작하지 않았음 → 고침
     },
     // ---- AI 모드 전용 팽이 AI (t398u, js/aimode.js steer 가 부름. AI 모드 끈 경기는 안 거침) ----
     //  벽 접촉 → 외곽 한 바퀴(출발한 자리에서 끝남) → 끝난 순간 상대 위치로 일직선 돌진 (돌진은 안 따라감)
@@ -460,7 +504,7 @@
   const _col = P.collide;
   P.collide = function (a, c) {
     const hit = this.bey && !a.airborne && !c.airborne && Math.hypot(a.x - c.x, a.y - c.y) < 15 * (a.size + c.size);
-    const kb = hit && this.aiMode && window.AIMODE && AIMODE.active(this, a) && AIMODE.active(this, c) ? BEY.kbInfo(a, c) : null; // t401u: 부딪히기 전 속도로 튕김 계산
+    const kb = hit && !a.summon && !c.summon && a.team !== c.team ? BEY.kbInfo(a, c) : null; // t401u: 부딪히기 전 속도로 튕김 계산
     const r = _col.call(this, a, c);
     if (hit) for (const u of [a, c]) { u.beyLap = null; u.beyRush = null; u.beyBusy = false; u.beyNoLap = this.time + 0.6; } // 충돌 직후 0.6초는 일반 반사
     if (kb) BEY.kbApply(this, a, c, kb);

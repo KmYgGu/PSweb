@@ -1541,3 +1541,12 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - 측정(시드 7·11·23): 튕김 거리 4~95px, 접근 속도 최대 약 1900px/s, 돌진 명중 때 9~95px.
 - W 값(plain, 유전자 항목 아님): beyKb·beyKbBase·beyKbMax·beyKbAtt·beyKbRush.
 - AI 모드를 끈 일반 팽이는 같음(같은 시드 7·11·23 끝 위치 동일).
+
+### t402u·t403u: 팽이 경기장 — 남은 관성 튕김, 경사·나선·충돌 튕김을 모든 모드로
+- 고침: t400u 의 `BEY.slope` 에서 위치를 옮기는 줄이 주석 안에 들어가 경사가 실제로는 동작하지 않았음. 이번에 고침.
+- 모든 모드 적용: 경사(`BEY.slope`), 나선 돌기, 속도에 따른 충돌 튕김(`BEY.kbApply`). 소환수·같은 팀끼리는 충돌 튕김 제외. AI 모드 전용 판단(돌진 노리기·피하기·바퀴 끊기, `BEY.aiSteer`)은 그대로 AI 모드만.
+- 값: `BEY.DEF` (stages6.js, 유전자 아님) 가 기본값. `BEY.cfg(b, k)` 는 AI 모드면 `AIMODE.W[k]`, 아니면 `BEY.DEF[k]`. 유전자 항목 14개·총합 52 그대로.
+- 일반 모드 나선: `BEY.step` 에서 AI 모드가 아닐 때 `BEY.normalSpiral` 이 `BEY.spiral` 을 부름(바퀴·돌진·넉백·남은 관성·기술 중이 아닐 때). 방향은 다음 이동에 쓰임.
+- 남은 관성: 충돌 넉백이 끝나면(시간이 다 되거나 벽에 닿으면) 넉백 끝 속도 × beyMomKeep 0.6 으로 `u.beyMom` 시작. 매 스텝 마찰 beyMomFric 1.1 로 줄고, 벽에 닿으면 법선 성분을 beyMomRest 0.55 반발계수로 반사. 속도가 beyMomMin 40px/s 아래거나 beyMomMax 3초가 지나면 끝. 관성 중엔 beyNoLap 을 걸어 벽에 닿아도 바퀴가 아니라 반사. 벽 안쪽(R−0.5)으로 되돌려 경기장 밖으로 안 나감. 장애물은 반대로 반사.
+- 통계(확인용): `b.beyMomBnc` 관성 중 벽 튕김 수, `b.beyMomMax` 한 관성에서 최대 연속 튕김.
+- 일반 모드 결과가 바뀜(의도). 서버 테스트 63/63 통과.
