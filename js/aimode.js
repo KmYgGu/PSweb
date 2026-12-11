@@ -81,11 +81,17 @@
     bilTol: 2,       // 칠 자리에 이만큼(px) 가까워야 흰 공으로 들어감 (작을수록 정확, 오래 걸림)
     bilWalk: 1,      // 칠 자리까지 걷는 거리 감점 배수 (클수록 가까운 샷을 고름)
     bilMin: -10,     // 샷 점수(넣을 가망 − 컷 각도·거리·스크래치·8번 위험)가 이보다 낮으면 치지 않고 전투 — t391u: 0 → -10 (내 공을 먼저 맞히는 쿠션 샷 -8 도 침)
+    // ---- 축구장 (t392u, js/stages5.js SOCCER.aiSteer) ----
+    socDef: 120,     // 공이 내 골라인에서 이 거리(px) 안이면 수비 (골문으로 굴러와도 수비)
+    socAtk: 130,     // 공이 상대 골라인에서 이 거리(px) 안이면 공격 (공 뒤로 돌아 골문 쪽으로 참)
+    socSafe: 25,     // 수비·공격 중에도 지금 자리에서 받을 기술 피해(내 체력 %)가 이보다 크면 피함
+    socNear: 22,     // 수비·공격 중 상대가 이 거리(px) 안으로 붙으면 전투 (공 몰기는 두 배)
+    socTol: 3,       // 칠 자리 줄에서 옆으로 이만큼(px) 안이어야 공 중심으로 들어감 (작을수록 정확)
     bilRoll: 250,    // 흰 공이 이 속도(px/s)보다 빠르면 샷 준비를 멈추고 전투 (느려지면 미리 칠 자리로 감, 들어가는 건 거의 멈춘 뒤)
     bilGo: 1.6,      // t391u: 흰 공이 느려질 때까지 남은 시간(초)이 칠 자리까지 걷는 시간 + 이 값보다 짧으면 싸우지 않고 칠 자리로 (남는 시간에는 전투)
   };
   // 특수 규칙 스테이지: 이동이 경기 규칙 자체라 AI 모드를 적용하지 않음
-  const SKIP = new Set(['soccer', 'basket', 'baseball', 'dodge', 'race', 'bey', 'snake']); // t390u: 당구장은 전용 당구 AI(js/billiard.js aiSteer)로 지원
+  const SKIP = new Set(['basket', 'baseball', 'dodge', 'race', 'bey', 'snake']); // t390u: 당구장은 전용 당구 AI(js/billiard.js aiSteer), t392u: 축구장은 전용 축구 AI(js/stages5.js SOCCER.aiSteer)로 지원
   const MELEE = 80, TAU = Math.PI * 2;
 
   // ---------- 진화 연구소 유전자 (t355u, t371u 14항목): 포인트 → W 배율 ----------
@@ -477,6 +483,7 @@
   function steer(b, u, e) {
     const A = u.ai || (u.ai = { next: 0, k: 0, last: 0, rev: [] });
     if (b.time + 1e-9 >= A.next) { A.next = b.time + W.period; decide(b, u, e, A); }
+    if (b.soc && window.StageExt4 && StageExt4.SOCCER.aiSteer) { const r = StageExt4.SOCCER.aiSteer(b, u, e, A, W); if (r != null) return r; } // 축구장: 공 구역별 수비·공격 (null = 아래 전투·회피 이동)
     if (b.bil && window.BILLIARD && BILLIARD.aiSteer) { const r = BILLIARD.aiSteer(b, u, e, A, W); if (r != null) return r; } // 당구장: 여유 있을 때 샷 (null = 아래 전투·회피 이동)
     if (A.k === 0) return true;
     u.dir = DIRS[A.k]; // 빙판 관성·벽 튕김은 기존 이동 코드가 처리

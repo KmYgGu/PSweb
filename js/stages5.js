@@ -101,10 +101,20 @@
       const B = b.soc.ball; if (!B || B.state !== 'play') return;
       if (b.time - B.kickT < 0.06 && spd <= B.lastSpd) return; // 같은 공격의 중복 이펙트
       spd = Math.min(spd, b.soc.S.ball.maxSpd);
+      if (actor && SOCCER.aiOwn(b, actor, ang, spd)) { b.stats.socAiHold = (b.stats.socAiHold || 0) + 1; return; } // t392u: AI 모드 유닛은 자기 골문으로 가는 킥을 하지 않음 (기술·투사체·몸통 모두)
       B.vx = Math.cos(ang) * spd + B.vx * 0.12; B.vy = Math.sin(ang) * spd + B.vy * 0.12;
       B.vz = Math.max(B.vz, lift); B.kickT = b.time; B.lastSpd = spd;
       if (actor) b.soc.last = actor;
       b.stats.kicks++;
+    },
+    // t392u: AI 모드 유닛이 이 킥으로 공을 자기 골문으로 보내게 되나 (차고 난 속도로 골라인에 닿을 만큼 굴러 가고 닿는 x 가 골문 안). 줄 맞춰 들어가 차는 수비 킥(ph 'in')은 막지 않음
+    aiOwn(b, actor, ang, spd) {
+      if (!b.aiMode || !window.AIMODE || !AIMODE.active(b, actor) || actor.dead) return false;
+      const D = b.soc, B = D.ball, F = D.F, S = D.S, own = actor.team === 0 ? F.T : F.B, fw = actor.team === 0 ? 1 : -1;
+      const vx = Math.cos(ang) * spd + B.vx * 0.12, vy = Math.sin(ang) * spd + B.vy * 0.12, sp = Math.hypot(vx, vy);
+      if (sp < 40 || vy * fw >= -20) return false;
+      const k = (own - B.y) / vy, xc = B.x + vx * k;
+      return k > 0 && k * sp < sp / S.ball.friction * 0.95 && Math.abs(xc - 180) < S.goalW / 2 + 8;
     },
     power(b, actor, mult) { const K = b.soc.S.ball; return (K.kickBase + (actor ? actor.st.atk : 30) * K.kickAtk) * mult; },
     onFx(b, g) {
@@ -190,6 +200,7 @@
         A.t -= dt;
         if (A.t <= 0) { A.mode = Math.random() < S.ai.chase ? 'ball' : 'free'; A.t = rand(S.ai.dur[0], S.ai.dur[1]) * (A.mode === 'ball' ? 1 : 0.8); }
         if (A.mode !== 'ball' || B.state !== 'play' || !canSteer(u)) continue;
+        if (window.AIMODE && AIMODE.active(b, u)) continue; // t392u: AI 모드 유닛은 aiSteer(js/aimode.js 가 부름)가 공을 몰고 지킴. 모드 타이머(A.mode)는 위에서 그대로 돌아감
         const gx = F.cx, gy = u.team === 0 ? F.B + 8 : F.T - 8;        // 공격 방향: 1P → 아래 골대, 2P → 위 골대
         let g0 = gx - B.x, g1 = gy - B.y; const gl = Math.hypot(g0, g1) || 1; g0 /= gl; g1 /= gl;
         const rx = u.x - B.x, ry = u.y - B.y, along = rx * g0 + ry * g1, perp = rx * -g1 + ry * g0;
@@ -199,6 +210,98 @@
         else { const s = perp >= 0 ? 1 : -1; tx = B.x - g0 * 26 - g1 * s * (28 + u.pad); ty = B.y - g1 * 26 + g0 * s * (28 + u.pad); } // 공 앞쪽이면 돌아서 뒤로
         steer(u, Math.atan2(ty - u.y, tx - u.x), S.ai.turn, dt);
       }
+    },
+    // ---------- AI 모드 전용 축구 AI (t392u) ----------
+    //  js/aimode.js steer 가 부름. 반환 null = 기존 AI 모드(전투·회피) 이동, true = 제자리, false = u.dir 로 이동. 난수 없음(결정적)
+    //  공 위치로 구역을 나눔: 공이 내 골대 가까이(socDef) 또는 내 골문으로 굴러오면 수비(공-골대 선 위에서 막고 바깥·측면으로 걷어냄),
+    //  상대 골대 가까이(socAtk)면 공격(공 뒤로 돌아 빈 골문 쪽으로 참), 가운데는 기존 AI 모드(전투)와 공 몰기(socAI 'ball' 모드일 때)를 섞음.
+    //  차는 방향 = 몸통 접촉(위 step): 걷기 = 0.6 × (몸→공 중심) + 0.4 × 진행 방향 → 공 중심을 향해 걸으면 두 값이 같아져 그 방향으로 감
+    aiSteer(b, u, e, A, W) {
+      const D = b.soc; if (!D || b.over || u.dead) return null;
+      const B = D.ball, F = D.F, S = D.S; if (!B || B.state !== 'play') return null;
+      const P = u.socP || (u.socP = { ph: 'go', key: -1, next: 0, plan: null, mode: '', after: -9 });
+      const fric = S.ball.friction, fw = u.team === 0 ? 1 : -1, own = u.team === 0 ? F.T : F.B, atk = u.team === 0 ? F.B : F.T, r = B.r, R0 = 11 + u.pad + r;
+      const ux = u.x, uy = u.y - 2, ed = e && !e.dead && !e.hidden ? Math.hypot(e.x - u.x, e.y - u.y) : 1e9;
+      const dOwn = (B.y - own) * fw, dAtk = (atk - B.y) * fw, sp = Math.hypot(B.vx, B.vy);
+      // 쳤음 (통계): 줄 맞춰 들어가던 중 내가 공을 참
+      if (P.ph === 'in' && D.last === u && b.time - B.kickT < 0.2) { b.stats[P.mode === 'def' ? 'socAiClears' : 'socAiShots'] = (b.stats[P.mode === 'def' ? 'socAiClears' : 'socAiShots'] || 0) + 1; P.ph = 'go'; P.plan = null; P.after = b.time + 0.3; }
+      // 공이 내 골문으로 굴러오나 (골라인에 닿을 만큼 굴러 가고, 닿는 x 가 골문 안)
+      let crit = false, xc = 180;
+      if (sp > 40 && B.vy * fw < -20 && B.z < 30) { const k = (own - B.y) / B.vy; xc = B.x + B.vx * k; if (k > 0 && k * sp < sp / fric * 0.95 && Math.abs(xc - 180) < S.goalW / 2 + 8) crit = true; }
+      let mode = null;
+      if (crit || dOwn < (W.socDef ?? 120)) mode = 'def'; else if (dAtk < (W.socAtk ?? 130)) mode = 'atk'; else if (u.socAI && u.socAI.mode === 'ball') mode = 'push';
+      const late = P.ph === 'in';
+      if (!mode || (b.time < P.after && !late)) { P.ph = 'go'; P.plan = null; P.mode = ''; return null; }
+      if (!late && ((A && A.hurt > (mode === 'push' ? 6 : (W.socSafe ?? 25))) || ed < (mode === 'push' ? (W.socNear ?? 22) * 2 : (W.socNear ?? 22)))) { P.ph = 'go'; P.plan = null; return null; } // 아주 위험한 공격·바로 붙은 상대만 전투
+      if (mode !== P.mode) { P.mode = mode; P.plan = null; P.ph = 'go'; }
+      const inField = (x, y, m) => { const q = b.clampPos(x, y, u.pad, u), mm = m ?? u.pad + 4; return Math.hypot(q.x - x, q.y - y) < 0.7 && (y - own) * fw > mm && (atk - y) * fw > mm; };
+      const tau0 = Math.min(0.7, Math.hypot(B.x - ux, B.y - uy) / Math.max(100, u.speed) * 0.7), lead = (1 - Math.exp(-fric * tau0)) / fric;
+      if (b.time >= P.next || !P.plan) {
+        P.next = b.time + 0.1;
+        const Bp = sp > 20 ? { x: clamp(B.x + B.vx * lead, F.L + r, F.R - r), y: clamp(B.y + B.vy * lead, F.T + r, F.B - r) } : { x: B.x, y: B.y };
+        let best = null, bs = -1e9;
+        const tryC = (cx, cy, base, key, tgt) => {
+          if (cy * fw < (mode === 'def' ? -0.02 : 0.02)) return;
+          let st = null; for (const k of [30, 22, 14]) { const x = Bp.x - cx * (R0 + k), y = Bp.y - cy * (R0 + k); if (inField(x, y, mode === 'def' ? 1 : null)) { st = { x, y, k }; break; } }
+          if (!st) return;
+          const walk = Math.hypot(st.x - ux, st.y - uy), sc = base - walk * 0.05 - (30 - st.k) * 0.3 + (P.plan && P.plan.key === key ? 8 : 0);
+          if (sc > bs) { bs = sc; best = { kind: 'strike', key, cx, cy, st, tgt }; }
+        };
+        if (mode === 'def' && crit && (Bp.y - uy) * fw > 4) { // 골문으로 굴러옴 (공이 나보다 바깥쪽일 때만 막음 — 이미 나를 지나갔으면 아래 걷어내기): 골문 앞 줄에서 막음 (닿으면 바깥으로 밀려남)
+          best = { kind: 'block', key: 900, sx: clamp(xc, F.gx0 + 4, F.gx1 - 4), sy: own + fw * (u.pad + 16) };
+        } else if (mode === 'def') { // 걷어내기: 골대 → 공 방향(바깥)을 기준으로 옆으로 틀어 가며, 칠 자리(공과 골대 사이 선 쪽)와 걷는 거리가 좋은 쪽
+          let dx = Bp.x - 180, dy = Bp.y - own; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl; if (dy * fw < 0.1) { dx = dx >= 0 ? 1 : -1; dy = 0; }
+          const wide = Math.abs(Bp.x - 180) < S.goalW / 2 + 20;
+          for (const deg of [0, 25, -25, 50, -50, 70, -70, 90, -90]) {
+            const a = deg * Math.PI / 180, cx = dx * Math.cos(a) - dy * Math.sin(a), cy = dx * Math.sin(a) + dy * Math.cos(a);
+            tryC(cx, cy, 60 - Math.abs(deg) * 0.1 + (wide && Math.abs(deg) >= 25 ? 6 : 0), 'd' + deg);
+          }
+        } else { // 공격·몰기: 상대 골문 안쪽 7곳 중 수비가 길을 막지 않고 수비에서 먼 곳
+          const gy = atk + fw * 8;
+          for (let i = 0; i < 7; i++) {
+            const tx = F.gx0 + 9 + i * (S.goalW - 18) / 6; let cx = tx - Bp.x, cy = gy - Bp.y; const cl = Math.hypot(cx, cy) || 1; cx /= cl; cy /= cl;
+            const blocked = e && !e.dead && !e.hidden && segDist(e.x, e.y - 2, Bp.x, Bp.y, tx, gy)[0] < 11 + e.pad + r + 4;
+            const open = e && !e.dead ? Math.min(60, Math.abs(tx - e.x)) : 60, ang = Math.acos(clamp(Math.abs(cy), 0, 1)) * 180 / Math.PI;
+            tryC(cx, cy, 100 - ang * 0.45 + open * 0.3 - (blocked ? 70 : 0) - (i === 0 || i === 6 ? 10 : 0) - cl * 0.06, 'a' + i, { x: tx, y: gy });
+          }
+        }
+        if (!best) { // 칠 자리가 없음 (모서리 등): 공 중심으로 바로 밀고 감
+          const cl = Math.hypot(180 - Bp.x, atk - Bp.y) || 1; best = { kind: 'strike', key: 'fb', cx: (180 - Bp.x) / cl, cy: (atk - Bp.y) / cl, st: { x: Bp.x - (180 - Bp.x) / cl * (R0 + 14), y: Bp.y - (atk - Bp.y) / cl * (R0 + 14), k: 14 } };
+          if (mode === 'def') { const sg = Bp.x >= 180 ? 1 : -1; best.cx = sg; best.cy = 0; best.st = { x: Bp.x - sg * (R0 + 14), y: Bp.y, k: 14 }; } // 골라인에 붙은 공: 골대 쪽이 아니라 골라인을 따라 옆으로
+        }
+        if (!P.plan || P.plan.key !== best.key) P.ph = 'go';
+        P.plan = best;
+      }
+      const pl = P.plan;
+      if (mode === 'def' && P.ph !== 'in') { // 이미 공에 붙어 있는데 몸이 공의 필드 쪽이면(밀면 자기 골대 쪽으로 감) 먼저 뒤로 물러남
+        const dx = B.x - ux, dy = B.y - uy, dd = Math.hypot(dx, dy) || 1;
+        if (dd < R0 + 10 && (dy / dd) * fw < 0.35) { u.dir = Math.atan2(-dy, -dx); return false; }
+      }
+      if (pl.kind === 'block') { // 골문 앞 줄에 서서 공이 오면 바깥으로 침
+        const dB = Math.hypot(B.x - ux, B.y - uy);
+        if (dB < R0 + 34 && sp > 20) { u.dir = Math.atan2(B.y - uy, B.x - ux); return false; }
+        const d = Math.hypot(pl.sx - ux, pl.sy - uy); if (d < 2) return true;
+        u.dir = Math.atan2(pl.sy - uy, pl.sx - ux); return false;
+      }
+      const c = { x: pl.cx, y: pl.cy }, rx = ux - B.x, ry = uy - B.y, behind = -(rx * c.x + ry * c.y), perp = rx * -c.y + ry * c.x;
+      if (P.ph === 'in') { // 공 중심을 향해 걸어 들어감 → 몸통 접촉이 참
+        if (behind > R0 + 70 || Math.abs(perp) > 9 || sp > 220) { P.ph = 'go'; return null; }
+        const ld = Math.hypot(B.x - ux, B.y - uy) / Math.max(100, u.speed), lz = (1 - Math.exp(-fric * Math.min(0.4, ld))) / fric;
+        u.dir = Math.atan2(B.y + B.vy * lz - uy, B.x + B.vx * lz - ux); return false;
+      }
+      if (behind > R0 + 2 && behind < R0 + 60 && Math.abs(perp) < (W.socTol ?? 3) && sp < 160) { P.ph = 'in'; u.dir = Math.atan2(B.y - uy, B.x - ux); return false; }
+      if (behind > R0 + 2 && behind < R0 + 60 && Math.abs(perp) < 14) { // 선 가까이: 선 위로 옆걸음 (공 쪽으로는 다가가지 않음)
+        const fx = B.x - c.x * behind, fy = B.y - c.y * behind, d = Math.hypot(fx - ux, fy - uy);
+        if (d < 0.6) return true; u.dir = Math.atan2(fy - uy, fx - ux); return false;
+      }
+      const sx = pl.st.x, sy = pl.st.y, dS = Math.hypot(sx - ux, sy - uy);
+      if (dS < 12) { if (dS < 0.6) return true; u.dir = Math.atan2(sy - uy, sx - ux); return false; }
+      let tx = sx, ty = sy; // 칠 자리로 가는 길이 공을 지나면 공을 크게 돌아감
+      if (segDist(B.x, B.y, ux, uy, sx, sy)[0] < R0 + 10) {
+        const sd = perp >= 0 ? 1 : -1;
+        for (const q of [sd, -sd]) { const wx = B.x - c.y * q * (R0 + 24), wy = B.y + c.x * q * (R0 + 24); if (inField(wx, wy)) { tx = wx; ty = wy; break; } }
+      }
+      u.dir = Math.atan2(ty - uy, tx - ux); return false;
     },
     teamName(b, t) { const m = b.u.filter(o => o.team === t); return m.length > 1 ? m.map(o => o.def.name).join(' & ') : m[0].def.name; },
     goal(b, team, top) {
