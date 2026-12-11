@@ -1504,3 +1504,10 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - W 값(plain, 유전자 항목 아님): bbHold1·bbHold2·bbHold3·bbRisk·bbTime·bbPanic·bbAvoid·bbKite·bbSteal·bbPress3·bbSafe. 상태: `u.bbP.mode` (ball/reb/go/rush/kite/steal/press3/block).
 - 한계: 캐릭터 속도(400~540px/s)에 비해 코트가 좁아 공 잡는 순간 상대가 거의 붙어 있어 대부분 rush(바로 감) → 덩크 위주, 3점 버티기는 드묾. 막기도 상대가 붙어 있어 자주 안 나옴.
 - AI 모드를 끈 일반 농구는 같음(같은 시드 7·11·23 결과 동일).
+
+### t394u: 농구 AI 모드 덩크 금지·공 든 유닛 감속
+- 덩크 금지: 덩크 자동 판정(`BB.step`)에서 공 든 유닛이 `AIMODE.active(b, u)` 이면 덩크하지 않음. 농구 AI 목표 후보와 수비 목표 추정에서도 골대(덩크)를 뺌. 포인트가 없으면 골대 아래 가운데(180, 400) 근처에서 상대와 거리를 두고 버팀. 버틸 때 골대 bbHoop 70px 안은 감점.
+- 감속: `BB.step` 첫머리(b.aiMode 일 때만)에서 AI 모드 공 든 유닛의 `u.bbHoldMul` = bbSlow 0.8, 나머지는 1. `Unit.speed` 에 `bbHoldMul` 을 곱함(없으면 1). 스테이지 step 은 유닛 이동 뒤라 한 프레임 늦게 반영. 일반 대전은 바뀌지 않음.
+- bbSlow 비교(시드 7·11·23): 0.75 뺏기 5/7/6·3점 버티기 0/2/0·KO, 0.8 뺏기 1/10/8·3점 버티기 0/2/0·KO, 0.85 뺏기 4/8/9·3점 버티기 0/2/1·KO → 0.8 유지.
+- 한계: 덩크가 없어져 득점이 줄고 3판 모두 KO 로 끝남. 길 막기는 드묾.
+- AI 모드를 끈 일반 농구는 같음(같은 시드 7·11·23 결과 동일).

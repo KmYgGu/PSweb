@@ -57,6 +57,7 @@
       if (D.ann) { D.ann.t += dt; if (D.ann.t > 1.6) D.ann = null; }
       if (D.foul) { D.foul.t += dt; if (D.foul.t > 1.6) D.foul = null; }
       if (b.over) return;
+      if (b.aiMode) for (const o of b.u) o.bbHoldMul = B.state === 'held' && B.holder === o && window.AIMODE && AIMODE.active(b, o) ? ((window.AIMODE.W.bbSlow) ?? 0.8) : 1; // t394u: AI 모드 공 든 유닛 감속
       // ---- 공 ----
       if (B.state === 'held') {
         const u = B.holder;
@@ -75,7 +76,7 @@
       } else if (B.state === 'dead') { D.respawnT -= dt; B.z = Math.max(0, B.z - 60 * dt); if (D.respawnT <= 0) { BB.drop(b, rand(120, 240), rand(300, 400)); B.z = 40; } }
       // ---- 덩크: 잡거나 뺏은 뒤 벽에 한 번도 안 튕기고 골대에 닿음 ----
       if (b.bbMan && D.man) BB.manStep(b, D, dt);
-      if (B.state === 'held' && !(D.sh && D.sh.u === B.holder)) { const u = B.holder; if (!u.airborne && !u.blocked('blocksAct') && (u.wbnc || 0) === B.wb && Math.hypot(u.x - H.x, u.y - H.y) < S.dunk.r + u.pad) BB.dunk(b, u); }
+      if (B.state === 'held' && !(D.sh && D.sh.u === B.holder)) { const u = B.holder; if (!u.airborne && !u.blocked('blocksAct') && (u.wbnc || 0) === B.wb && Math.hypot(u.x - H.x, u.y - H.y) < S.dunk.r + u.pad && !(window.AIMODE && AIMODE.active(b, u))) BB.dunk(b, u); } // t394u: AI 모드 유닛은 덩크 금지
       // ---- 슛 포인트 ----
       if (!D.point) { D.nextT -= dt; if (D.nextT <= 0) BB.spawnPoint(b); }
       else {
@@ -165,8 +166,7 @@
         if (D.sh && D.sh.u === u) return null;
         const opts = [], graceLeft = Math.max(0, S.stealGrace - (b.time - B.gotT));
         if (P) opts.push({ k: 'pt', x: P.x, y: P.y, pts: P.pts, d: P.d, left: S.point.life - P.t });
-        if ((u.wbnc || 0) === B.wb) opts.push({ k: 'dk', x: H.x, y: H.y, pts: 2, d: S.dunk.d, left: 1e9 });
-        if (!opts.length) { Q.mode = 'kite'; Q.tgt = ''; }
+        if (!opts.length) { Q.mode = 'wait'; Q.tgt = ''; } // t394u: 덩크 금지 → 포인트가 없으면 골대에서 떨어져 포인트가 나올 때까지 버팀
         let best = null, now = null;
         for (const o of opts) {
           const dd = dist(u.x, u.y, o.x, o.y), tt = dd / sp; if (tt + 0.25 > o.left) continue;
@@ -189,11 +189,10 @@
         if (best && (best.w < 0.15 || panic)) { Q.mode = panic ? 'rush' : 'go'; Q.tgt = best.k; Q.w = 0; return goTo(best.x, best.y, 0.35, true); }
         // 버팀: 목표 근처(kite 반경)에서 상대와 거리를 둠. 포인트·골대(덩크)에 실수로 닿지 않게
         Q.mode = 'kite'; if (best) { Q.tgt = best.k; Q.w = best.w; }
-        const cx = best ? best.x : 180, cy = best ? best.y : 360, kr = W.bbKite ?? 70;
+        const cx = best ? best.x : 180, cy = best ? best.y : (P ? 360 : 400), kr = W.bbKite ?? 70;
         const fx = foe ? foe.x + fvx * 0.4 : cx, fy = foe ? foe.y + fvy * 0.4 : cy;
         return pick((nx, ny) => { let s = foe ? Math.min(160, dist(nx, ny, fx, fy)) / 40 : 0; s -= Math.max(0, dist(nx, ny, cx, cy) - kr) / 25;
-          if (onPt(nx, ny)) s -= 6; if (dist(nx, ny, H.x, H.y) < S.dunk.r + u.pad + 14) s -= 6; return s; }, 0.4);
-      }
+          if (onPt(nx, ny)) s -= 6; const hd = dist(nx, ny, H.x, H.y), hr = W.bbHoop ?? 70; if (hd < hr) s -= 2 + (hr - hd) / 20; return s; }, 0.4); } // t394u: 골대 앞은 피함
       if (hurt > (W.bbSafe ?? 25)) return null;
       // ---------- 공 없는 쪽 ----------
       Q.tgt = '';
@@ -202,7 +201,7 @@
       if (B.state === 'dead') { Q.mode = 'reb'; return goTo(180, 350, 0.3, false); } // 다시 나올 자리(가운데)
       const h = B.holder; if (!h || h.team === u.team) return null;
       // 상대 목표 추정: 포인트·덩크 중 상대 진행 방향과 거리에 맞는 쪽
-      const cand = []; if (P) cand.push({ x: P.x, y: P.y, pts: P.pts }); if ((h.wbnc || 0) === B.wb) cand.push({ x: H.x, y: H.y, pts: 2 });
+      const cand = []; if (P) cand.push({ x: P.x, y: P.y, pts: P.pts }); // t394u: 덩크 금지라 골대는 목표가 아님
       let tg = null, ts = Infinity;
       for (const c of cand) { const d = dist(h.x, h.y, c.x, c.y), da = Math.abs(Math.atan2(Math.sin(Math.atan2(c.y - h.y, c.x - h.x) - h.dir), Math.cos(Math.atan2(c.y - h.y, c.x - h.x) - h.dir))); const s = d + da * 40; if (s < ts) { ts = s; tg = c; } }
       const dh = dist(u.x, u.y, h.x, h.y), hvx = h.action ? 0 : Math.cos(h.dir) * (h.speed || 0), hvy = h.action ? 0 : Math.sin(h.dir) * (h.speed || 0);
