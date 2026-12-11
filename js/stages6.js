@@ -254,6 +254,23 @@
   Unit.prototype.blocked = function (k) { if (k === 'blocksSkill' && this.beyBusy) return true; return _blocked.call(this, k); };
   const BEY = {
     match: st => !!st.bey,
+    // t401u: 팽이끼리 부딪히면 속력에 따라 크게 튕김 (AI 모드 유닛끼리만)
+    kbInfo(a, c) { // 부딪히기 전: 법선 방향 접근 속도, 각자 법선 쪽 속력
+      const d = Math.hypot(c.x - a.x, c.y - a.y) || 1, nx = (c.x - a.x) / d, ny = (c.y - a.y) / d;
+      const va = a.speed, vc = c.speed, pa = (Math.cos(a.dir) * va) * nx + (Math.sin(a.dir) * va) * ny, pc = (Math.cos(c.dir) * vc) * nx + (Math.sin(c.dir) * vc) * ny;
+      return { nx, ny, close: Math.max(0, pa - pc), ina: Math.max(0, pa), inc: Math.max(0, -pc), rushA: !!a.beyRush, rushC: !!c.beyRush };
+    },
+    kbApply(b, a, c, K) {
+      const W = window.AIMODE.W, k = W.beyKb ?? 0.11, base = W.beyKbBase ?? 8, cap = W.beyKbMax ?? 95, att = W.beyKbAtt ?? 0.55, dur = 0.26;
+      if (k <= 0) return;
+      // 각자 받는 튕김: 기본 + 접근 속도 × 비율. 먼저 달려든(법선 쪽 속력이 더 큰) 쪽은 att 배로 덜 밀림. 돌진 중이면 접근 속도를 크게 봄
+      const close = K.close * (K.rushA || K.rushC ? (W.beyKbRush ?? 1.25) : 1);
+      const aAtk = K.ina > K.inc, cAtk = K.inc > K.ina;
+      const da = Math.min(cap, (base + close * k) * (aAtk ? att : 1)), dc = Math.min(cap, (base + close * k) * (cAtk ? att : 1));
+      const push = (u, ang, dist) => { if (dist < 2 || u.dead) return; b.knockback(u, ang, dist / (dur * 0.675), dur); u.beyKbD = dist; };
+      push(a, Math.atan2(-K.ny, -K.nx), da); push(c, Math.atan2(K.ny, K.nx), dc);
+      if (b.beyKbLog) b.beyKbLog.push([+close.toFixed(0), +da.toFixed(1), +dc.toFixed(1)]);
+    },
     init(b) { if (b.stage.bey) b.bey = { S: b.stage.bey }; },
     lapOk(b, u) { return !u.dead && !u.action && !u.push && !u.pull && !u.airborne && !u.climb && !u.inTrain && !u.ghostChain && !u.hidden && !u.blocked('blocksMove') && !u.blocked('blocksAct'); },
     step(b, dt) {
@@ -443,8 +460,10 @@
   const _col = P.collide;
   P.collide = function (a, c) {
     const hit = this.bey && !a.airborne && !c.airborne && Math.hypot(a.x - c.x, a.y - c.y) < 15 * (a.size + c.size);
+    const kb = hit && this.aiMode && window.AIMODE && AIMODE.active(this, a) && AIMODE.active(this, c) ? BEY.kbInfo(a, c) : null; // t401u: 부딪히기 전 속도로 튕김 계산
     const r = _col.call(this, a, c);
     if (hit) for (const u of [a, c]) { u.beyLap = null; u.beyRush = null; u.beyBusy = false; u.beyNoLap = this.time + 0.6; } // 충돌 직후 0.6초는 일반 반사
+    if (kb) BEY.kbApply(this, a, c, kb);
     return r;
   };
   STAGE_HOOKS.push(CLAW, BEY);

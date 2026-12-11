@@ -1534,3 +1534,10 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - 나선 돌기: `BEY.spiral`. 기존 팽이 AI 가 전투(keepIn)로 넘기려는 때에만 동작. 0.5초 칸마다 해시 < beySpiral 0.15 이면 시작(반지름 60px 이상일 때). 가운데를 중심으로, 지금 도는 방향으로, 목표 반지름이 처음 값에서 beySpiralEnd 34px 까지 beySpiralTime 2.4초 동안 줄어듦. 목표보다 멀면 안쪽으로, 가까우면 바깥쪽으로 비스듬히 향함. 벽 22px 안은 피함. 돌진·피하기·노리기·바퀴 끊기 판단이 먼저 반환하므로 그것들이 시작되면 나선은 끊김. 끝나면 beySpiralGap 1.6초 쉼. 0.35 는 시드 7 에서 서로 붙어 있는 시간이 48% 로 늘었음.
 - W 값(plain, 유전자 항목 아님): beySlope·beySpiral·beySpiralTime·beySpiralEnd·beySpiralGap.
 - AI 모드를 끈 일반 팽이는 같음(같은 시드 7·11·23 끝 위치 동일).
+
+### t401u: 팽이 경기장 AI 모드 — 부딪히면 속력에 따라 크게 튕김
+- `P.collide` 팽이 덮개에서, 부딪히기 전에 `BEY.kbInfo` 로 법선 방향 접근 속도(close)와 각자 법선 쪽 속력을 기록. 기존 충돌·바퀴 끊기·0.6초 일반 반사 처리 뒤 `BEY.kbApply` 가 기존 넉백(`knockback`, 0.26초)으로 서로 반대 방향으로 밀어냄. 벽·장애물에 닿으면 멈춤.
+- 거리 = min(beyKbMax 95, (beyKbBase 8 + close × beyKb 0.11) × (먼저 달려든 쪽이면 beyKbAtt 0.55)). 먼저 달려든 쪽 = 법선 쪽 속력이 더 큰 쪽. 둘 중 하나가 돌진 중이면 close × beyKbRush 1.25. 두 유닛 모두 `AIMODE.active` 일 때만.
+- 측정(시드 7·11·23): 튕김 거리 4~95px, 접근 속도 최대 약 1900px/s, 돌진 명중 때 9~95px.
+- W 값(plain, 유전자 항목 아님): beyKb·beyKbBase·beyKbMax·beyKbAtt·beyKbRush.
+- AI 모드를 끈 일반 팽이는 같음(같은 시드 7·11·23 끝 위치 동일).
