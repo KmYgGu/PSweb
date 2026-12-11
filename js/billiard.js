@@ -144,6 +144,7 @@
     power(D, a, mult) { const K = D.S.kick; return (K.base + (a ? a.st.atk * K.atk + a.speed * K.spd : 300)) * mult; },
     kick(b, ang, spd, actor) {
       const D = b.bil, C = D.cue; if (!C || C.st !== 'on' || b.over) return;
+      if (actor && BIL.aiHold8(b, D, actor, ang)) { b.stats.bilAiHold8 = (b.stats.bilAiHold8 || 0) + 1; return; } // t391u: 당구 AI 유닛이 8번을 건드릴 방향이면 흰 공을 치지 않음 (공격·투사체·몸통 모두)
       if (b.time - D.kickT < 0.06 && spd <= D.lastSpd) return; // 같은 공격의 중복 이펙트
       spd = Math.min(spd, D.S.kick.max);
       C.vx = Math.cos(ang) * spd + C.vx * 0.15; C.vy = Math.sin(ang) * spd + C.vy * 0.15;
@@ -486,22 +487,64 @@
       for (const o of D.balls) { if (o.st !== 'on') continue; if (segDist(o.x, o.y, x0, y0 - 2, x1, y1 - 2)[0] < (o.n === 0 ? R0 + 10 : R0 + 2)) return false; }
       return true;
     },
+    // t391u: 8번 조기 반칙 막기 — 당구 AI 유닛(AI 모드)이 흰 공을 ang 방향으로 치면 8번이 맞거나 8번이 포켓 쪽으로 갈 수 있나 (샷 계획의 risk8 과 같은 기준)
+    //  AI 샷(ph 'in')은 이미 계획에서 8번 위험을 보고 고른 샷이라 막지 않음. 그룹 정하기 전(8번은 제자리로)·내 공을 다 넣었으면 상관없음
+    aiHold8(b, D, u, ang) {
+      if (!b.aiMode || !window.AIMODE || !AIMODE.active(b, u) || u.dead) return false;
+      if (!D.grp[0] && !D.grp[1]) return false;
+      if (BIL.left(D, u.team) <= 0) return false;
+      const P = u.bilP; if (P && P.ph === 'in') return false;
+      const B8 = D.balls.find(o => o.n === 8 && o.st === 'on'); if (!B8) return false;
+      const r = D.S.r, C = D.cue, path = BIL.aimPath(D, C.x, C.y, ang);
+      if (path.obj === B8) return true; // 흰 공이 8번을 먼저 맞힘
+      for (const s of path.segs) if (segDist(B8.x, B8.y, s.x, s.y, s.x2, s.y2)[0] < 2 * r + 4) return true;
+      if (path.obj && path.ghost) { // 목적구를 맞힌 뒤: 목적구는 접점 법선 방향, 흰 공은 접선 방향으로 감
+        const g = path.ghost, T = path.obj, nx0 = T.x - g.x, ny0 = T.y - g.y, nl = Math.hypot(nx0, ny0) || 1, nx = nx0 / nl, ny = ny0 / nl;
+        const ls = path.segs[path.segs.length - 1], vx = ls.x2 - ls.x, vy = ls.y2 - ls.y, vl = Math.hypot(vx, vy) || 1, dn = (vx * nx + vy * ny) / vl;
+        const near = (x0, y0, dx, dy) => { const l = Math.hypot(dx, dy); return l > 0.1 && segDist(B8.x, B8.y, x0, y0, x0 + dx / l * 220, y0 + dy / l * 220)[0] <= 2 * r + 8; };
+        if (near(T.x, T.y, nx, ny) || near(g.x, g.y, vx / vl - dn * nx, vy / vl - dn * ny)) return true;
+      }
+      return false;
+    },
+    // t391u: 흰 공이 (80px/s 밑으로) 느려질 때까지 남은 시간과 그때쯤 위치 — 마찰·구름 감속·쿠션 반사만 (다른 공과의 충돌은 무시), 난수 없음
+    aiCueEta(D) {
+      const S = D.S, r = S.r, C = D.cue; let x = C.x, y = C.y, vx = C.vx, vy = C.vy, t = 0; const h = 1 / 30;
+      while (t < 8) {
+        const sp0 = Math.hypot(vx, vy); if (sp0 < 80) break;
+        x += vx * h; y += vy * h; const fr = Math.exp(-S.fric * h); vx *= fr; vy *= fr;
+        const sp = Math.hypot(vx, vy); if (sp < S.stop) { vx = vy = 0; } else { const k = Math.max(0, sp - (S.roll + (sp < S.slow ? S.rollSlow : 0)) * h) / sp; vx *= k; vy *= k; }
+        if (x < TB.L + r) { x = TB.L + r; if (vx < 0) vx = -vx * S.rest; } if (x > TB.R - r) { x = TB.R - r; if (vx > 0) vx = -vx * S.rest; }
+        if (y < TB.T + r) { y = TB.T + r; if (vy < 0) vy = -vy * S.rest; } if (y > TB.B - r) { y = TB.B - r; if (vy > 0) vy = -vy * S.rest; }
+        t += h;
+      }
+      return { t, x, y };
+    },
     aiSteer(b, u, e, A, W) {
       const D = b.bil; if (!D || b.over || outOf(u) || u.hidden) return null;
       const C = D.cue, P = u.bilP || (u.bilP = { next: 0, shot: null, path: null, ph: 'go', ban: {}, prog: 0, progT: 0, px: u.x, py: u.y, cx: 0, cy: 0, after: -9 });
       const csp = C.st === 'on' ? Math.hypot(C.vx, C.vy) : 1e9;
       const ed = e && !e.dead && !e.hidden ? Math.hypot(e.x - u.x, e.y - u.y) : 1e9;
-      // 전투 우선: 맞을 위험(기존 AI 모드 판단) · 상대가 가까움(줄 맞추기 막바지는 그대로 침) · 방금 친 직후 · 흰 공이 굴러가는 중
+      // t391u 샷 우선: 아주 위험한 공격(bilSafe 20% 넘음) · 상대가 바로 붙음(bilNear 24) · 방금 친 직후만 전투·회피.
+      //  흰 공이 구르는 동안은 멈출 때까지 남는 시간에만 싸우고, 멈출 무렵에는 예상 위치의 칠 자리로 가 있음
       if (P.ph === 'in' && D.last === u && b.time - D.hitT < 0.2) { if (P.shot) { D.aiShot = { u, n: P.shot.T.n, pot: P.shot.kind === 'pot', t: b.time }; if (P.shot.kind === 'pot') b.stats.bilAiPotTry = (b.stats.bilAiPotTry || 0) + 1; } P.ph = 'go'; P.shot = null; P.after = b.time + 0.8; b.stats.bilAiShots = (b.stats.bilAiShots || 0) + 1; return null; } // 쳤음
       const late = P.shot && P.ph === 'in';
-      if ((A && A.hurt > (W.bilSafe || 0) && !late) || (ed < (W.bilNear || 70) && !late) || b.time < P.after || csp > (W.bilRoll || 120)) { P.shot = null; P.ph = 'go'; return null; }
+      if ((A && A.hurt > (W.bilSafe ?? 20) && !late) || (ed < (W.bilNear ?? 24) && !late) || (b.time < P.after && !late)) { if (!late) { P.shot = null; P.ph = 'go'; } return null; }
+      let eta = null;
+      if (csp > (W.bilRoll || 250) && C.st === 'on') {
+        eta = BIL.aiCueEta(D);
+        const Cp0 = { n: 0, st: 'on', x: eta.x, y: eta.y };
+        let near = null, nd = Infinity; for (const s of BIL.aiPlan(b, D, u, Cp0).slice(0, 16)) { if (s.s < (W.bilMin ?? 0)) continue; const d = Math.hypot(s.st.x - u.x, s.st.y - u.y); if (d < nd) { nd = d; near = s; } }
+        if (!near) { P.shot = null; P.ph = 'go'; return null; } // 멈출 자리에 칠 샷이 없으면 전투
+        if (eta.t > nd / Math.max(60, u.speed) + (W.bilGo ?? 1.6)) { P.shot = null; P.ph = 'go'; return null; } // 아직 시간 여유 → 전투
+      }
       const moved = Math.hypot(C.x - P.cx, C.y - P.cy) > 3;
       if (P.shot && (P.shot.T.st !== 'on' || Math.hypot(P.shot.T.vx, P.shot.T.vy) > 60)) P.shot = null;
       if (b.time >= P.next || (moved && b.time >= P.next - 0.15)) { // 흰 공이 움직였으면 0.15초마다 다시 계획
         P.next = b.time + 0.3; P.cx = C.x; P.cy = C.y;
         // 흰 공이 아직 구르면 도착할 즈음의 위치(직선·쿠션 안쪽으로 자름)를 보고 미리 자리를 잡음
         const tau = csp > 1 ? Math.min(1.2, Math.hypot(C.x - u.x, C.y - u.y) / Math.max(60, u.speed)) : 0, r0 = D.S.r;
-        const Cp = { n: 0, st: 'on', x: clamp(C.x + C.vx * tau, TB.L + r0, TB.R - r0), y: clamp(C.y + C.vy * tau, TB.T + r0, TB.B - r0), vx: 0, vy: 0 };
+        const et = eta || (csp > 80 && C.st === 'on' ? BIL.aiCueEta(D) : null); // t391u: 구르는 중이면 멈출 무렵 위치로 미리 감
+        const Cp = et ? { n: 0, st: 'on', x: et.x, y: et.y, vx: 0, vy: 0 } : { n: 0, st: 'on', x: clamp(C.x + C.vx * tau, TB.L + r0, TB.R - r0), y: clamp(C.y + C.vy * tau, TB.T + r0, TB.B - r0), vx: 0, vy: 0 };
         const G = BIL.aiGrid(b, D, u, Cp), list = BIL.aiPlan(b, D, u, Cp);
         let best = null, bs = -Infinity;
         const idle = b.time - (P.okT ?? b.time) > 3, min = (W.bilMin ?? 0) - (idle ? 25 : 0); // 3초 넘게 넣을 샷이 없으면 내 공을 맞혀 판을 바꾸는 샷도 침
@@ -520,6 +563,18 @@
       }
       const s = P.shot; if (!s) return null;
       const sx = s.st.x, sy = s.st.y, dS = Math.hypot(sx - u.x, sy - u.y);
+      // t391u: 흰 공이 아직 구르면(80px/s 이상) 칠 자리 근처에서 기다리되 흰 공에 닿지 않게 비켜 있음 (몸에 닿으면 계획 없이 쳐 버림)
+      if (P.ph !== 'in' && csp >= 80 && C.st === 'on') {
+        const R0 = bodyR(u) + D.S.r, dx = u.x - C.x, dy = u.y - 2 - C.y, dc = Math.hypot(dx, dy);
+        const tx = C.x + C.vx * 0.5, ty = C.y + C.vy * 0.5, fut = segDist(u.x, u.y - 2, C.x, C.y, tx, ty)[0]; // 0.5초 뒤까지 흰 공이 지나갈 길
+        if (dc < R0 + 30 || fut < R0 + 14) {
+          let ax = dx / (dc || 1), ay = dy / (dc || 1); if (dc < 1) { ax = -s.qx; ay = -s.qy; }
+          const q = b.clampPos(u.x + ax * 40, u.y + ay * 40, u.pad, u);
+          if (Math.hypot(q.x - u.x, q.y - u.y) < 2) return true;
+          u.dir = Math.atan2(q.y - u.y, q.x - u.x); return false;
+        }
+        if (dS < 14 && dc < R0 + 70) return true; // 칠 자리 근처: 흰 공이 느려질 때까지 기다림
+      }
       if (P.ph === 'in') { // 흰 공 중심을 향해 걸어 들어감 → 닿으면 cueBody 가 침
         const rx0 = u.x - C.x, ry0 = u.y - 2 - C.y;
         if (Math.hypot(rx0, ry0) > s.st.k + bodyR(u) + D.S.r + 24 || Math.abs(rx0 * s.qy - ry0 * s.qx) > 3) { P.ph = 'go'; return null; } // 밀려서 줄이 어긋나면 다시 맞춤
