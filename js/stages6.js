@@ -256,7 +256,9 @@
     match: st => !!st.bey,
     // t404u: 경사·나선·충돌 튕김·남은 관성은 AI 모드 유닛(AIMODE.active)만. 값은 js/aimode.js 의 W 표
     AIW: { beySlope: 15, beyKb: 0.11, beyKbBase: 8, beyKbMax: 95, beyKbAtt: 0.55, beyKbRush: 1.25, beyMomKeep: 0.6, beyMomFric: 1.1, beyMomRest: 0.55, beyMomMin: 40, beyMomMax: 3.0 },
-    cfg(b, k) { const W = window.AIMODE && AIMODE.W; const v = W ? W[k] : undefined; return v != null ? v : BEY.AIW[k]; },
+    // t405u: 충돌 튕김·남은 관성은 모든 모드. 일반 모드는 이 기본값 표(유전자 아님), AI 모드는 AIMODE.W
+    DEF: { beyKb: 0.11, beyKbBase: 8, beyKbMax: 95, beyKbAtt: 0.55, beyKbRush: 1.25, beyMomKeep: 0.6, beyMomFric: 1.1, beyMomRest: 0.55, beyMomMin: 40, beyMomMax: 3.0 },
+    cfg(b, k) { if (!b.aiMode && BEY.DEF[k] != null) return BEY.DEF[k]; const W = window.AIMODE && AIMODE.W; const v = W ? W[k] : undefined; return v != null ? v : BEY.AIW[k]; },
     aiOn(b, u) { return !!(b.aiMode && window.AIMODE && AIMODE.active(b, u)); },
     // t401u: 팽이끼리 부딪히면 속력에 따라 크게 튕김 (t404u: AI 모드 유닛끼리만)
     kbInfo(a, c) { // 부딪히기 전: 법선 방향 접근 속도, 각자 법선 쪽 속력
@@ -288,7 +290,8 @@
           const L = u.beyLap, O = u.beyObs && u.beyObs.L === L ? u.beyObs : (u.beyObs = { L, t0: b.time, t: b.time, acc: L.acc, lt: L.t, w: null });
           if (b.time - O.t >= 0.03) { const dtt = b.time - O.t, w = (L.acc - O.acc) / dtt; O.w = O.w ? O.w * 0.5 + w * 0.5 : w; b.beyRate = (L.t - O.lt) / dtt; O.t = b.time; O.acc = L.acc; O.lt = L.t; }
         }
-        if (BEY.aiOn(b, u)) { BEY.momentum(b, u, dt); BEY.slope(b, u, dt); } // t402u 남은 관성, t400u 경기장 경사 (t404u: AI 모드 유닛만)
+        if (!u.summon) BEY.momentum(b, u, dt); // t402u 남은 관성 (t405u: 모든 모드)
+        if (BEY.aiOn(b, u)) BEY.slope(b, u, dt); // t400u 경기장 경사 (AI 모드 유닛만)
       }
     },
     // t402u: 남은 관성 — 충돌 넉백(0.26초)이 끝나면 남은 속도로 계속 미끄러지며 마찰로 줄어듦. 벽에 닿으면 에너지 손실(beyMomRest)을 두고 반사, 센 충돌이면 2~3번 튕김. 그 뒤 경사가 가운데로 데려옴
@@ -493,7 +496,7 @@
   const _col = P.collide;
   P.collide = function (a, c) {
     const hit = this.bey && !a.airborne && !c.airborne && Math.hypot(a.x - c.x, a.y - c.y) < 15 * (a.size + c.size);
-    const kb = hit && BEY.aiOn(this, a) && BEY.aiOn(this, c) ? BEY.kbInfo(a, c) : null; // t401u: 부딪히기 전 속도로 튕김 계산
+    const kb = hit && !a.summon && !c.summon && a.team !== c.team ? BEY.kbInfo(a, c) : null; // t405u: 모든 모드 (소환수·같은 팀 제외) // t401u: 부딪히기 전 속도로 튕김 계산
     const r = _col.call(this, a, c);
     if (hit) for (const u of [a, c]) { u.beyLap = null; u.beyRush = null; u.beyBusy = false; u.beyNoLap = this.time + 0.6; } // 충돌 직후 0.6초는 일반 반사
     if (kb) BEY.kbApply(this, a, c, kb);
