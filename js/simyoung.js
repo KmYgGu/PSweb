@@ -23,7 +23,7 @@
   };
   const BOMB_SHOUT = '홎둦괒잦!'; // t378u: 폭★8 시전 외침 (흡수해 쓸 때도 use() 안에서 나옴)
   const L0 = b => b.simyoung || (b.simyoung = { cakes: [], fly: [], leave: [], fx: [] });
-  const bubble = (b, u, txt, color) => { b.texts.push({ x: u.x, y: u.y - 70, txt, color: color || '#fff6dc', size: 10, t: 0, dur: 1.6, bubble: true, u }); b.hooks.onVoice && b.hooks.onVoice(u, txt, null); };
+  const bubble = (b, u, txt, color) => { /* t407u: 말풍선 그림 제거 (대사 기록 onVoice 는 그대로, 부르는 곳의 난수도 그대로) */ b.hooks.onVoice && b.hooks.onVoice(u, txt, null); };
   const mainFoe = (b, u) => { const L = b.u.filter(o => o.team !== u.team && !o.summon && !o.dead); if (!L.length) return null; let m = L[0]; for (const o of L) if (dist(u, o) < dist(u, m)) m = o; return m; };
   function spot(b, pad, avoid, minD) {
     for (let i = 0; i < 50; i++) { const x = rand(AR.x + 24, AR.x + AR.w - 24), y = rand(AR.y + 30, AR.y + AR.h - 20), q = b.clampPos(x, y, pad);
