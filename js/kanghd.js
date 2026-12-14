@@ -44,6 +44,11 @@
   // ---------- 그림 (임시 자리표시자: 파일만 바꾸면 교체됨) ----------
   const YH_DEF = { id: ID + '@yh', name: '영호', gender: 'male', color: GCOL, noDraw: true, stats: { hp: 1, atk: 0, spd: 0, range: 0, atkRate: 0, def: 0 }, attack: { element: 'blunt', delivery: 'melee' }, skills: [] };
   const YHD = { id: ID + '@yhSpr', name: '영호', color: GCOL, sprite: { src: IMG + 'yh_front.png', back: IMG + 'yh_back.png', scale: 1.15, foot: 1 } };
+  // t414u: 물샘 물줄기 띠 (5프레임 64x48, 물 시작점 (ax, ay)). 브라우저에서만 읽고, 못 읽으면 예전 그림
+  const LEAK = { fw: 64, fh: 48, n: 5, ax: 2, ay: 9, fps: 8, sy: 32, rx: 40, ry: 39 };
+  let LEAK_IMG = null;
+  function leakImg() { if (LEAK_IMG) return LEAK_IMG; if (typeof Image === 'undefined' || typeof document === 'undefined') return null;
+    const img = new Image(); LEAK_IMG = { img, ok: false }; img.onload = () => { LEAK_IMG.ok = true; }; img.onerror = () => { LEAK_IMG.ok = false; }; img.src = IMG + 'kh_leak.png'; return LEAK_IMG; }
   const sprOk = def => { try { const s = Sprites.get(def); return s && s.img ? s : null; } catch (e) { return null; } };
   function drawSpr(c, def, x, y, face, o = {}) { const s = sprOk(def); c.save(); c.globalAlpha = o.a ?? 1; c.imageSmoothingEnabled = false;
     c.translate(Math.round(x), Math.round(y)); if (o.rot) { c.translate(0, -22); c.rotate(o.rot); c.translate(0, 22); } if (face < 0) c.scale(-1, 1);
@@ -265,9 +270,22 @@
     drawOver(ctx, b) {
       const V = b._v3d, T = b.time, L = b.kanghd; if (!L) return;
       const st = (x, y, z, w, h, fn) => { if (V) V.stand({ x, y, z, w, h, draw: fn }); else { ctx.save(); ctx.translate(0, -z); fn(ctx); ctx.restore(); } };
-      for (const W of L.water) { if (W.fixed) continue; st(W.x, W.y, 0, 40, 60, c => { c.save(); const ph = (T * 3) % 1; // 새는 물줄기
+      for (const W of L.water) { if (W.fixed) continue; st(W.x, W.y, 0, 90, 90, c => { c.save(); // 새는 물줄기 (t414u: sprite-gen 시안 2, 벽 제거)
+        const LI = leakImg();
+        if (LI && LI.ok && LI.img.width >= LEAK.fw * LEAK.n) { const fi = Math.floor(T * LEAK.fps) % LEAK.n;
+          c.imageSmoothingEnabled = false; c.translate(Math.round(W.x), Math.round(W.y));
+          const fx = fi * LEAK.fw;
+          if (W.side === 'top' || W.side === 'bottom') { // 위·아래 벽: 물줄기만 돌리고, 바닥 물튀김 자국은 바닥에 눕힌 채로 떨어진 자리에 그림
+            const sg = W.side === 'top' ? 1 : -1; c.save(); c.rotate(sg * Math.PI / 2);
+            c.drawImage(LI.img, fx, 0, LEAK.fw, LEAK.sy, -LEAK.ax, -LEAK.ay, LEAK.fw, LEAK.sy); c.restore();
+            const dx = LEAK.rx - LEAK.ax, dy = LEAK.ry - LEAK.ay; // 회전 후 떨어진 자리: top (x,y)->(-y,x), bottom (x,y)->(y,-x)
+            const lx = sg > 0 ? -dy : dy, ly = sg > 0 ? dx : -dx;
+            c.drawImage(LI.img, fx, LEAK.sy, LEAK.fw, LEAK.fh - LEAK.sy, Math.round(lx - LEAK.rx), Math.round(ly - (LEAK.ry - LEAK.sy)), LEAK.fw, LEAK.fh - LEAK.sy);
+          } else { if (W.side === 'right') c.scale(-1, 1);
+            c.drawImage(LI.img, fx, 0, LEAK.fw, LEAK.fh, -LEAK.ax, -LEAK.ay, LEAK.fw, LEAK.fh); }
+        } else { const ph = (T * 3) % 1; // 그림이 없으면 예전 그림
         c.fillStyle = '#5ab0f0'; c.fillRect(Math.round(W.x) - 3, Math.round(W.y) - 26, 6, 6); c.fillStyle = '#9fd8ff';
-        for (let i = 0; i < 4; i++) { const k = (ph + i / 4) % 1; c.fillRect(Math.round(W.x) - 1 + Math.round(Math.sin(i * 2) * 3), Math.round(W.y) - 22 + Math.round(k * 22), 3, 4); }
+        for (let i = 0; i < 4; i++) { const k = (ph + i / 4) % 1; c.fillRect(Math.round(W.x) - 1 + Math.round(Math.sin(i * 2) * 3), Math.round(W.y) - 22 + Math.round(k * 22), 3, 4); } }
         c.strokeStyle = '#ff4040'; c.lineWidth = 2; c.beginPath(); c.arc(W.x, W.y - 24, 9 + Math.sin(T * 8) * 2, 0, TAU); c.stroke(); c.restore(); }); }
       for (const w of b.u) { if (!isYH(w) || w.summon.gone) continue; const S = w.summon, bob = S.walk ? Math.round(Math.abs(Math.sin(T * 14)) * 2) : 0;
         st(w.x, w.y, 0, 70, 90, c => { drawSpr(c, YHD, w.x, w.y - bob, w.facing, { back: S.owner && w.y > S.owner.y + 30 && S.ph === 'come' }); }); }
