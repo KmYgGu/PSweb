@@ -20,7 +20,7 @@
   const D = {
     race: { walk: 290, meet: 30, prep: 0.55, spd: 430, yhK: 0.95, yhVar: 0.2, winK: 0.65, foePct: 0.09, selfPct: 0.05, maxT: 5, side: 22 },
     cake: { life: 4.5, spd: 250, turn: 7, reach: 17, healMax: 0.14, healMin: 0.04, trail: 2.2, tick: 0.4, mult: 0.3, r: 10, eat: 0.8 },
-    water: { maxR: 125, grow: 26, shrink: 22, slow: 0.6, swim: 1.3, fixR: 34, wallD: 7 },
+    water: { maxR: 125, look: 1.0, grow: 26, shrink: 22, slow: 0.6, swim: 1.3, fixR: 34, wallD: 7 },
     like: { flinch: 0.35 },
     fly: { dur: 1.2, spd: 720, icd: 7 },
   };
@@ -65,7 +65,7 @@
     say(b, w, pick(['아야!', '아..아무것도 안보여']));
     if (u && !u.dead) { say(b, u, pick(['영호 C급!', '영호야! 안녕~!'])); if (u.action && u.action.type === 'khRace') u.action = null; }
     GHOUL.removeSummon(b, w); }
-  function raceStart(b, w) { const S = w.summon, u = S.owner, C = S.C; S.ph = 'prep'; S.rt = 0;
+  function raceStart(b, w) { const S = w.summon, u = S.owner, C = S.C; S.ph = 'run'; S.rt = 0; S.kx = u.x; S.yx = u.x; S.said = false; inc(b, 'khRaceRun'); // t412u: 만나면 준비 시간 없이 바로 달림
     const dx = u.facing >= 0 ? 1 : -1, Bn = bounds(b, u);
     // 영호는 행동 옆(위/아래 중 벽에서 먼 쪽)
     const up = u.y - Bn.T > Bn.B - u.y ? -1 : 1;
@@ -78,8 +78,8 @@
     say(b, u, '흥! 길고 짧은 건 대봐야 안다고!'); }
   function raceStep(b, u, w, dt) { const S = w.summon, C = S.C; S.rt += dt; u.moving = false; u.push = null; w.push = null;
     if (u.dead || !b.u.includes(w)) { if (b.u.includes(w)) GHOUL.removeSummon(b, w); u.action = null; return; }
-    if (S.ph === 'prep') { w.x += (u.x - w.x) * Math.min(1, dt * 6); w.y += (u.y + S.off - w.y) * Math.min(1, dt * 6); w.facing = S.dx;
-      if (S.rt >= C.prep) { S.ph = 'run'; S.rt = 0; S.kx = u.x; S.yx = u.x; S.said = false; say(b, w, '지는 사람이 떡볶이 쏘는거다!'); inc(b, 'khRaceRun'); } return; }
+    if (!S.said) { S.said = true; say(b, w, '지는 사람이 떡볶이 쏘는거다!'); }
+    w.y += (u.y + S.off - w.y) * Math.min(1, dt * 10);
     if (S.ph !== 'run') { u.action = null; return; }
     // 승패는 미리 정해 둠: 진 쪽은 결승선 앞에서 살짝 느려짐
     const prog = Math.abs(S.kx - (u.x - S.dx * 0)) , kProg = Math.min(1, Math.abs(S.kx - S.wall) > 0 ? 1 - Math.abs(S.wall - S.kx) / S.len : 1);
@@ -98,10 +98,11 @@
   }
   function yhStep(b, w, dt) { const S = w.summon, u = S.owner; w.kx = w.ky = 0; w.statuses = []; w.action = null; S.t0 = (S.t0 || 0) + dt;
     if (!u || u.dead || !b.u.includes(u) || S.t0 > 14) { GHOUL.removeSummon(b, w); return; }
+    if (b.kanghd && b.kanghd.look && b.kanghd.look.t > 0 && S.ph === 'come') return; // 물이 새기 시작할 때 영호도 멈춤
     if (S.ph !== 'come') { if (!(u.action && u.action.type === 'khRace')) GHOUL.removeSummon(b, w); return; }
-    if (u.khFly) return; // 행동이 날아가는 중이면 기다림
     const dx = u.x - w.x, dy = u.y - w.y, d = Math.hypot(dx, dy);
-    if (d <= S.C.meet) { raceStart(b, w); return; }
+    if (d <= S.C.meet) { if (u.khFly) { u.khFly = null; u.air = null; if (u.action && u.action.type === 'khFly') u.action = null; } // 날아가는 중이어도 만나면 바로 시작
+      raceStart(b, w); return; }
     const st = Math.min(d, S.C.walk * dt); w.x += dx / d * st; w.y += dy / d * st; w.facing = dx >= 0 ? 1 : -1; S.walk = (S.walk || 0) + dt;
     // 몸에 부딪힘도 공격으로 봄
     for (const o of b.foes(u)) { if (o.summon || o.hidden || o.airborne) continue; if (dist(o, w) < 15 * (1 + o.size) + 2) { yhFly(b, w, o); return; } }
@@ -144,18 +145,25 @@
       const side = rand(0, 4) | 0;
       const W = side === 0 ? { side: 'left', x: Bn.L, y: rand(Bn.T + 40, Bn.B - 40) } : side === 1 ? { side: 'right', x: Bn.R, y: rand(Bn.T + 40, Bn.B - 40) } : side === 2 ? { side: 'top', x: rand(Bn.L + 40, Bn.R - 40), y: Bn.T } : { side: 'bottom', x: rand(Bn.L + 40, Bn.R - 40), y: Bn.B };
       L.water.push({ ...W, u, C, r: 6, fixed: false, t: 0, dead: false, swam: false });
-      say(b, u, `어? ${nm(e0)}! 물이에요! 물! 으어어!`); } };
+      say(b, u, `어? ${nm(e0)}! 물이에요! 물! 으어어!`);
+      L.look = { x: W.x, y: W.y, t: D.water.look }; L0(b).lookMax = D.water.look;
+      for (const o of b.u) { if (o.dead) continue; faceLeak(o, W); if (!isYH(o)) b.applyStatus(o, 'khLook', D.water.look, u, { noResistScale: true }); }
+      inc(b, 'khLook'); } };
+  function faceLeak(o, W) { if (Math.abs(W.x - o.x) > 2) o.facing = W.x > o.x ? 1 : -1; o.lookUp = W.y < o.y - 8; }
+  STATUS_DEFS.khLook = { name: '멈칫', color: '#9fd8ff', blocksMove: true, blocksAct: true, noResistScale: true };
   const inWater = (W, o) => Math.hypot(o.x - W.x, (o.y - W.y) / 0.8) < W.r;
   function waterStep(b, W, dt) { const C = W.C, u = W.u; W.t += dt;
     if (u.dead || !b.u.includes(u)) { W.fixed = true; }
-    if (!W.fixed) W.r = Math.min(C.maxR, W.r + C.grow * dt); else { W.r -= C.shrink * dt; if (W.r <= 0) { W.dead = true; return; } }
+    if (!W.fixed) { if (!W.maxR) { const Bn = bounds(b, null); W.maxR = Math.max(...[[Bn.L, Bn.T], [Bn.R, Bn.T], [Bn.L, Bn.B], [Bn.R, Bn.B]].map(([x, y]) => Math.hypot(x - W.x, (y - W.y) / 0.8))) + 4; } // t412u: 맵 전체를 덮을 때까지 퍼짐
+      W.r = Math.min(W.maxR, W.r + C.grow * dt); } else { W.r -= C.shrink * dt; if (W.r <= 0) { W.dead = true; return; } }
     if (!W.fixed) for (const o of b.foes(u)) { if (o.summon || o.hidden || o.airborne) continue; const Bn = bounds(b, o);
       const near = W.side === 'left' ? o.x - Bn.L < C.wallD : W.side === 'right' ? Bn.R - o.x < C.wallD : W.side === 'top' ? o.y - Bn.T < C.wallD : Bn.B - o.y < C.wallD;
       const along = W.side === 'left' || W.side === 'right' ? Math.abs(o.y - W.y) : Math.abs(o.x - W.x);
       if (near && along < C.fixR) { W.fixed = true; inc(b, 'khWaterFix'); b.text(W.x, W.y - 20, '수리 완료!', '#9fd8ff', 10); b.sparks(W.x, W.y - 8, '#bfe8ff', 8, 100); break; } }
     const setSlow = (o, key, mul) => { const sb = o.buffs.find(x => x.type === key); if (sb) sb.t = 0.2; else o.buffs.push({ type: key, t: 0.2, spdMul: mul }); };
     for (const o of b.foes(u)) { if (o.summon || o.hidden) continue; if (inWater(W, o)) b.stats.khWetT = (b.stats.khWetT || 0) + dt; } // 고인 물 디메리트는 기존 물 지형(zoneAt 훅)으로 적용
-    if (!u.dead && inWater(W, u)) { setSlow(u, 'khSwim', C.swim); if (!W.swam) { W.swam = true; say(b, u, '그럼, 이 강행동 님의 솜씨를 뽐내 볼까~?'); inc(b, 'khSwim'); } }
+    if (!u.dead && inWater(W, u)) { setSlow(u, 'khSwim', u.zone && u.zone.khPool ? C.swim / 0.6 : C.swim); // 물 지형 감속 상쇄
+    if (!W.swam) { W.swam = true; say(b, u, '그럼, 이 강행동 님의 솜씨를 뽐내 볼까~?'); inc(b, 'khSwim'); } }
   }
 
   // ---------- 4. 저는 그거라면 좋아요! ----------
@@ -190,7 +198,6 @@
     const q = b.clampPos(nx, ny, u.pad, u); if (!hit && (Math.abs(q.x - nx) > 0.3 || Math.abs(q.y - ny) > 0.3)) { F.a = Math.atan2(u.y - ny || vy, u.x - nx || vx); nx = q.x; ny = q.y; hit = true; } // 원형 경기장 등
     u.x = nx; u.y = ny; u.facing = Math.cos(F.a) >= 0 ? 1 : -1; u.walk += dt * 24;
     if (hit) { b.dust(u.x, u.y); b.sq = b.sq; }
-    L0(b).fx.push({ k: 'fly', x: u.x, y: u.y, t0: b.time, dur: 0.2 });
   }
 
   // ---------- 피해 훅: 영호가 맞으면 날아감 / 달리기 중엔 밀려나지 않음 ----------
@@ -212,12 +219,10 @@
   const POOL = { id: 'water', name: '물', khPool: true, spdMul: 0.6, resist: { elec: 1.4, fire: 0.8, ice: 1.05 }, oxygen: { max: 3, drain: 1, regen: 1.5, dmg: 8, tick: 0.5 }, splash: '#cfeeff' };
   const oZoneAt = Battle.prototype.zoneAt;
   Battle.prototype.zoneAt = function (x, y) {
-    const z = oZoneAt.call(this, x, y); if (z || !this.kanghd || this._khSkipPool) return z;
+    const z = oZoneAt.call(this, x, y); if (z || !this.kanghd) return z;
     for (const W of this.kanghd.water) if (!W.dead && W.r > 1 && Math.hypot(x - W.x, (y - W.y) / 0.8) < W.r) return POOL;
     return z; };
-  const oUT = Battle.prototype.updateTerrain;
-  Battle.prototype.updateTerrain = function (u, dt) { // 행동은 수영을 잘해서 고인 물 디메리트를 받지 않음 (×1.3 수영 버프는 waterStep 에서)
-    this._khSkipPool = isK(u); try { return oUT.call(this, u, dt); } finally { this._khSkipPool = false; } };
+  // t412u: 행동도 고인 물에서 산소가 줄고 산소 게이지가 보임. 속도는 물 감속 ×0.6 을 수영 버프로 상쇄해 ×1.3 유지
 
   // ---------- 안전장치: 위치 NaN·경기장 밖 방지 ----------
   function guardPos(b, u) { if (!u) return;
@@ -231,6 +236,7 @@
       const L = b.kanghd;
       if (L) { for (const f of L.fly) { f.t += dt; f.x += f.vx * dt; } L.fly = L.fly.filter(f => f.t < 0.9); L.fx = L.fx.filter(f => b.time - f.t0 < f.dur); }
       if (held(b) || b.over) return;
+      if (L && L.look) { L.look.t -= dt; for (const o of b.u) if (!o.dead) faceLeak(o, L.look); if (L.look.t <= 0) { for (const o of b.u) if (o.lookUp && !o.dead) o.lookUp = false; L.look = null; } }
       for (const w of b.u.slice()) if (isYH(w) && b.u.includes(w)) yhStep(b, w, dt);
       for (const u of b.u) { if (u.dead) continue;
         if (isK(u) || isYH(u)) guardPos(b, u);
@@ -305,6 +311,7 @@
     sprite: { src: IMG + 'kh_front.png', back: IMG + 'kh_back.png', scale: 1.15, foot: 1, faces: { front: 'right', back: 'right' } },
     portrait: IMG + 'kh_portrait.png',
     extraDefs: [YHD],
+    drawXform(ctx, u, b, sx) { if (u.khFly && !u.dead) { ctx.translate(0, -14); ctx.rotate(Math.PI / 2); ctx.translate(0, 14); } return sx; }, // 날아간다: 누운 자세 (t412u)
     onHurt,
 
     lines: {
