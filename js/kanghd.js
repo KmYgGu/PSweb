@@ -154,7 +154,7 @@
       const along = W.side === 'left' || W.side === 'right' ? Math.abs(o.y - W.y) : Math.abs(o.x - W.x);
       if (near && along < C.fixR) { W.fixed = true; inc(b, 'khWaterFix'); b.text(W.x, W.y - 20, '수리 완료!', '#9fd8ff', 10); b.sparks(W.x, W.y - 8, '#bfe8ff', 8, 100); break; } }
     const setSlow = (o, key, mul) => { const sb = o.buffs.find(x => x.type === key); if (sb) sb.t = 0.2; else o.buffs.push({ type: key, t: 0.2, spdMul: mul }); };
-    for (const o of b.foes(u)) { if (o.summon || o.hidden) continue; if (inWater(W, o)) { setSlow(o, 'khWet', C.slow); b.stats.khWetT = (b.stats.khWetT || 0) + dt; } }
+    for (const o of b.foes(u)) { if (o.summon || o.hidden) continue; if (inWater(W, o)) b.stats.khWetT = (b.stats.khWetT || 0) + dt; } // 고인 물 디메리트는 기존 물 지형(zoneAt 훅)으로 적용
     if (!u.dead && inWater(W, u)) { setSlow(u, 'khSwim', C.swim); if (!W.swam) { W.swam = true; say(b, u, '그럼, 이 강행동 님의 솜씨를 뽐내 볼까~?'); inc(b, 'khSwim'); } }
   }
 
@@ -208,6 +208,22 @@
     return oKb.call(this, tgt, ang, spd, dur, onWall); };
   const oSt = Battle.prototype.applyStatus; Battle.prototype.applyStatus = function (tgt, id, dur, src, o) { if (isYH(tgt)) return null; return oSt.call(this, tgt, id, dur, src, o); };
 
+  // ---------- 고인 물 = 기존 물 지형 (무인도·다이빙 존과 같은 감속 ×0.6·속성 보정·산소) ----------
+  const POOL = { id: 'water', name: '물', khPool: true, spdMul: 0.6, resist: { elec: 1.4, fire: 0.8, ice: 1.05 }, oxygen: { max: 3, drain: 1, regen: 1.5, dmg: 8, tick: 0.5 }, splash: '#cfeeff' };
+  const oZoneAt = Battle.prototype.zoneAt;
+  Battle.prototype.zoneAt = function (x, y) {
+    const z = oZoneAt.call(this, x, y); if (z || !this.kanghd || this._khSkipPool) return z;
+    for (const W of this.kanghd.water) if (!W.dead && W.r > 1 && Math.hypot(x - W.x, (y - W.y) / 0.8) < W.r) return POOL;
+    return z; };
+  const oUT = Battle.prototype.updateTerrain;
+  Battle.prototype.updateTerrain = function (u, dt) { // 행동은 수영을 잘해서 고인 물 디메리트를 받지 않음 (×1.3 수영 버프는 waterStep 에서)
+    this._khSkipPool = isK(u); try { return oUT.call(this, u, dt); } finally { this._khSkipPool = false; } };
+
+  // ---------- 안전장치: 위치 NaN·경기장 밖 방지 ----------
+  function guardPos(b, u) { if (!u) return;
+    if (!Number.isFinite(u.x) || !Number.isFinite(u.y)) { u.x = AR.x + AR.w / 2; u.y = AR.y + AR.h / 2; if (u.khFly) { u.khFly = null; u.air = null; if (u.action && u.action.type === 'khFly') u.action = null; } }
+    const q = b.clampPos(u.x, u.y, u.pad || 0, u); if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) { u.x = q.x; u.y = q.y; } }
+
   // ---------- 스테이지 훅 (모든 스테이지) ----------
   STAGE_HOOKS.push({
     match: () => false,
@@ -217,6 +233,8 @@
       if (held(b) || b.over) return;
       for (const w of b.u.slice()) if (isYH(w) && b.u.includes(w)) yhStep(b, w, dt);
       for (const u of b.u) { if (u.dead) continue;
+        if (isK(u) || isYH(u)) guardPos(b, u);
+        if (isK(u) && u.khFly && u.action && u.action.type === 'khRace') { u.khFly = null; }
         if (u.khFlinch > 0) u.khFlinch -= dt;
         if (u.action && u.action.type === 'khRace') u.push = null;
         if (isK(u) && u.khFly) flyStep(b, u, dt); }
@@ -229,10 +247,11 @@
     },
     drawUnder(ctx, b) {
       const L = b.kanghd; if (!L) return; const T = b.time;
-      for (const W of L.water) { if (W.r <= 1) continue; ctx.save(); const g = ctx.createRadialGradient(W.x, W.y, 2, W.x, W.y, W.r);
+      for (const W of L.water) { if (!(W.r > 1) || !Number.isFinite(W.x) || !Number.isFinite(W.y)) continue; ctx.save(); const g = ctx.createRadialGradient(W.x, W.y, 2, W.x, W.y, W.r);
         g.addColorStop(0, 'rgba(90,170,240,0.55)'); g.addColorStop(1, 'rgba(120,200,255,0.28)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(W.x, W.y, W.r, W.r * 0.8, 0, 0, TAU); ctx.fill();
         ctx.strokeStyle = 'rgba(220,245,255,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(W.x, W.y, W.r, W.r * 0.8, 0, 0, TAU); ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; for (let i = 0; i < 3; i++) { const rr = W.r * (0.3 + i * 0.22) + Math.sin(T * 3 + i) * 2; if (rr < W.r) { ctx.beginPath(); ctx.ellipse(W.x, W.y, rr, rr * 0.8, 0, 0.3, 1.6); ctx.stroke(); } }
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; for (let i = 0; i < 3; i++) { const rr = W.r * (0.3 + i * 0.22) + Math.sin(T * 3 + i) * 2; if (rr > 0.5 && rr < W.r) { // 반지름이 0 이하이면 ellipse 가 IndexSizeError 를 내며 그리기가 멈춤 (t411u)
+        ctx.beginPath(); ctx.ellipse(W.x, W.y, rr, rr * 0.8, 0, 0.3, 1.6); ctx.stroke(); } }
         ctx.restore(); }
       for (const f of L.fire) { const k = 1 - f.t / f.life, s = Math.max(0.3, f.size); ctx.save(); ctx.globalAlpha = 0.75 * k; const x = Math.round(f.x), y = Math.round(f.y);
         ctx.fillStyle = '#ff6a20'; ctx.fillRect(x - 5 * s, y - 4, 10 * s, 5); ctx.fillStyle = '#ffc040'; ctx.fillRect(x - 3 * s, y - 7 - Math.sin(T * 20 + f.x) * 1.5, 6 * s, 6); ctx.fillStyle = '#fff2a0'; ctx.fillRect(x - 1, y - 5, 2, 3); ctx.restore(); }

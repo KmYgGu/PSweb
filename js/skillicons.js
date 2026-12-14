@@ -205,6 +205,12 @@
     jackHead: '......P...../..rr.PP...../.rRrRRRRr.../hRRRRRRRRRh./hRyyRRRyyRh./hRyyRRRyyRh./hRRRRyRRRRh./hRyRyyyRyRh./h.RyyyyyyR.h/h..RRRRRR..h/h....oo....h/.....yo.....',
     jackFlame: '....oo....../...o..o...../..o....o..../.o......o.../.y.......o../yyy.....oyo./.y......yyy./........oyo./..y........./.yyy..o...../..y..oyo..../.....yyy....',
     jackLamp: '..........o./.........oy./....yy...o../...YyyY..Y../..YyyyyYYY../.YyywyyyY.../.YyyyyyyY.../..YYYYYY..../....YY....../...YYYY...../..dddddd..../............',
+    // 강행동 (js/kanghd.js)
+    khRace: '..........r./.w.w.w...rr./........nrr./.......n.n../......rrn.../.ww..rrr..../....rrrrw.../...Grrrr..../..rrrrrrrr../.wwwwwwwwww./..kkkkkkkk../............',
+    khCake: '......y...../.....oyo..../......w...../.....c.c..../.....ccc..../..mmmmmmmm../..wwwwwwww../..m.mm.mm.../..mmmmmmmm../..NNNNNNNN../.nnnnnnnnnn./............',
+    khWater: '.....c....../.....c....../....ccc...../....cbc...../..d.ccc.c.../...ccccc..../..ccCCccc.../..cCCcccc.../..ccccccc.../...ccccc..../....ccc...../............',
+    khLike: '............/......ss..../.....sss..../.....sss..../.ss..ssssss./sssssssssss./.ssssssssss./..ssssssss../..ssssssss../...sssssss../...kkkkkkk../............',
+    khFly: '.......l..../.....ll...../..kkkkll..../.kwwwwk...../kwwkwwwk..l./kwkkkwwk..../kwwkwwwk..l./.kwwwwk...../..kkkk...l../....l......./..l........./............',
     // 그림이 없는 스킬 (새 캐릭터 등): 기본 별 모양
     _default: '............/.....xx...../.....xx...../....xzzx..../xxxxxzzxxxxx/.xxzzwwzzxx./..xxzwwzxx../...xzzzzx.../...xzxxzx.../..xzx..xzx../..xx....xx../............',
   };
