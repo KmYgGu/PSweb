@@ -1620,3 +1620,9 @@ assets/Ghouls/monsters/G01.png ~ G40.png  카드 몬스터 (번호 = 아래 표)
 - 베르제브트 깃발 분신(bzClone)은 직접 좌우를 뒤집던 곳이라 원본이 왼쪽을 보는 것에 맞춰 반전 기준을 바꿈.
 - 요청에는 '슈르프'라고 되어 있었지만 assets/Schurf 에는 새 그림이 없고, 새로 들어온 파일은 미츄헨 폴더의 것이라 미츄헨으로 교체함. 슈르프 그림은 그대로.
 - 확인: 바뀐 js 2개 node --check 통과. 사용자 요청으로 대전·스크린샷 확인은 생략.
+
+### t420u: 야구장·피구대전에서 바닥 효과(X발판·고인 물)가 안 보이던 문제
+- 원인: 야구장(js/baseball.js)·피구대전(js/dodge.js)은 카메라(b.cam)를 쓰는 스테이지라 game.js 가 미리 만든 바닥 그림을 그리지 않고(b.cam 이면 생략), 각 스테이지 훅의 drawUnder 에서 구장·코트 그림을 다시 그림. 그런데 강행동 고인 물(drawPools, STAGE_HOOKS 맨 앞)과 도마뱀 삼촌 X발판(js/lizard.js drawUnder)은 그보다 앞 순서의 drawUnder 에서 그려져서, 나중에 그려진 경기장 그림이 덮었음. 탈출맵(js/escape.js)도 같은 방식으로 drawUnder 에서 바닥 타일을 칠했음.
+- 수정: 스테이지 훅에 바닥 그림 전용 메서드 drawField 를 추가하고, game.js 그리기에서 바닥 그림 다음·모든 drawUnder 보다 먼저 drawField 를 호출. 야구장 구장 그림, 피구대전 코트 그림(직접 플레이 3D 의 V.floor 코트 그림 포함), 탈출맵 바닥 타일 채우기를 drawUnder 에서 drawField 로 옮김. 공 그림자·고리·탈출맵 테두리/특수 칸 등은 원래대로 drawUnder.
+- 결과 순서: 바닥 → 스테이지 바닥 그림(drawField) → 고인 물 → … → X발판 → 나머지 drawUnder(스테이지 소품) → 유닛. 다른 스테이지는 drawField 가 없어 순서 변화 없음. 고인 물이 스테이지 소품 아래에 오던 t416u 동작도 그대로.
+- 확인: 바뀐 js 4개 node --check 통과. 사용자 요청으로 대전·스크린샷 확인은 생략.

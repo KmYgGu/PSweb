@@ -921,9 +921,12 @@
       const sh = 768, sw = sh * AR.w / AR.h;
       x.save(); x.imageSmoothingEnabled = true; x.drawImage(f, S0.home.x - sw / 2, S0.home.y - 641, sw, sh, AR.x, AR.y, AR.w, AR.h); x.restore();
     },
-    drawUnder(ctx, b, thumb) {
+    drawField(ctx, b, thumb) { // t420u: 구장 바닥 그림은 바닥 효과(고인 물·X발판)보다 먼저 그림 (예전엔 drawUnder 에서 그려 먼저 그려진 바닥 효과를 덮었음)
       const D = b.bsb; if (!D || !D.on || thumb || !(b.cam || b._v3d)) return; // _v3d: 직접 플레이 3D (바닥 그림 = 구장 전체)
       const f = fieldCanvas(); if (f) ctx.drawImage(f, 0, 0);
+    },
+    drawUnder(ctx, b, thumb) {
+      const D = b.bsb; if (!D || !D.on || thumb || !(b.cam || b._v3d)) return;
       if (b._v3d) { const V = b._v3d; // 마운드 흙 둔덕 (낮은 상자) · 베이스·홈 플레이트는 얇은 판
         V.box({ x0: S0.mound.x - 9, y0: S0.mound.y - 7, z0: 0, x1: S0.mound.x + 9, y1: S0.mound.y + 7, z1: 2.5, col: '#c8935e' });
         for (let k = 1; k <= 3; k++) V.box({ x0: BASES[k].x - 4.5, y0: BASES[k].y - 4.5, z0: 0, x1: BASES[k].x + 4.5, y1: BASES[k].y + 4.5, z1: 1.5, col: '#f4f4f4' }); }

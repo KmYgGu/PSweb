@@ -504,13 +504,18 @@
       const sh = S0.world.h * 0.8, sw = sh * AR.w / AR.h;
       x.save(); x.imageSmoothingEnabled = true; x.drawImage(f, CX - sw / 2, S0.world.h / 2 - sh / 2, sw, sh, AR.x, AR.y, AR.w, AR.h); x.restore();
     },
+    drawField(ctx, b, thumb) { // t420u: 코트 바닥 그림은 바닥 효과(고인 물·X발판)보다 먼저 그림 (예전엔 drawUnder 에서 그려 먼저 그려진 바닥 효과를 덮었음)
+      const D = b.dg; if (!D || !D.on || thumb) return;
+      if (b._v3d) { const f = courtCanvas(); b._v3d.floor(c => { if (f) c.drawImage(f, 0, 0); }); return; } // 직접 플레이 3D: 코트 그림 = 바닥
+      if (!b.cam) return;
+      const f = courtCanvas(); if (f) ctx.drawImage(f, 0, 0);
+    },
     drawUnder(ctx, b, thumb) {
       const D = b.dg; if (!D || !D.on || thumb) return;
-      if (b._v3d) { const V = b._v3d, f = courtCanvas(); V.floor(c => { if (f) c.drawImage(f, 0, 0); // 직접 플레이 3D: 코트 그림(선·중앙선) = 바닥, 팀원 발밑 고리 · 공 가진 사람 흰 고리
+      if (b._v3d) { const V = b._v3d; V.floor(c => { // 직접 플레이 3D: 팀원 발밑 고리 · 공 가진 사람 흰 고리
           for (const n of D.npc) { c.globalAlpha = n.out ? 0.5 : 0.8; c.strokeStyle = COL[n.team]; c.lineWidth = 1; c.beginPath(); c.ellipse(n.x, n.y + 1, 11 * S0.npcK, 5, 0, 0, TAU); c.stroke(); }
           c.globalAlpha = 1; c.strokeStyle = '#ffffff'; c.lineWidth = 1.5; for (const B of D.balls) if (B.st === 'held' && B.h) { c.beginPath(); c.ellipse(B.h.x, B.h.y + 1, 14, 6, 0, 0, TAU); c.stroke(); } c.globalAlpha = 1; }); return; }
       if (!b.cam) return;
-      const f = courtCanvas(); if (f) ctx.drawImage(f, 0, 0);
       ctx.save();
       for (const B of D.balls) { if (B.st === 'held') continue; const hz = (B.z || 0) + (B.st === 'fly' ? FLY_Z : 0), k = Math.max(0.55, 1 - hz / 60); ctx.globalAlpha = 0.38 * k; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(B.x, B.y + 1, 6 * k, 2.4 * k, 0, 0, TAU); ctx.fill(); } // 공 그림자 (높을수록 작고 옅게)
       ctx.restore();

@@ -2660,6 +2660,7 @@ const Render = (() => {
     b._shk = [0, 0]; if (b.shakeT > 0 && !V) { const k = b.shakeT / 0.18 * b.shakeA; b._shk = [Math.round(rand(-k, k)), Math.round(rand(-k, k))]; ctx.translate(b._shk[0], b._shk[1]); }
     if (b.cam) { ctx.scale(b.cam.k, b.cam.k); ctx.translate(-b.cam.x, -b.cam.y); } // 탈출맵 카메라 (js/escape.js, 일반 전투엔 없음)
     if (!b.cam && !fb) ctx.drawImage(FL, 0, 0);
+    for (const h of STAGE_HOOKS) h.drawField && h.drawField(ctx, b); // t420u: 카메라 스테이지(야구장·피구대전·탈출맵)가 drawUnder 에서 다시 그리던 바닥 그림을 먼저 — 그 위에 바닥 효과(고인 물·X발판), 그 위에 나머지 drawUnder
     for (const h of STAGE_HOOKS) h.drawUnder && h.drawUnder(ctx, b);
     if (!V && !b.cam) ctx.drawImage(vignette(), AR.x, AR.y); // 경기장 대비: 바닥 가장자리만 어둡게 (캐릭터·이펙트는 이 위에 그려짐)
     if (!V && !b.cam) drawWallHits(ctx, b); // 벽 반응

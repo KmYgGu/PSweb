@@ -327,10 +327,13 @@
   if (typeof STAGE_HOOKS !== 'undefined') STAGE_HOOKS.push({
     match: () => false, // 스테이지 썸네일용 (탈출맵은 스테이지가 아님)
     step(b, dt) { if (b.escape) { escWorld(b, dt); escStep(b, dt); } },
-    drawUnder(ctx, b) {
+    drawField(ctx, b) { // t420u: 탈출맵 바닥 타일은 바닥 효과보다 먼저
       if (!b.escape) return; const m = b.escape.map, T = floorTile();
       if (T) { ctx.fillStyle = ctx.createPattern(T, 'repeat'); } else ctx.fillStyle = '#2b2f3f';
       ctx.fillRect(0, 0, m.w, m.h);
+    },
+    drawUnder(ctx, b) {
+      if (!b.escape) return; const m = b.escape.map;
       ctx.strokeStyle = '#5a6080'; ctx.lineWidth = 4; ctx.strokeRect(-2, -2, m.w + 4, m.h + 4);
       for (const [c, r, ch] of b.escape.special || []) drawSpecial(ctx, c * TILE, r * TILE, ch, b.time);
       m.starts.forEach((s, i) => { ctx.strokeStyle = i ? 'rgba(255,140,140,.6)' : 'rgba(140,180,255,.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(s.x, s.y, 14, 6, 0, 0, Math.PI * 2); ctx.stroke(); });
