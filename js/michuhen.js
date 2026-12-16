@@ -5,6 +5,7 @@
  *  3. 속사 / 4. 난사 / 5. 도탄 : 총알 사용 (탄창 6발)
  *  6. 장전 : 탄이 없거나 안전할 때 한 발씩 장전 (이동하며), 피격 시 중단
  *  난수는 전부 Math.random / rand (전투 중 리플레이 시드 난수로 교체됨)
+ *  그림: 사용자 원본 assets/Michuhen/미츄헨 앞뒤.png (왼쪽 앞·오른쪽 뒤)에서 잘라낸 front·back·portrait.png — t419u
  * ========================================================= */
 (() => {
   const TAU = Math.PI * 2, ID = 'michuhen', IMG = 'assets/Michuhen/';
@@ -270,7 +271,7 @@
       { id: 'mcThrow', name: '히트호크 도끼 투척', cd: 6, spd: 520, range: 260, mult: 1.6, element: 'slash', delivery: 'ranged' },
       { id: 'mcReload', name: '장전', cd: 1, each: 0.4 },
     ],
-    sprite: { src: IMG + 'front.png', back: IMG + 'back.png', scale: 3, foot: 1 },
+    sprite: { src: IMG + 'front.png', back: IMG + 'back.png', scale: 0.5, foot: 0, faces: { front: 'left', back: 'left' } }, // t419u: 사용자 원본 (54×108) → 예전 임시 그림과 같은 화면 높이 54px. 원본이 왼쪽을 봄
     portrait: IMG + 'portrait.png',
     lines: {
       skill: {

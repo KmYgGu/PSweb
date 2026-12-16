@@ -10,6 +10,7 @@
  *  6. 장미 가시날 연사: 가시 연사. 상대의 어떤 공격에도 상쇄됨
  *  AI 마력 비축: 슬러스터 홀이 1.5초 안에 준비되고 상대가 260 안이면, 다른 마력 스킬로 마력이 40 아래가 될 때 참음 (기존 마력 무시 예외·홀 못 쓰는 상황·6초 넘게 대기면 해제)
  *  7. 근성 (패시브)  : 마력이 남은 상태(탈진 아님)에서 치명상 → 마력 비율만큼 체력으로 부활 (1회). 이후 마력이 0이 되면 다시 차지 않음
+ *  그림: 사용자 원본 assets/Berzebut/베르제브트앞뒤.png (왼쪽 앞·오른쪽 뒤)에서 잘라낸 front·back·portrait.png — t419u
  */
 (() => {
   const TAU = Math.PI * 2, ID = 'berzebut', IMG = 'assets/Berzebut/';
@@ -256,7 +257,7 @@
 
   function bzObj(ctx, O) { ctx.save(); ctx.translate(Math.round(O.x), Math.round(O.y - 12)); ctx.rotate(O.spin);
     ctx.fillStyle = ['#8a6a4a', '#9a9a9a', '#6a8a5a'][O.k]; ctx.fillRect(-5, -5, 10, 10); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-5, 2, 10, 3); ctx.restore(); }
-  function bzClone(ctx, u, C) { const s = Sprites.get(u.def); ctx.save(); ctx.globalAlpha = 0.6; ctx.translate(Math.round(C.x), Math.round(C.y - C.z)); if (u.facing < 0) ctx.scale(-1, 1); Sprites.draw(ctx, s, 0); ctx.restore();
+  function bzClone(ctx, u, C) { const s = Sprites.get(u.def); ctx.save(); ctx.globalAlpha = 0.6; ctx.translate(Math.round(C.x), Math.round(C.y - C.z)); if (u.facing * (u.def.sprite.faces ? -1 : 1) < 0) ctx.scale(-1, 1); Sprites.draw(ctx, s, 0); ctx.restore(); // t419u: 원본이 왼쪽을 봄
     ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#a0203a'; ctx.beginPath(); ctx.moveTo(C.x - 8, C.y - C.z - 30); ctx.lineTo(C.x + 8, C.y - C.z - 30); ctx.lineTo(C.x + 12, C.y - C.z - 4); ctx.lineTo(C.x - 12, C.y - C.z - 4); ctx.fill(); ctx.restore();
   }
 
@@ -274,7 +275,7 @@
       { id: 'bzThorns', name: '장미 가시날 연사', cd: 7, cost: 22, n: 18, gap: 0.06, spread: 0.2, spd: 470, mult: 0.25 },
       { id: 'bzRose', name: '장미 재배', cd: 9, dur: 2.4, spdMul: 1.55, every: 0.22, grow: 0.3, r: 16, mult: 0.6 },
     ],
-    sprite: { src: IMG + 'front.png', back: IMG + 'back.png', scale: 3, foot: 1 },
+    sprite: { src: IMG + 'front.png', back: IMG + 'back.png', scale: 0.574, foot: 0, faces: { front: 'left', back: 'left' } }, // t419u: 사용자 원본 (67×94) → 예전 임시 그림과 같은 화면 높이 약 54px. 원본이 왼쪽을 봄
     portrait: IMG + 'portrait.png',
     lines: {
       skill: {
