@@ -401,7 +401,9 @@
   const FULL_LOG_MAX = 5000; let fullLog = [];
   const fmtT = t => { const m = Math.floor(t / 60), s = t - m * 60; return `${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`; };
   function pushLog(cls, html) {
-    if (fullLog.length < FULL_LOG_MAX) fullLog.push({ t: battle ? battle.time : 0, cls, html });
+    const rec = { t: battle ? battle.time : 0, cls, html };
+    if (fullLog.length < FULL_LOG_MAX) fullLog.push(rec);
+    pushLog.rec = rec;
     if (RPQ.quiet) return; // 리플레이 빨리감기 중: 화면 로그는 끝나고 한 번에 갱신
     const log = $('#log'), el = document.createElement('div');
     el.className = 'logl' + cls; el.innerHTML = html;
@@ -411,14 +413,41 @@
     rows.forEach(c => { c.style.transition = 'none'; c.style.transform = `translateY(${LOG_LINE}px)`; });
     void log.offsetHeight; // reflow 후 애니메이션
     rows.forEach(c => { c.style.transition = ''; c.style.transform = ''; });
+    return el;
   }
   const who = u => `<span style="color:${u.team ? '#ffb0b0' : '#b0d0ff'}">${label(u)}</span>`;
+  // t417u: 기술 로그 합치기 — 대사 없이 '캐릭터: 기술명'만 찍힌 기술 로그 바로 다음 줄에 같은 캐릭터(또는 그 소환수)의 대사가
+  // 같은 시각(같은 계산 단계)에 오면, 처음 방식처럼 한 줄 '캐릭터: "대사" 작은기술명' 으로 합침. 이미 대사가 들어간 기술 로그 바로 뒤에
+  // 같은 대사가 한 번 더 오면(심영 등) 그 중복 줄은 빼고, 뒤 대사가 앞 대사를 포함하면 뒤 대사로 바꿈.
+  // 나중에 외치는 기술 대사(죠나단 '비겁한~!' 등)는 기술 쪽에서 세 번째 인자 'sk' 로 표시해 주면 시간이 달라도 합침. 표시만 바꾸고 전투 계산은 그대로
+  const LATE_SHOUT = new Set(['비겁한 녀석은 죽어야 햇~!', '생일 케이크 촛불 붙이기']); // 시전보다 늦게 외치는 기술 (대사를 'sk' 로 표시)
+  const shoutPend = new Map(); // 주인 유닛 → 마지막 기술 로그
+  const ownerOf = u => (u && u.summon && u.summon.owner) ? u.summon.owner : u;
+  const plainTxt = t => String(t == null ? '' : t).replace(/<[^>]+>/g, '').trim();
+  const skillHtml = (u, sk, line) => line ? `${who(u)}: <span class="vl">"${line}"</span> <span class="stag">${sk}</span>` : `${who(u)}: <span class="sk">${sk}</span>`;
   function addLog(u, sk, line) { // 대사가 있으면 대사 + 작은 스킬 태그, 없으면 '캐릭터명: 스킬명'
     if (window.SkillHud && !RPQ.quiet) SkillHud.used(u, sk); // HP 바 아래 스킬 아이콘 강조 (화면 전용)
-    if (line) pushLog(' l' + u.team, `${who(u)}: <span class="vl">"${line}"</span> <span class="stag">${sk}</span>`);
-    else pushLog(' l' + u.team, `${who(u)}: <span class="sk">${sk}</span>`);
+    const el = pushLog(' l' + u.team, skillHtml(u, sk, line));
+    shoutPend.set(ownerOf(u), { u, sk, line: line || null, t: battle ? battle.time : 0, idx: fullLog.length - 1, rec: pushLog.rec, el, absorbed: false });
   }
-  function addVoice(u, line) { pushLog(' l' + u.team, `${who(u)}: <span class="vl">"${line}"</span>`); }
+  function addVoice(u, line, tag) {
+    const p = shoutPend.get(ownerOf(u));
+    const later = tag === 'sk' && !!p && LATE_SHOUT.has(plainTxt(p.sk));
+    // 같은 시각 대사는 기술 로그가 마지막 줄일 때(바로 다음 줄)만, 'sk' 표시 대사는 그 사이 다른 줄이 끼어도 합침
+    if (p && p.rec && fullLog[p.idx] === p.rec && (later || fullLog.length === p.idx + 1)) {
+      if (!p.absorbed && (later || p.t === (battle ? battle.time : 0))) {
+        let nl = null;
+        if (!p.line) nl = line;
+        else { const a = plainTxt(p.line), b = plainTxt(line); if (a && b && (a === b || b.includes(a))) nl = b.length > a.length ? line : p.line; else if (a && b && a.includes(b)) nl = p.line; }
+        if (nl != null) {
+          p.absorbed = true; p.rec.html = skillHtml(p.u, p.sk, nl);
+          if (p.el && p.el.isConnected) p.el.innerHTML = p.rec.html;
+          return;
+        }
+      }
+    }
+    pushLog(' l' + u.team, `${who(u)}: <span class="vl">"${line}"</span>`);
+  }
   function addStatus(u, name, color) { pushLog(' l' + u.team, `${who(u)}: <span style="color:${color}">${name}</span>`); }
   function addSys(t) { pushLog('', `<span class="sk">⚔ ${t}</span>`); }
   // ---------- 리플레이 재현용 시드 난수 ----------
@@ -466,7 +495,7 @@
     Sfx.stopChar(); Sfx.bgmStop(); // 이전 판 캐릭터 소리·배경음 정지 (새 판·다시 하기·리플레이 시작/재시작·탈출맵 시작)
     $('#select').classList.add('hidden'); $('#result').classList.add('hidden');
     $('#hud').classList.remove('hidden'); $('#bottom').classList.remove('hidden');
-    $('#log').innerHTML = ''; fullLog = []; $('#fullLog').classList.add('hidden');
+    $('#log').innerHTML = ''; fullLog = []; shoutPend.clear(); $('#fullLog').classList.add('hidden');
     const em = opt.replay ? (RP.rec && RP.rec.escape) || null : opt.escape !== undefined ? opt.escape : escMap; if (!opt.replay) escMap = em; // 탈출맵 (js/escape.js)
     const seed = opt.seed != null ? opt.seed : em ? em.seed : (Math.random() * 4294967296) >>> 0; rng = mkRng(seed);
     RS = { dmg: [0, 0], max: [0, 0], sk: [0, 0] }; // 결과 요약 (화면 전용)

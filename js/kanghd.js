@@ -25,7 +25,7 @@
     fly: { dur: 1.2, spd: 720, icd: 7 },
   };
   const L0 = b => b.kanghd || (b.kanghd = { yh: [], fly: [], cakes: [], fire: [], water: [], fx: [] });
-  const say = (b, u, txt) => { if (b.hooks.onVoice && u) b.hooks.onVoice(u, txt, null); };
+  const say = (b, u, txt, tag) => { if (b.hooks.onVoice && u) b.hooks.onVoice(u, txt, tag || null); };
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const mainFoe = (b, u) => { const L = b.u.filter(o => o.team !== u.team && !o.summon && !o.dead); if (!L.length) return null; let m = L[0]; for (const o of L) if (dist(u, o) < dist(u, m)) m = o; return m; };
   const inc = (b, k) => { b.stats[k] = (b.stats[k] || 0) + 1; };
@@ -135,7 +135,7 @@
       for (const o of b.foes(u)) { if (o.summon || o.hidden) continue; if (L.fire.some(f => f.u === u && Math.hypot(o.x - f.x, (o.y - f.y) / 0.8) < C.r + o.pad * 0.5 + 6)) { b.damage(u, o, u.st.atk * C.mult, { element: 'fire', delivery: 'ranged', noCrit: true, color: '#ffb060' }); inc(b, 'khFireHit'); } } }
     if (k.t > 0.35 && Math.hypot(m.x - k.x, m.y - k.y) < C.reach) { // 케이크 도착: 회복
       const q = Math.max(0, 1 - k.t / C.life), heal = u.maxHp * (C.healMin + (C.healMax - C.healMin) * q);
-      k.ph = 'eat'; k.t = 0; k.lit = true; say(b, u, '얏호! 케이크에 불이 붙였어요!'); b.heal(u, heal); inc(b, 'khCakeLit');
+      k.ph = 'eat'; k.t = 0; k.lit = true; say(b, u, '얏호! 케이크에 불이 붙였어요!', 'sk'); // t417u: 기술 로그에 합침 b.heal(u, heal); inc(b, 'khCakeLit');
       b.sparks(k.x, k.y - 10, '#ffd060', 8, 90); return; }
     if (k.t >= C.life) { k.dead = true; say(b, u, '뭐야~ 결국 가버리나요?'); inc(b, 'khCakeOut'); b.smoke(m.x, m.y - 6, '#a0a0a0', 5); }
   }

@@ -34,7 +34,7 @@
   // 한국어 조사: 받침 있으면 '이', 없으면 '가'
   const josa = s => { const c = s.charCodeAt(s.length - 1); return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? '이' : '가'; };
   // 대사: 로그(이름: "대사") + 머리 위 짧은 글자
-  function voice(b, u, txt, color, size) { b.hooks.onVoice && b.hooks.onVoice(u, txt, null); if (color) b.text(u.x, u.y - 74 - u.pad * 2, txt.length > 14 ? txt.slice(0, 13) + '…' : txt, color, size || 9); }
+  function voice(b, u, txt, color, size, tag) { b.hooks.onVoice && b.hooks.onVoice(u, txt, tag || null); if (color) b.text(u.x, u.y - 74 - u.pad * 2, txt.length > 14 ? txt.slice(0, 13) + '…' : txt, color, size || 9); }
   const harmful = u => u.statuses.some(s => { const d = STATUS_DEFS[s.id]; return d && !d.positive; });
   const inWater = (b, u) => !!(u.zone && (u.zone.id === 'water' || u.zone.water) && !u.airborne && !u.air);
   const cdCount = u => u.skills.reduce((n, s, i) => n + (!s.hidden && u.skillT[i] > 0.05 ? 1 : 0), 0);
@@ -95,7 +95,7 @@
   SKILLS.jjCoward = { desc: "'비겁한~!' '녀석은!' '죽어야 햇~!' 을 끊어 외치며 상대 쪽으로 3번 돌진합니다(1·2타는 ATK×0.9, 3타는 ATK×1.0, 매번 잠깐 멈췄다가 그 순간 상대 위치로 직진, 비추적). 세 번째 돌진이 맞을 때 쿨타임 중인 내 스킬 수가 상대보다 많으면 ATK×0.6 추가 피해.",
     canUse: (u, e, d) => e && !e.dead && d > 50 && d < 240,
     use(u, e0, b, s) { const C = { ...D.coward, ...s }; let i = 0, ph = 'pause', t = 0, ang = 0, go = 0, hit = false;
-      const startDash = () => { const e = foeOf(b, u); if (!e || e.dead) { u.action = null; return; } voice(b, u, COWARD[i], i === 2 ? '#ff7a6a' : GOLD, i === 2 ? 12 : 10); ang = angTo(u, e); u.facing = Math.cos(ang) >= 0 ? 1 : -1; go = 0; hit = false; ph = 'dash'; };
+      const startDash = () => { const e = foeOf(b, u); if (!e || e.dead) { u.action = null; return; } voice(b, u, COWARD[i], i === 2 ? '#ff7a6a' : GOLD, i === 2 ? 12 : 10, i === 0 ? 'sk' : null); ang = angTo(u, e); u.facing = Math.cos(ang) >= 0 ? 1 : -1; go = 0; hit = false; ph = 'dash'; };
       u.action = { type: 'jjCoward', trail: '#ffe08a', step(dt) {
         t += dt;
         if (ph === 'pause') { u.moving = false; if (t >= C.pause[i]) { t = 0; startDash(); } return; }
