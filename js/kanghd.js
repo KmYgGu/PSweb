@@ -10,7 +10,7 @@
  *  4. 저는 그거라면 좋아요! : 상대 스킬(패시브 제외) 중 하나를 무작위로 말함. 그 스킬이 쿨타임 중이 아니면 상대가 0.35초 움찔하고 그 스킬이 쓰지 않은 채 쿨타임에 들어감
  *  5. 날아간다! (패시브)    : 상대에게 공격을 받으면(지속 피해 제외) 1.2초 동안 공중이 되어 당구공처럼 매우 빠르게(720px/s) 벽에 튕기며 날아다님. 내부 쿨타임 7초
  *  대사는 대사 기록(onVoice)에만 남김 — 말풍선 없음. 난수는 Math.random/rand (전투 시드), 그리기는 b.time 기반
- *  그림(임시 자리표시자): assets/kanghd/kh_front·kh_back·kh_portrait.png (강행동), yh_front·yh_back·yh_portrait.png (영호) — 승인된 스프라이트가 오면 같은 이름으로 바꿔 넣으면 됨
+ *  그림: 사용자 원본 assets/kanghd/강행동앞뒤.png·영호앞뒤.png (왼쪽 앞·오른쪽 뒤)에서 잘라낸 kh_front·kh_back·kh_portrait.png (강행동), yh_front·yh_back·yh_portrait.png (영호) — t416u
  */
 (() => {
   const TAU = Math.PI * 2, ID = 'kanghd', COL = '#d83a3a', GCOL = '#3aa84a', IMG = 'assets/kanghd/';
@@ -43,10 +43,10 @@
 
   // ---------- 그림 (임시 자리표시자: 파일만 바꾸면 교체됨) ----------
   const YH_DEF = { id: ID + '@yh', name: '영호', gender: 'male', color: GCOL, noDraw: true, stats: { hp: 1, atk: 0, spd: 0, range: 0, atkRate: 0, def: 0 }, attack: { element: 'blunt', delivery: 'melee' }, skills: [] };
-  const YHD = { id: ID + '@yhSpr', name: '영호', color: GCOL, sprite: { src: IMG + 'yh_front.png', back: IMG + 'yh_back.png', scale: 1.15, foot: 1 } };
+  const YHD = { id: ID + '@yhSpr', name: '영호', color: GCOL, sprite: { src: IMG + 'yh_front.png', back: IMG + 'yh_back.png', scale: 0.613, foot: 0, faces: { front: 'left', back: 'left' } } }; // t416u: 사용자 원본 (90px 높이) → 예전 자리표시자와 같은 화면 높이 약 55px
   const sprOk = def => { try { const s = Sprites.get(def); return s && s.img ? s : null; } catch (e) { return null; } };
   function drawSpr(c, def, x, y, face, o = {}) { const s = sprOk(def); c.save(); c.globalAlpha = o.a ?? 1; c.imageSmoothingEnabled = false;
-    c.translate(Math.round(x), Math.round(y)); if (o.rot) { c.translate(0, -22); c.rotate(o.rot); c.translate(0, 22); } if (face < 0) c.scale(-1, 1);
+    c.translate(Math.round(x), Math.round(y)); if (o.rot) { c.translate(0, -22); c.rotate(o.rot); c.translate(0, 22); } if (face * (def.sprite.faces ? -1 : 1) < 0) c.scale(-1, 1); // t416u: 원본이 왼쪽을 봄 (faces.front 'left')
     if (s) { const S = o.back && s.back ? s.back : s; c.drawImage(S.img, 0, 0, S.fw, S.fh, -S.dw / 2, -S.dh + S.foot, S.dw, S.dh); }
     else { c.fillStyle = def.color; c.fillRect(-10, -36, 20, 36); } c.restore(); }
 
@@ -231,6 +231,18 @@
     if (!Number.isFinite(u.x) || !Number.isFinite(u.y)) { u.x = AR.x + AR.w / 2; u.y = AR.y + AR.h / 2; if (u.khFly) { u.khFly = null; u.air = null; if (u.action && u.action.type === 'khFly') u.action = null; } }
     const q = b.clampPos(u.x, u.y, u.pad || 0, u); if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) { u.x = q.x; u.y = q.y; } }
 
+  // t416u: 고인 물은 바닥 바로 위 층에만 — 모든 스테이지 훅보다 먼저(맨 앞) 그려서 스테이지 바닥 물체·소품·유닛보다 아래에 오게 함
+  function drawPools(ctx, b) {
+    const L = b.kanghd; if (!L) return; const T = b.time;
+      for (const W of L.water) { if (!(W.r > 1) || !Number.isFinite(W.x) || !Number.isFinite(W.y)) continue; ctx.save(); const g = ctx.createRadialGradient(W.x, W.y, 2, W.x, W.y, W.r);
+      g.addColorStop(0, 'rgba(90,170,240,0.55)'); g.addColorStop(1, 'rgba(120,200,255,0.28)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(W.x, W.y, W.r, W.r * 0.8, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(220,245,255,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(W.x, W.y, W.r, W.r * 0.8, 0, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; for (let i = 0; i < 3; i++) { const rr = W.r * (0.3 + i * 0.22) + Math.sin(T * 3 + i) * 2; if (rr > 0.5 && rr < W.r) { // 반지름이 0 이하이면 ellipse 가 IndexSizeError 를 내며 그리기가 멈춤 (t411u)
+      ctx.beginPath(); ctx.ellipse(W.x, W.y, rr, rr * 0.8, 0, 0.3, 1.6); ctx.stroke(); } }
+      ctx.restore(); }
+  }
+  STAGE_HOOKS.unshift({ match: () => false, drawUnder(ctx, b) { drawPools(ctx, b); } });
+
   // ---------- 스테이지 훅 (모든 스테이지) ----------
   STAGE_HOOKS.push({
     match: () => false,
@@ -255,12 +267,6 @@
     },
     drawUnder(ctx, b) {
       const L = b.kanghd; if (!L) return; const T = b.time;
-      for (const W of L.water) { if (!(W.r > 1) || !Number.isFinite(W.x) || !Number.isFinite(W.y)) continue; ctx.save(); const g = ctx.createRadialGradient(W.x, W.y, 2, W.x, W.y, W.r);
-        g.addColorStop(0, 'rgba(90,170,240,0.55)'); g.addColorStop(1, 'rgba(120,200,255,0.28)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(W.x, W.y, W.r, W.r * 0.8, 0, 0, TAU); ctx.fill();
-        ctx.strokeStyle = 'rgba(220,245,255,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(W.x, W.y, W.r, W.r * 0.8, 0, 0, TAU); ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; for (let i = 0; i < 3; i++) { const rr = W.r * (0.3 + i * 0.22) + Math.sin(T * 3 + i) * 2; if (rr > 0.5 && rr < W.r) { // 반지름이 0 이하이면 ellipse 가 IndexSizeError 를 내며 그리기가 멈춤 (t411u)
-        ctx.beginPath(); ctx.ellipse(W.x, W.y, rr, rr * 0.8, 0, 0.3, 1.6); ctx.stroke(); } }
-        ctx.restore(); }
       for (const f of L.fire) { const k = 1 - f.t / f.life, s = Math.max(0.3, f.size); ctx.save(); ctx.globalAlpha = 0.75 * k; const x = Math.round(f.x), y = Math.round(f.y);
         ctx.fillStyle = '#ff6a20'; ctx.fillRect(x - 5 * s, y - 4, 10 * s, 5); ctx.fillStyle = '#ffc040'; ctx.fillRect(x - 3 * s, y - 7 - Math.sin(T * 20 + f.x) * 1.5, 6 * s, 6); ctx.fillStyle = '#fff2a0'; ctx.fillRect(x - 1, y - 5, 2, 3); ctx.restore(); }
     },
@@ -310,7 +316,7 @@
       { id: 'khFly', name: '날아간다!', cd: 0, passive: true },
     ],
     passiveDesc: '친구 영호와 함께 사고를 쳐서 공격하는 캐릭터. 날아간다!: 상대에게 공격을 받으면 공중에서 당구공처럼 빠르게 튕겨 다닙니다(7초 내부 쿨타임).',
-    sprite: { src: IMG + 'kh_front.png', back: IMG + 'kh_back.png', scale: 1.15, foot: 1, faces: { front: 'right', back: 'right' } },
+    sprite: { src: IMG + 'kh_front.png', back: IMG + 'kh_back.png', scale: 0.613, foot: 0, faces: { front: 'left', back: 'left' } },
     portrait: IMG + 'kh_portrait.png',
     extraDefs: [YHD],
     drawXform(ctx, u, b, sx) { if (u.khFly && !u.dead) { ctx.translate(0, -14); ctx.rotate(Math.PI / 2); ctx.translate(0, 14); } return sx; }, // 날아간다: 누운 자세 (t412u)
